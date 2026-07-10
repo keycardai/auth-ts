@@ -1,0 +1,32 @@
+{
+  "name": "@keycardai/hono-authenticate",
+  "version": "0.0.0",
+  "description": "",
+  "license": "MIT",
+  "author": "",
+  "type": "module",
+  "main": "dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "coverage": "vitest run --coverage",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "typecheck": "tsc -b",
+    "test": "vitest --passWithNoTests"
+  },
+  "peerDependencies": {
+    "@keycardai/authenticate": "*",
+    "hono": "^4.0.0"
+  },
+  "devDependencies": {
+    "hono": "^4.12.0"
+  }
+}
