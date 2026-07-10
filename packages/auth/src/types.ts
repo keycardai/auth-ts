@@ -23,6 +23,7 @@ export type VerifyContext = { req: Request }
 export type Verified<TSubject, TContext = void> =
   | TSubject
   | null
+  | undefined
   | { subject: TSubject; context?: TContext }
 
 export type Scheme<TSubject, TContext = void> = {

@@ -1,4 +1,4 @@
-import { AuthorizationError, VerifyRejection } from '@keycardai/auth'
+import { AuthorizationError } from '@keycardai/auth'
 import { describe, expect, it, vi } from 'vitest'
 import { bearer } from '../src/bearer.js'
 
@@ -119,13 +119,22 @@ describe('bearer — verify integration', () => {
   })
 })
 
-describe('bearer — verify rejections', () => {
-  it('translates VerifyRejection into a fail result', async () => {
+describe('bearer — verify throws', () => {
+  it('lets thrown errors propagate to the middleware', async () => {
+    const scheme = bearer<User>({
+      verify: async () => {
+        throw new Error('db down')
+      },
+    })
+    await expect(scheme.authenticate(bearerReq('Bearer x'))).rejects.toThrow(
+      'db down',
+    )
+  })
+
+  it('treats undefined return the same as null', async () => {
     const scheme = bearer<User>({
       realm: 'api',
-      verify: async () => {
-        throw new VerifyRejection()
-      },
+      verify: async () => undefined,
     })
     const result = await scheme.authenticate(bearerReq('Bearer bad'))
     expect(result).toEqual({
@@ -136,28 +145,6 @@ describe('bearer — verify rejections', () => {
       },
       cause: 'invalid-credentials',
     })
-  })
-
-  it('preserves the failCause from VerifyRejection', async () => {
-    const scheme = bearer<User>({
-      realm: 'api',
-      verify: async () => {
-        throw new VerifyRejection('expired')
-      },
-    })
-    const result = await scheme.authenticate(bearerReq('Bearer bad'))
-    expect(result).toMatchObject({ status: 'fail', cause: 'expired' })
-  })
-
-  it('lets non-VerifyRejection throws propagate', async () => {
-    const scheme = bearer<User>({
-      verify: async () => {
-        throw new Error('db down')
-      },
-    })
-    await expect(scheme.authenticate(bearerReq('Bearer x'))).rejects.toThrow(
-      'db down',
-    )
   })
 })
 

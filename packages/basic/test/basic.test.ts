@@ -1,4 +1,3 @@
-import { VerifyRejection } from '@keycardai/auth'
 import { describe, expect, it, vi } from 'vitest'
 import { basic } from '../src/basic.js'
 
@@ -163,36 +162,8 @@ describe('basic — verify integration', () => {
   })
 })
 
-describe('basic — verify rejections', () => {
-  it('translates VerifyRejection into a fail result', async () => {
-    const scheme = basic<User>({
-      realm: 'api',
-      verify: async () => {
-        throw new VerifyRejection()
-      },
-    })
-    const result = await scheme.authenticate(
-      basicReq(`Basic ${encode('alice:pw')}`),
-    )
-    expect(result).toMatchObject({
-      status: 'fail',
-      cause: 'invalid-credentials',
-    })
-  })
-
-  it('preserves the failCause from VerifyRejection', async () => {
-    const scheme = basic<User>({
-      verify: async () => {
-        throw new VerifyRejection('expired')
-      },
-    })
-    const result = await scheme.authenticate(
-      basicReq(`Basic ${encode('alice:pw')}`),
-    )
-    expect(result).toMatchObject({ status: 'fail', cause: 'expired' })
-  })
-
-  it('lets non-VerifyRejection throws propagate', async () => {
+describe('basic — verify throws', () => {
+  it('lets thrown errors propagate to the middleware', async () => {
     const scheme = basic<User>({
       verify: async () => {
         throw new Error('db down')
@@ -201,6 +172,20 @@ describe('basic — verify rejections', () => {
     await expect(
       scheme.authenticate(basicReq(`Basic ${encode('alice:pw')}`)),
     ).rejects.toThrow('db down')
+  })
+
+  it('treats undefined return the same as null', async () => {
+    const scheme = basic<User>({
+      realm: 'api',
+      verify: async () => undefined,
+    })
+    const result = await scheme.authenticate(
+      basicReq(`Basic ${encode('alice:pw')}`),
+    )
+    expect(result).toMatchObject({
+      status: 'fail',
+      cause: 'invalid-credentials',
+    })
   })
 })
 

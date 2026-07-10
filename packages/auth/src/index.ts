@@ -11,11 +11,7 @@ export type {
   Auth,
 } from './types.js'
 
-export {
-  AuthorizationError,
-  VerifyRejection,
-  type AuthorizationReason,
-} from './errors.js'
+export { AuthorizationError, type AuthorizationReason } from './errors.js'
 
 export { createAuth } from './createAuth.js'
 

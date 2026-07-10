@@ -1,4 +1,3 @@
-import { VerifyRejection } from '@keycardai/auth'
 import type {
   Challenge,
   Scheme,
@@ -75,21 +74,8 @@ export function basic<TSubject, TContext = void>(
       const username = decoded.slice(0, separatorIdx)
       const password = decoded.slice(separatorIdx + 1)
 
-      let verified: Verified<TSubject, TContext>
-      try {
-        verified = await options.verify(username, password, { req })
-      } catch (err) {
-        if (err instanceof VerifyRejection) {
-          return {
-            status: 'fail',
-            challenge: defaultChallenge,
-            cause: err.failCause ?? 'invalid-credentials',
-          }
-        }
-        throw err
-      }
-
-      if (verified === null) {
+      const verified = await options.verify(username, password, { req })
+      if (verified == null) {
         return {
           status: 'fail',
           challenge: defaultChallenge,

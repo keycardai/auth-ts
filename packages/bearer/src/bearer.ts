@@ -16,7 +16,6 @@
  * `getContext()`).
  */
 
-import { VerifyRejection } from '@keycardai/auth'
 import type {
   Challenge,
   Scheme,
@@ -40,22 +39,21 @@ const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i
 
 /**
  * User-supplied verify callback: given the parsed bearer token, resolve
- * to a subject (a user, service account, etc.) or `null` if the token
- * is invalid.
+ * to a subject (a user, service account, etc.) or return `null` /
+ * `undefined` if the token is invalid.
  *
  * Return shapes accepted:
  * - `TSubject` — the simple case; the value is the subject.
  * - `{ subject, context }` — when you want to surface additional
  *   payload alongside the subject (granted scope, expiry, etc.).
  *   Retrieved downstream via `auth.getContext()`.
- * - `null` — token is invalid. Emits a 401 with an `invalid_token`
- *   challenge.
+ * - `null` or `undefined` — token is invalid. Emits a 401 with an
+ *   `invalid_token` challenge.
  *
- * To signal a specific failure cause (e.g. `'expired'`) while still
- * emitting the invalid_token challenge, throw `VerifyRejection` from
- * `@keycardai/auth` — it is caught and translated inside the scheme.
- * Any other thrown error propagates up to the middleware's fail-
- * forward path (see the core `onError` hook).
+ * Any thrown error is treated as unexpected (e.g. token DB is down)
+ * and propagates up to the middleware's fail-forward path where the
+ * core `onError` hook fires — do not throw from verify to signal
+ * "invalid credentials." Return `null` instead.
  */
 export type BearerVerify<TSubject, TContext = void> = (
   token: string,
@@ -140,29 +138,13 @@ export function bearer<TSubject, TContext = void>(
         }
       }
 
-      // Hand the token to the user's verify. A `VerifyRejection` is the
-      // ergonomic signal for "reject this credential" — we catch it here
-      // and translate to a fail result (preserving any `failCause` the
-      // user supplied, e.g. 'expired'). Any *other* throw is unexpected
+      // Hand the token to the user's verify. `null` or `undefined`
+      // signals "credentials invalid" — mapped to invalid_token per
+      // RFC 6750 §3.1. Any thrown error is treated as unexpected
       // (e.g. the token DB is down) and propagates up to the core
       // middleware's fail-forward path where `onError` fires.
-      let verified: Verified<TSubject, TContext>
-      try {
-        verified = await options.verify(token, { req })
-      } catch (err) {
-        if (err instanceof VerifyRejection) {
-          return {
-            status: 'fail',
-            challenge: invalidTokenChallenge(baseParams),
-            cause: err.failCause ?? 'invalid-credentials',
-          }
-        }
-        throw err
-      }
-
-      // A `null` return from verify is the non-throwing rejection path —
-      // treated identically to `VerifyRejection` without a `failCause`.
-      if (verified === null) {
+      const verified = await options.verify(token, { req })
+      if (verified == null) {
         return {
           status: 'fail',
           challenge: invalidTokenChallenge(baseParams),
