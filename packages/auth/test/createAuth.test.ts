@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAuth } from './createAuth.js'
-import { AuthorizationError } from './errors.js'
-import type { Challenge, Scheme, SchemeResult } from './types.js'
+import { createAuth } from '../src/createAuth.js'
+import { AuthorizationError } from '../src/errors.js'
+import type { Challenge, Scheme, SchemeResult } from '../src/types.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }

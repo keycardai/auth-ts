@@ -1,6 +1,6 @@
 import { AuthorizationError, VerifyRejection } from '@keycardai/auth'
 import { describe, expect, it, vi } from 'vitest'
-import { bearer } from './bearer.js'
+import { bearer } from '../src/bearer.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }

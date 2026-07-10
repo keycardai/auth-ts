@@ -2,7 +2,7 @@ import { AuthorizationError, createAuth } from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
 import { H3 } from 'h3'
 import { describe, expect, it } from 'vitest'
-import { authenticate, fromMiddleware } from './h3.js'
+import { authenticate, fromMiddleware } from '../src/h3.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }

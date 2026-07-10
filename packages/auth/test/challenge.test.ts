@@ -3,7 +3,7 @@ import {
   composeChallenges,
   formatChallenge,
   quoteString,
-} from './challenge.js'
+} from '../src/challenge.js'
 
 describe('quoteString', () => {
   it('wraps a plain value in double quotes', () => {

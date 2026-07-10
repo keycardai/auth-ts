@@ -1,6 +1,6 @@
 import { VerifyRejection } from '@keycardai/auth'
 import { describe, expect, it, vi } from 'vitest'
-import { basic } from './basic.js'
+import { basic } from '../src/basic.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }

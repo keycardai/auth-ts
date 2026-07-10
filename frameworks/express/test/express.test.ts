@@ -4,7 +4,7 @@ import express from 'express'
 import type { Express } from 'express'
 import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
-import { authenticate, authorizationErrorHandler } from './express.js'
+import { authenticate, authorizationErrorHandler } from '../src/express.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }

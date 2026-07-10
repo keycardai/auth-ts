@@ -2,7 +2,7 @@ import { AuthorizationError, createAuth } from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
-import { authenticate, fromMiddleware } from './hono.js'
+import { authenticate, fromMiddleware } from '../src/hono.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }
