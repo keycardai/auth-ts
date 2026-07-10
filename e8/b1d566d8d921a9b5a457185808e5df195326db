@@ -1,0 +1,21 @@
+package.json
+  s_0e4ed8f334bce3::t_2e66588757026f 6
+package-lock.json
+  s_0e4ed8f334bce3::t_88af2cdd93eaba 10,21,34,46,193,197,201,2000-2002,2006,2061-2063
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.11",
+  "base_commit_sha": "e8b1d566d8d921a9b5a457185808e5df195326db",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
