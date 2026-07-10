@@ -166,7 +166,7 @@ export function bearer<TSubject, TContext = void>(
      * informative for the client, without inventing scope requirements
      * the caller didn't declare.
      */
-    challengeForAuthorizationError(err) {
+    challenge(err) {
       const params: Record<string, string> = {
         ...baseParams,
         error: 'insufficient_scope',

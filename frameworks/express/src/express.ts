@@ -51,7 +51,7 @@ export function authorizationErrorHandler<TSubject>(
       // ALS scope lost — no scheme available for challenge translation
     }
 
-    const challenge = scheme?.challengeForAuthorizationError?.(err)
+    const challenge = scheme?.challenge?.(err)
     res.status(403)
     if (challenge) {
       res.setHeader('WWW-Authenticate', composeChallenges([challenge]))

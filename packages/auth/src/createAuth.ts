@@ -234,7 +234,7 @@ function authorizationResponse(
   scheme: Scheme<unknown, unknown>,
 ): Response {
   const headers = new Headers()
-  const challenge = scheme.challengeForAuthorizationError?.(err)
+  const challenge = scheme.challenge?.(err)
   if (challenge) {
     headers.set('WWW-Authenticate', composeChallenges([challenge]))
   }

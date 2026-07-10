@@ -28,7 +28,7 @@ function schemeThatFails(realm: string): Scheme<User, unknown> {
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => ({ status: 'success', subject: alice }),
-    challengeForAuthorizationError: (err) => ({
+    challenge: (err) => ({
       scheme: 'Bearer',
       params: {
         realm,

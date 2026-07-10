@@ -35,7 +35,7 @@ function schemeThatThrows(error: unknown): Scheme<User, unknown> {
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => ({ status: 'success', subject: alice }),
-    challengeForAuthorizationError: (err) => ({
+    challenge: (err) => ({
       scheme: 'Bearer',
       params: {
         realm,
@@ -247,7 +247,7 @@ describe('createAuth — AuthorizationError → 403', () => {
   it('omits WWW-Authenticate when the scheme returns undefined from the translator', async () => {
     const noTranslate: Scheme<User, unknown> = {
       authenticate: async () => ({ status: 'success', subject: alice }),
-      challengeForAuthorizationError: () => undefined,
+      challenge: () => undefined,
     }
     const auth = createAuth<User>()
     const handler = auth.authenticate([noTranslate], async () => {

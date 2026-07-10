@@ -190,8 +190,8 @@ describe('basic — verify throws', () => {
 })
 
 describe('basic — 403 translation', () => {
-  it('does not implement challengeForAuthorizationError', () => {
+  it('does not implement challenge', () => {
     const scheme = basic<User>({ verify: async () => alice })
-    expect(scheme.challengeForAuthorizationError).toBeUndefined()
+    expect(scheme.challenge).toBeUndefined()
   })
 })

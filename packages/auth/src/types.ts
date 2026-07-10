@@ -28,7 +28,7 @@ export type Verified<TSubject, TContext = void> =
 
 export type Scheme<TSubject, TContext = void> = {
   authenticate(req: Request): Promise<SchemeResult<TSubject, TContext>>
-  challengeForAuthorizationError?(
+  challenge?(
     err: AuthorizationError,
   ): Challenge | undefined
 }
