@@ -1,5 +1,5 @@
 {
-  "name": "@keycardai/auth-basic",
+  "name": "@keycardai/auth-http-basic",
   "version": "0.0.0",
   "description": "",
   "license": "MIT",
