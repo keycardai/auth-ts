@@ -1,5 +1,5 @@
 {
-  "name": "@keycardai/auth-bearer",
+  "name": "@keycardai/auth-http-bearer",
   "version": "0.0.0",
   "description": "",
   "license": "MIT",
