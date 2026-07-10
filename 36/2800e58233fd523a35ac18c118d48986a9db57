@@ -1,0 +1,19 @@
+packages/bearer/src/bearer.ts
+  s_0e4ed8f334bce3::t_f0a45e5cf7438b 1-18,28-38,41-59,65-72,78-96,104-107,117-120,129-133,143-148,163-164,176-186,201-208,218-225,241-247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.11",
+  "base_commit_sha": "362800e58233fd523a35ac18c118d48986a9db57",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
