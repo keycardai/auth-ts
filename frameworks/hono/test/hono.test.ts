@@ -2,7 +2,7 @@ import { AuthorizationError, createAuth } from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
-import { authenticate, fromMiddleware } from '../src/hono.js'
+import { authenticate } from '../src/hono.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }
@@ -117,19 +117,6 @@ describe('hono adapter — 403 translation', () => {
     const res = await app.request('/boom')
     expect(res.status).toBe(500)
     expect(await res.text()).toBe('caught: handler crashed')
-  })
-})
-
-describe('hono adapter — fromMiddleware', () => {
-  it('accepts a raw middleware from auth.middleware() and adapts it', async () => {
-    const auth = createAuth<User>()
-    const mw = auth.middleware([schemeThatSucceeds()])
-    const app = new Hono()
-    app.use(fromMiddleware(mw))
-    app.get('/me', (c) => c.text(auth.getSubject().id))
-    const res = await app.request('/me')
-    expect(res.status).toBe(200)
-    expect(await res.text()).toBe('a1')
   })
 })
 

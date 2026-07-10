@@ -1,6 +1,5 @@
 export type {
   Handler,
-  Middleware,
   Challenge,
   FailCause,
   SchemeResult,

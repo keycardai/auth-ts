@@ -1,5 +1,5 @@
 /**
- * The authentication middleware primitive.
+ * The authentication primitive.
  *
  * `createAuth` returns an `Auth<TSubject>` instance that owns its own
  * `AsyncLocalStorage`. Every request that authenticates successfully runs
@@ -8,8 +8,10 @@
  * from framework handlers arbitrary async depth away — without any
  * mutation of the Request or the framework's own context object.
  *
- * The middleware body itself is small and readable — see `run` below.
- * Everything else in this module is packaging around that.
+ * The core exposes only a handler-wrapping primitive (`authenticate`);
+ * framework middleware shapes are constructed in the adapter packages by
+ * passing a per-request closure as the `handler`. The body itself is
+ * small — see `run` below. Everything else in this module is packaging.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -21,7 +23,6 @@ import type {
   Challenge,
   CreateAuthOptions,
   Handler,
-  Middleware,
   Scheme,
 } from './types.js'
 
@@ -155,24 +156,12 @@ export function createAuth<TSubject>(
    * The returned function is a WHATWG-fetch-native handler that can be
    * mounted directly on any runtime that accepts `(req) => Response`
    * (Cloudflare Workers, `Deno.serve`, `Bun.serve`, Next.js Route
-   * Handlers). Framework-specific integrations (Hono, H3, Express) go
-   * through {@link middleware} instead.
+   * Handlers). Framework integrations (Hono, H3, Express) construct
+   * their own middleware locally by passing a per-request closure as
+   * the `handler` argument — see the framework adapter packages.
    */
   const authenticate: Auth<TSubject>['authenticate'] =
     (schemes, handler) => (req) => run(schemes, req, handler)
-
-  /**
-   * The composable middleware form: `(schemes) => Middleware`. Returns a
-   * `(req, next) => Promise<Response>` that plugs into any framework
-   * chain (via that framework's adapter).
-   *
-   * Under the hood this is just `run(schemes, req, () => next())` — the
-   * middleware `next` becomes the "handler" from `run`'s perspective, so
-   * the AuthorizationError catch and ALS scope still wrap the downstream
-   * chain.
-   */
-  const middleware: Auth<TSubject>['middleware'] =
-    (schemes) => (req, next) => run(schemes, req, () => next())
 
   /**
    * Reads the current ALS entry, throwing if called outside a scope
@@ -192,7 +181,6 @@ export function createAuth<TSubject>(
 
   return {
     authenticate,
-    middleware,
     /** Returns the authenticated subject. Throws outside an auth scope. */
     getSubject: () => getEntry().subject,
     /** Returns the scheme that authenticated this request. Throws outside an auth scope. */

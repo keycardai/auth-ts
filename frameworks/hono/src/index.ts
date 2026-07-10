@@ -1,1 +1,1 @@
-export { authenticate, fromMiddleware } from './hono.js'
+export { authenticate } from './hono.js'

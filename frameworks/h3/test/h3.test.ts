@@ -2,7 +2,7 @@ import { AuthorizationError, createAuth } from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
 import { H3 } from 'h3'
 import { describe, expect, it } from 'vitest'
-import { authenticate, fromMiddleware } from '../src/h3.js'
+import { authenticate } from '../src/h3.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }
@@ -119,18 +119,6 @@ describe('h3 adapter — 403 translation', () => {
   })
 })
 
-describe('h3 adapter — fromMiddleware', () => {
-  it('accepts a raw middleware from auth.middleware() and adapts it', async () => {
-    const auth = createAuth<User>()
-    const mw = auth.middleware([schemeThatSucceeds()])
-    const app = new H3()
-    app.use(fromMiddleware(mw))
-    app.on('GET', '/me', () => auth.getSubject().id)
-    const res = await app.request('/me')
-    expect(res.status).toBe(200)
-    expect(await res.text()).toBe('a1')
-  })
-})
 
 describe('h3 adapter — route-level middleware', () => {
   it('protects one route while leaving others public', async () => {

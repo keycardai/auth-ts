@@ -14,12 +14,11 @@ export function authenticate<TSubject>(
   auth: Auth<TSubject>,
   schemes: readonly Scheme<TSubject, any>[],
 ): RequestHandler {
-  const mw = auth.middleware(schemes)
   return (expressReq, expressRes, expressNext) => {
     const webRequest = toWebRequest(expressReq)
     let didPassthrough = false
 
-    mw(webRequest, () => {
+    const handler = auth.authenticate(schemes, () => {
       didPassthrough = true
       return new Promise<Response>((resolve) => {
         const settle = () =>
@@ -29,6 +28,8 @@ export function authenticate<TSubject>(
         expressNext()
       })
     })
+
+    Promise.resolve(handler(webRequest))
       .then((response) => {
         if (didPassthrough) return
         writeResponseToExpress(response, expressRes)
