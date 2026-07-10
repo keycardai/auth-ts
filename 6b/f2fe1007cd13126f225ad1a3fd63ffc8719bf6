@@ -1,0 +1,19 @@
+packages/auth/src/createAuth.ts
+  s_0e4ed8f334bce3::t_f6b9865a3d6af4 1-14,28-36,43-74,81-99,112-113,128-132,148,152-160,164-173,177-182,196,198,200-206,211-221,230-242,255-264,272-276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.11",
+  "base_commit_sha": "6bf2fe1007cd13126f225ad1a3fd63ffc8719bf6",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
