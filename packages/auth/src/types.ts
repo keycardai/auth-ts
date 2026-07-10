@@ -14,19 +14,19 @@ export type FailCause =
   | 'expired'
   | { kind: string }
 
-export type SchemeResult<TSubject, TMetadata = void> =
-  | { status: 'success'; subject: TSubject; metadata?: TMetadata }
+export type SchemeResult<TSubject, TContext = void> =
+  | { status: 'success'; subject: TSubject; context?: TContext }
   | { status: 'fail'; challenge: Challenge; cause?: FailCause }
 
 export type VerifyContext = { req: Request }
 
-export type Verified<TSubject, TMetadata = void> =
+export type Verified<TSubject, TContext = void> =
   | TSubject
   | null
-  | { subject: TSubject; metadata?: TMetadata }
+  | { subject: TSubject; context?: TContext }
 
-export type Scheme<TSubject, TMetadata = void> = {
-  authenticate(req: Request): Promise<SchemeResult<TSubject, TMetadata>>
+export type Scheme<TSubject, TContext = void> = {
+  authenticate(req: Request): Promise<SchemeResult<TSubject, TContext>>
   challengeForAuthorizationError?(
     err: AuthorizationError,
   ): Challenge | undefined
@@ -49,5 +49,5 @@ export type Auth<TSubject> = {
   ): Handler
   getSubject(): TSubject
   getScheme(): Scheme<TSubject, unknown>
-  getMetadata<T = unknown>(): T | undefined
+  getContext<T = unknown>(): T | undefined
 }

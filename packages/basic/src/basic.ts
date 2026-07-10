@@ -9,21 +9,21 @@ import type {
 
 const BASIC_PATTERN = /^Basic(?:\s+(.*))?$/i
 
-export type BasicVerify<TSubject, TMetadata = void> = (
+export type BasicVerify<TSubject, TContext = void> = (
   username: string,
   password: string,
   ctx: VerifyContext,
-) => Promise<Verified<TSubject, TMetadata>>
+) => Promise<Verified<TSubject, TContext>>
 
-export type BasicOptions<TSubject, TMetadata = void> = {
+export type BasicOptions<TSubject, TContext = void> = {
   realm?: string
   charset?: 'UTF-8'
-  verify: BasicVerify<TSubject, TMetadata>
+  verify: BasicVerify<TSubject, TContext>
 }
 
-export function basic<TSubject, TMetadata = void>(
-  options: BasicOptions<TSubject, TMetadata>,
-): Scheme<TSubject, TMetadata> {
+export function basic<TSubject, TContext = void>(
+  options: BasicOptions<TSubject, TContext>,
+): Scheme<TSubject, TContext> {
   const baseParams: Record<string, string> = {}
   if (options.realm) baseParams.realm = options.realm
   if (options.charset) baseParams.charset = options.charset
@@ -75,7 +75,7 @@ export function basic<TSubject, TMetadata = void>(
       const username = decoded.slice(0, separatorIdx)
       const password = decoded.slice(separatorIdx + 1)
 
-      let verified: Verified<TSubject, TMetadata>
+      let verified: Verified<TSubject, TContext>
       try {
         verified = await options.verify(username, password, { req })
       } catch (err) {
@@ -97,7 +97,7 @@ export function basic<TSubject, TMetadata = void>(
         }
       }
 
-      return toSuccess<TSubject, TMetadata>(verified)
+      return toSuccess<TSubject, TContext>(verified)
     },
   }
 }
@@ -115,23 +115,23 @@ function safeDecodeUtf8Base64(encoded: string): string | null {
   }
 }
 
-function toSuccess<TSubject, TMetadata>(
-  verified: TSubject | { subject: TSubject; metadata?: TMetadata },
-): SchemeResult<TSubject, TMetadata> {
-  if (isRichVerified<TSubject, TMetadata>(verified)) {
-    return verified.metadata === undefined
+function toSuccess<TSubject, TContext>(
+  verified: TSubject | { subject: TSubject; context?: TContext },
+): SchemeResult<TSubject, TContext> {
+  if (isRichVerified<TSubject, TContext>(verified)) {
+    return verified.context === undefined
       ? { status: 'success', subject: verified.subject }
       : {
           status: 'success',
           subject: verified.subject,
-          metadata: verified.metadata,
+          context: verified.context,
         }
   }
   return { status: 'success', subject: verified }
 }
 
-function isRichVerified<TSubject, TMetadata>(
-  v: TSubject | { subject: TSubject; metadata?: TMetadata },
-): v is { subject: TSubject; metadata?: TMetadata } {
+function isRichVerified<TSubject, TContext>(
+  v: TSubject | { subject: TSubject; context?: TContext },
+): v is { subject: TSubject; context?: TContext } {
   return typeof v === 'object' && v !== null && 'subject' in v
 }

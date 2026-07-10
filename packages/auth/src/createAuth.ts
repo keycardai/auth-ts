@@ -38,7 +38,7 @@ import type {
 type StoreEntry<TSubject> = {
   subject: TSubject
   scheme: Scheme<TSubject, unknown>
-  metadata: unknown
+  context: unknown
 }
 
 /**
@@ -80,16 +80,17 @@ export function createAuth<TSubject>(
   const onError = options.onError ?? defaultOnError
 
   /**
-   * The single, canonical implementation of scheme iteration. Both the
-   * `authenticate(schemes, handler)` primitive and the derived
-   * `middleware(schemes)` composable ultimately call this.
+   * The single, canonical implementation of scheme iteration. The
+   * `authenticate(schemes, handler)` factory is a thin closure over
+   * this; framework adapters call it indirectly by passing a per-
+   * request closure as the `handler`.
    *
    * Contract:
    * - Iterate `schemes` in caller order (the array's order is the
    *   preference order emitted in the WWW-Authenticate header).
    * - The first scheme that returns `{ status: 'success' }` short-
    *   circuits: subsequent schemes are not consulted. Its subject and
-   *   metadata are stashed in ALS for the downstream handler.
+   *   context are stashed in ALS for the downstream handler.
    * - A scheme that returns `{ status: 'fail' }` contributes its
    *   challenge to the aggregate; iteration continues.
    * - A scheme whose `authenticate()` *throws* is treated as
@@ -124,7 +125,7 @@ export function createAuth<TSubject>(
         const entry: StoreEntry<TSubject> = {
           subject: result.subject,
           scheme: scheme as Scheme<TSubject, unknown>,
-          metadata: result.metadata,
+          context: result.context,
         }
         // Wrap the downstream handler in an ALS scope so `getSubject()`
         // and friends work anywhere in its async subtree. The try/catch
@@ -186,13 +187,13 @@ export function createAuth<TSubject>(
     /** Returns the scheme that authenticated this request. Throws outside an auth scope. */
     getScheme: () => getEntry().scheme,
     /**
-     * Returns any metadata surfaced by the scheme's `verify` callback
+     * Returns any context surfaced by the scheme's `verify` callback
      * (e.g., granted scope for Bearer, session data for a cookie
-     * scheme). The generic `T` is a caller-declared cast — the metadata
+     * scheme). The generic `T` is a caller-declared cast — the context
      * type is erased in the store, so callers narrow at read time.
      * Throws outside an auth scope.
      */
-    getMetadata: <T = unknown>() => getEntry().metadata as T | undefined,
+    getContext: <T = unknown>() => getEntry().context as T | undefined,
   }
 }
 

@@ -8,13 +8,13 @@ const alice: User = { id: 'a1', name: 'Alice' }
 
 function schemeThatSucceeds(
   subject: User = alice,
-  metadata?: unknown,
+  context?: unknown,
 ): Scheme<User, unknown> {
   return {
     authenticate: async (): Promise<SchemeResult<User, unknown>> =>
-      metadata === undefined
+      context === undefined
         ? { status: 'success', subject }
-        : { status: 'success', subject, metadata },
+        : { status: 'success', subject, context },
   }
 }
 
@@ -281,19 +281,19 @@ describe('createAuth — AuthorizationError → 403', () => {
 })
 
 describe('createAuth — ALS context', () => {
-  it('exposes subject, scheme, and metadata inside the handler', async () => {
+  it('exposes subject, scheme, and context inside the handler', async () => {
     const scheme = schemeThatSucceeds(alice, { scope: ['read'] })
     const auth = createAuth<User>()
     let observed: {
       subject: User
       scheme: unknown
-      metadata: unknown
+      context: unknown
     } | null = null
     const handler = auth.authenticate([scheme], async () => {
       observed = {
         subject: auth.getSubject(),
         scheme: auth.getScheme(),
-        metadata: auth.getMetadata(),
+        context: auth.getContext(),
       }
       return new Response('ok')
     })
@@ -301,7 +301,7 @@ describe('createAuth — ALS context', () => {
     expect(observed).not.toBeNull()
     expect(observed!.subject).toBe(alice)
     expect(observed!.scheme).toBe(scheme)
-    expect(observed!.metadata).toEqual({ scope: ['read'] })
+    expect(observed!.context).toEqual({ scope: ['read'] })
   })
 
   it('preserves context across await boundaries', async () => {
@@ -342,6 +342,6 @@ describe('createAuth — ALS context', () => {
     const auth = createAuth<User>()
     expect(() => auth.getSubject()).toThrow(/no auth context/)
     expect(() => auth.getScheme()).toThrow(/no auth context/)
-    expect(() => auth.getMetadata()).toThrow(/no auth context/)
+    expect(() => auth.getContext()).toThrow(/no auth context/)
   })
 })

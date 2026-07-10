@@ -129,12 +129,12 @@ describe('basic — verify integration', () => {
     expect(result).toEqual({ status: 'success', subject: alice })
   })
 
-  it('succeeds with metadata when verify returns the rich shape', async () => {
+  it('succeeds with context when verify returns the rich shape', async () => {
     type Meta = { roles: string[] }
     const scheme = basic<User, Meta>({
       verify: async () => ({
         subject: alice,
-        metadata: { roles: ['admin'] },
+        context: { roles: ['admin'] },
       }),
     })
     const result = await scheme.authenticate(
@@ -143,7 +143,7 @@ describe('basic — verify integration', () => {
     expect(result).toEqual({
       status: 'success',
       subject: alice,
-      metadata: { roles: ['admin'] },
+      context: { roles: ['admin'] },
     })
   })
 

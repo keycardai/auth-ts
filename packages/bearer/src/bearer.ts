@@ -9,11 +9,11 @@
  * parameter used to communicate authorization requirements.
  *
  * This module exports a factory `bearer(options)` that returns a
- * `Scheme<TSubject, TMetadata>` for use with `createAuth`. The verify
+ * `Scheme<TSubject, TContext>` for use with `createAuth`. The verify
  * callback determines both `TSubject` (what `getSubject()` returns
- * downstream) and `TMetadata` (any additional payload — granted scope,
+ * downstream) and `TContext` (any additional payload — granted scope,
  * expiry, token id — that the scheme wants to surface via
- * `getMetadata()`).
+ * `getContext()`).
  */
 
 import { VerifyRejection } from '@keycardai/auth'
@@ -45,9 +45,9 @@ const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i
  *
  * Return shapes accepted:
  * - `TSubject` — the simple case; the value is the subject.
- * - `{ subject, metadata }` — when you want to surface additional
+ * - `{ subject, context }` — when you want to surface additional
  *   payload alongside the subject (granted scope, expiry, etc.).
- *   Retrieved downstream via `auth.getMetadata()`.
+ *   Retrieved downstream via `auth.getContext()`.
  * - `null` — token is invalid. Emits a 401 with an `invalid_token`
  *   challenge.
  *
@@ -57,10 +57,10 @@ const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i
  * Any other thrown error propagates up to the middleware's fail-
  * forward path (see the core `onError` hook).
  */
-export type BearerVerify<TSubject, TMetadata = void> = (
+export type BearerVerify<TSubject, TContext = void> = (
   token: string,
   ctx: VerifyContext,
-) => Promise<Verified<TSubject, TMetadata>>
+) => Promise<Verified<TSubject, TContext>>
 
 /**
  * Options for constructing a Bearer scheme instance.
@@ -70,9 +70,9 @@ export type BearerVerify<TSubject, TMetadata = void> = (
  *   act on it. Omit if you don't have a meaningful realm.
  * @property verify - The credential resolver. See {@link BearerVerify}.
  */
-export type BearerOptions<TSubject, TMetadata = void> = {
+export type BearerOptions<TSubject, TContext = void> = {
   realm?: string
-  verify: BearerVerify<TSubject, TMetadata>
+  verify: BearerVerify<TSubject, TContext>
 }
 
 /**
@@ -94,9 +94,9 @@ export type BearerOptions<TSubject, TMetadata = void> = {
  * })
  * ```
  */
-export function bearer<TSubject, TMetadata = void>(
-  options: BearerOptions<TSubject, TMetadata>,
-): Scheme<TSubject, TMetadata> {
+export function bearer<TSubject, TContext = void>(
+  options: BearerOptions<TSubject, TContext>,
+): Scheme<TSubject, TContext> {
   const baseParams: Record<string, string> = options.realm
     ? { realm: options.realm }
     : {}
@@ -146,7 +146,7 @@ export function bearer<TSubject, TMetadata = void>(
       // user supplied, e.g. 'expired'). Any *other* throw is unexpected
       // (e.g. the token DB is down) and propagates up to the core
       // middleware's fail-forward path where `onError` fires.
-      let verified: Verified<TSubject, TMetadata>
+      let verified: Verified<TSubject, TContext>
       try {
         verified = await options.verify(token, { req })
       } catch (err) {
@@ -170,7 +170,7 @@ export function bearer<TSubject, TMetadata = void>(
         }
       }
 
-      return toSuccess<TSubject, TMetadata>(verified)
+      return toSuccess<TSubject, TContext>(verified)
     },
 
     /**
@@ -218,35 +218,35 @@ function invalidTokenChallenge(
 /**
  * Normalizes the `Verified` union returned by a user's verify callback
  * into a `SchemeResult` with `status: 'success'`. The verify contract
- * accepts either the raw subject or `{ subject, metadata }` for
+ * accepts either the raw subject or `{ subject, context }` for
  * ergonomics — this helper picks the right shape.
  *
  * Note: the `null` case is handled upstream so it never reaches here.
  */
-function toSuccess<TSubject, TMetadata>(
-  verified: TSubject | { subject: TSubject; metadata?: TMetadata },
-): SchemeResult<TSubject, TMetadata> {
-  if (isRichVerified<TSubject, TMetadata>(verified)) {
-    return verified.metadata === undefined
+function toSuccess<TSubject, TContext>(
+  verified: TSubject | { subject: TSubject; context?: TContext },
+): SchemeResult<TSubject, TContext> {
+  if (isRichVerified<TSubject, TContext>(verified)) {
+    return verified.context === undefined
       ? { status: 'success', subject: verified.subject }
       : {
           status: 'success',
           subject: verified.subject,
-          metadata: verified.metadata,
+          context: verified.context,
         }
   }
   return { status: 'success', subject: verified }
 }
 
 /**
- * Discriminates the `{ subject, metadata }` rich form of `Verified`
+ * Discriminates the `{ subject, context }` rich form of `Verified`
  * from a raw `TSubject`. Heuristic: object-shaped values that carry a
  * `subject` key are treated as the rich form. In the pathological case
  * where `TSubject` itself has a `subject` field, callers should use the
  * rich form explicitly to disambiguate.
  */
-function isRichVerified<TSubject, TMetadata>(
-  v: TSubject | { subject: TSubject; metadata?: TMetadata },
-): v is { subject: TSubject; metadata?: TMetadata } {
+function isRichVerified<TSubject, TContext>(
+  v: TSubject | { subject: TSubject; context?: TContext },
+): v is { subject: TSubject; context?: TContext } {
   return typeof v === 'object' && v !== null && 'subject' in v
 }

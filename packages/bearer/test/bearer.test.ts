@@ -86,19 +86,19 @@ describe('bearer — verify integration', () => {
     expect(result).toEqual({ status: 'success', subject: alice })
   })
 
-  it('succeeds with metadata when verify returns the rich shape', async () => {
+  it('succeeds with context when verify returns the rich shape', async () => {
     type Meta = { scope: string[] }
     const scheme = bearer<User, Meta>({
       verify: async () => ({
         subject: alice,
-        metadata: { scope: ['read'] },
+        context: { scope: ['read'] },
       }),
     })
     const result = await scheme.authenticate(bearerReq('Bearer good'))
     expect(result).toEqual({
       status: 'success',
       subject: alice,
-      metadata: { scope: ['read'] },
+      context: { scope: ['read'] },
     })
   })
 
