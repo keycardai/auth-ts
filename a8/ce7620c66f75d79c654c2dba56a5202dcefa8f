@@ -1,0 +1,29 @@
+adapters/h3/tsconfig.json
+  s_0e4ed8f334bce3::t_e2547f34aa6f3f 1-10
+adapters/h3/src/index.ts
+  s_0e4ed8f334bce3::t_ef8050e3a00be2 1
+adapters/h3/src/h3.test.ts
+  s_0e4ed8f334bce3::t_335dcefc4420a9 1-161
+adapters/h3/src/h3.ts
+  s_0e4ed8f334bce3::t_602e84cfaf57dd 1-15
+adapters/h3/package.json
+  s_0e4ed8f334bce3::t_b519d88cef4aa8 1-32
+package-lock.json
+  s_0e4ed8f334bce3::t_7f86a67ceb9620 21-32,179-182,1498-1522,2131-2137,2168-2180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "a8ce7620c66f75d79c654c2dba56a5202dcefa8f",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
