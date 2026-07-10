@@ -1,0 +1,63 @@
+packages/basic/package.json
+  s_0e4ed8f334bce3::t_1350d2cd62f209 2,26
+packages/basic/src/basic.test.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1
+frameworks/hono/tsconfig.json
+  s_0e4ed8f334bce3::t_1350d2cd62f209 9
+packages/basic/tsconfig.json
+  s_0e4ed8f334bce3::t_5089772f0bccb8 9
+packages/basic/src/basic.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1,8
+frameworks/h3/src/h3.test.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1-2
+packages/auth/src/createAuth.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1-131
+frameworks/hono/package.json
+  s_0e4ed8f334bce3::t_1350d2cd62f209 2,26
+frameworks/h3/tsconfig.json
+  s_0e4ed8f334bce3::t_1350d2cd62f209 9
+packages/bearer/tsconfig.json
+  s_0e4ed8f334bce3::t_7dfab7f3a2ff7e 9
+frameworks/express/src/express.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 4-5
+frameworks/h3/package.json
+  s_0e4ed8f334bce3::t_1350d2cd62f209 2,26
+frameworks/express/tsconfig.json
+  s_0e4ed8f334bce3::t_1350d2cd62f209 9
+frameworks/hono/src/hono.test.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1-2
+packages/bearer/src/bearer.test.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1
+packages/bearer/src/bearer.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1,8
+frameworks/h3/src/h3.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1
+packages/bearer/package.json
+  s_0e4ed8f334bce3::t_1350d2cd62f209 2,26
+frameworks/express/src/express.test.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1-2
+packages/auth/package.json
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1-25
+frameworks/express/package.json
+  s_0e4ed8f334bce3::t_1350d2cd62f209 2,26
+frameworks/hono/src/hono.ts
+  s_0e4ed8f334bce3::t_1350d2cd62f209 1-2
+package-lock.json
+  s_0e4ed8f334bce3::t_b6e97af268835e 22,30,35,42,47,54,180-181,184,188,192,196,200,3494-3495,3500,3504,3508,3512
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.11",
+  "base_commit_sha": "3fdc537bff53984cb87e0470e19c871f8cf25488",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
