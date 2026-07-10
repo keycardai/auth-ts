@@ -1,5 +1,5 @@
-import { AuthorizationError, createAuth } from '@keycardai/authenticate'
-import type { Scheme, SchemeResult } from '@keycardai/authenticate'
+import { AuthorizationError, createAuth } from '@keycardai/auth'
+import type { Scheme, SchemeResult } from '@keycardai/auth'
 import express from 'express'
 import type { Express } from 'express'
 import type { AddressInfo } from 'node:net'

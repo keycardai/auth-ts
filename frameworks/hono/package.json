@@ -1,5 +1,5 @@
 {
-  "name": "@keycardai/hono-authenticate",
+  "name": "@keycardai/hono-auth",
   "version": "0.0.0",
   "description": "",
   "license": "MIT",
@@ -23,7 +23,7 @@
     "test": "vitest --passWithNoTests"
   },
   "peerDependencies": {
-    "@keycardai/authenticate": "*",
+    "@keycardai/auth": "*",
     "hono": "^4.0.0"
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
 {
-  "name": "@keycardai/express-authenticate",
+  "name": "@keycardai/express-auth",
   "version": "0.0.0",
   "description": "",
   "license": "MIT",
@@ -23,7 +23,7 @@
     "test": "vitest --passWithNoTests"
   },
   "peerDependencies": {
-    "@keycardai/authenticate": "*",
+    "@keycardai/auth": "*",
     "express": "^5.0.0"
   },
   "devDependencies": {

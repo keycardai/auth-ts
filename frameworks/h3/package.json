@@ -1,5 +1,5 @@
 {
-  "name": "@keycardai/h3-authenticate",
+  "name": "@keycardai/h3-auth",
   "version": "0.0.0",
   "description": "",
   "license": "MIT",
@@ -23,7 +23,7 @@
     "test": "vitest --passWithNoTests"
   },
   "peerDependencies": {
-    "@keycardai/authenticate": "*",
+    "@keycardai/auth": "*",
     "h3": "^2.0.0"
   },
   "devDependencies": {

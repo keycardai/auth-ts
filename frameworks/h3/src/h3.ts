@@ -1,4 +1,4 @@
-import type { Auth, Middleware, Scheme } from '@keycardai/authenticate'
+import type { Auth, Middleware, Scheme } from '@keycardai/auth'
 import { toResponse } from 'h3'
 import type { Middleware as H3Middleware } from 'h3'
 

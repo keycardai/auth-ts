@@ -114,7 +114,7 @@ function authorizationResponse(
 
 function defaultOnError(event: AuthErrorEvent): void {
   console.error(
-    '[@keycardai/authenticate] scheme threw during authentication:',
+    '[@keycardai/auth] scheme threw during authentication:',
     event.error,
   )
 }
@@ -126,6 +126,6 @@ function safeInvokeOnError(
   try {
     hook(event)
   } catch (err) {
-    console.warn('[@keycardai/authenticate] onError hook threw:', err)
+    console.warn('[@keycardai/auth] onError hook threw:', err)
   }
 }

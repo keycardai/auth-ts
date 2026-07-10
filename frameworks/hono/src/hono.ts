@@ -1,5 +1,5 @@
-import { AuthorizationError } from '@keycardai/authenticate'
-import type { Auth, Middleware, Scheme } from '@keycardai/authenticate'
+import { AuthorizationError } from '@keycardai/auth'
+import type { Auth, Middleware, Scheme } from '@keycardai/auth'
 import type { MiddlewareHandler } from 'hono'
 
 export function authenticate<TSubject>(

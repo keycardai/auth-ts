@@ -1,4 +1,4 @@
-import { AuthorizationError, VerifyRejection } from '@keycardai/authenticate'
+import { AuthorizationError, VerifyRejection } from '@keycardai/auth'
 import { describe, expect, it, vi } from 'vitest'
 import { bearer } from './bearer.js'
 

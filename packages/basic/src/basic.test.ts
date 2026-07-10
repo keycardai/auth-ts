@@ -1,4 +1,4 @@
-import { VerifyRejection } from '@keycardai/authenticate'
+import { VerifyRejection } from '@keycardai/auth'
 import { describe, expect, it, vi } from 'vitest'
 import { basic } from './basic.js'
 

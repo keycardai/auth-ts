@@ -1,8 +1,8 @@
 import {
   AuthorizationError,
   composeChallenges,
-} from '@keycardai/authenticate'
-import type { Auth, Scheme } from '@keycardai/authenticate'
+} from '@keycardai/auth'
+import type { Auth, Scheme } from '@keycardai/auth'
 import type {
   ErrorRequestHandler,
   Request as ExpressRequest,

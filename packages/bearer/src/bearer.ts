@@ -1,11 +1,11 @@
-import { VerifyRejection } from '@keycardai/authenticate'
+import { VerifyRejection } from '@keycardai/auth'
 import type {
   Challenge,
   Scheme,
   SchemeResult,
   Verified,
   VerifyContext,
-} from '@keycardai/authenticate'
+} from '@keycardai/auth'
 
 const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i
 

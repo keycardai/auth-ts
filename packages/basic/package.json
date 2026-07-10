@@ -1,5 +1,5 @@
 {
-  "name": "@keycardai/authenticate-basic",
+  "name": "@keycardai/auth-basic",
   "version": "0.0.0",
   "description": "",
   "license": "MIT",
@@ -23,6 +23,6 @@
     "test": "vitest --passWithNoTests"
   },
   "peerDependencies": {
-    "@keycardai/authenticate": "*"
+    "@keycardai/auth": "*"
   }
 }

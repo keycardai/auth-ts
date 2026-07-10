@@ -1,5 +1,5 @@
-import { AuthorizationError, createAuth } from '@keycardai/authenticate'
-import type { Scheme, SchemeResult } from '@keycardai/authenticate'
+import { AuthorizationError, createAuth } from '@keycardai/auth'
+import type { Scheme, SchemeResult } from '@keycardai/auth'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import { authenticate, fromMiddleware } from './hono.js'
