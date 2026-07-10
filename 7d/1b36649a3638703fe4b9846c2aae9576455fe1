@@ -1,0 +1,30 @@
+adapters/hono/src/hono.test.ts
+  s_0e4ed8f334bce3::t_c152efa217fe01 1-166
+adapters/hono/tsconfig.json
+  s_0e4ed8f334bce3::t_7c006c14076c75 1-10
+adapters/hono/src/index.ts
+  s_0e4ed8f334bce3::t_f67859c5ffdb81 1
+adapters/hono/package.json
+  s_0e4ed8f334bce3::t_79386c58d7966e 1-32
+adapters/hono/src/hono.ts
+  s_0e4ed8f334bce3::t_f5c0967f065825 1,13-14,16-18,21-23
+  s_0e4ed8f334bce3::t_9d0faec2106c36 2-12,15,19-20,24
+package-lock.json
+  s_0e4ed8f334bce3::t_da5f75c306435a 21-32,167-170,1492-1501
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "7d1b36649a3638703fe4b9846c2aae9576455fe1",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
