@@ -156,26 +156,39 @@ export function bearer<TSubject, TContext = void>(
     },
 
     /**
-     * Translates a scheme-agnostic `AuthorizationError` into a Bearer-
-     * specific 403 challenge per RFC 6750 §3.
+     * Translates an `AuthError` into a Bearer-specific challenge per
+     * RFC 6750 §3.
      *
-     * If the error carries `requiredScope`, we emit `error=
-     * "insufficient_scope", scope="<space-joined scopes>"` so the client
-     * can display or request the additional privileges. Without a
-     * `requiredScope`, we emit just `error="insufficient_scope"` — still
-     * informative for the client, without inventing scope requirements
-     * the caller didn't declare.
+     * Called by the middleware in two situations:
+     * - A `verify` callback threw an `UnauthorizedError` (401) — emit
+     *   `error="invalid_token"` (RFC 6750 §3.1).
+     * - A downstream handler threw a `ForbiddenError` (403) — emit
+     *   `error="insufficient_scope"`, optionally with `scope` populated
+     *   from `err.reason.requiredScope`.
+     *
+     * Other statuses return `undefined` (no Bearer-specific challenge)
+     * and the caller falls back to emitting the response with no
+     * `WWW-Authenticate` header.
      */
     challenge(err) {
-      const params: Record<string, string> = {
-        ...baseParams,
-        error: 'insufficient_scope',
+      if (err.status === 401) {
+        return {
+          scheme: 'Bearer',
+          params: { ...baseParams, error: 'invalid_token' },
+        }
       }
-      const requiredScope = err.reason.requiredScope
-      if (requiredScope && requiredScope.length > 0) {
-        params.scope = requiredScope.join(' ')
+      if (err.status === 403) {
+        const params: Record<string, string> = {
+          ...baseParams,
+          error: 'insufficient_scope',
+        }
+        const requiredScope = err.reason.requiredScope
+        if (requiredScope && requiredScope.length > 0) {
+          params.scope = requiredScope.join(' ')
+        }
+        return { scheme: 'Bearer', params }
       }
-      return { scheme: 'Bearer', params }
+      return undefined
     },
   }
 }

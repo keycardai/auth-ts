@@ -1,4 +1,4 @@
-import { AuthorizationError, createAuth } from '@keycardai/auth'
+import { createAuth, ForbiddenError } from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
@@ -92,12 +92,12 @@ describe('hono adapter — 401 short-circuit', () => {
 })
 
 describe('hono adapter — 403 translation', () => {
-  it('translates AuthorizationError from Hono handler into 403 with challenge', async () => {
+  it('translates ForbiddenError from Hono handler into 403 with challenge', async () => {
     const auth = createAuth<User>()
     const app = new Hono()
     app.use(authenticate(auth, [bearerLike('api')]))
     app.get('/admin', () => {
-      throw new AuthorizationError({ requiredScope: ['admin'] })
+      throw new ForbiddenError({ requiredScope: ['admin'] })
     })
     const res = await app.request('/admin')
     expect(res.status).toBe(403)
@@ -106,7 +106,7 @@ describe('hono adapter — 403 translation', () => {
     )
   })
 
-  it('lets non-AuthorizationError throws propagate to Hono', async () => {
+  it('lets non-AuthError throws propagate to Hono', async () => {
     const auth = createAuth<User>()
     const app = new Hono()
     app.use(authenticate(auth, [schemeThatSucceeds()]))

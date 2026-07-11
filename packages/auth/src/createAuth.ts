@@ -16,14 +16,14 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { composeChallenges } from './challenge.js'
-import { AuthorizationError } from './errors.js'
+import { AuthError } from './errors.js'
 import type {
   Auth,
-  AuthErrorEvent,
   Challenge,
   CreateAuthOptions,
   Handler,
   Scheme,
+  SchemeErrorEvent,
 } from './types.js'
 
 /**
@@ -31,9 +31,9 @@ import type {
  * handler's execution when a scheme has successfully authenticated.
  *
  * `scheme` is retained (not just its name) so that when downstream throws
- * `AuthorizationError`, the middleware can ask the *same* scheme that
- * authenticated to translate the error into a scheme-appropriate 403
- * challenge (e.g. Bearer's `insufficient_scope`).
+ * `AuthError`, the middleware can ask the *same* scheme that authenticated
+ * to translate the error into a scheme-appropriate challenge (e.g. Bearer's
+ * `insufficient_scope` on a `ForbiddenError`).
  */
 type StoreEntry<TSubject> = {
   subject: TSubject
@@ -58,8 +58,8 @@ type StoreEntry<TSubject> = {
  * app.
  *
  * @param options - Optional configuration. Currently supports `onError`,
- *   a hook fired when a scheme throws unexpectedly (see
- *   {@link CreateAuthOptions}). Defaults to `console.error`.
+ *   a hook fired when a scheme throws an unexpected (non-`AuthError` or
+ *   5xx) error. Defaults to `console.error`.
  *
  * @example
  * ```ts
@@ -93,11 +93,15 @@ export function createAuth<TSubject>(
    *   context are stashed in ALS for the downstream handler.
    * - A scheme that returns `{ status: 'fail' }` contributes its
    *   challenge to the aggregate; iteration continues.
-   * - A scheme whose `authenticate()` *throws* is treated as
-   *   unavailable (fail-forward): its challenge is NOT contributed,
-   *   `onError` is invoked, iteration continues. Rationale: keep the
-   *   auth path available when a single scheme's backing store (a DB, an
-   *   IdP) is down.
+   * - A scheme whose `authenticate()` throws an `AuthError` with a
+   *   4xx status is treated as an authentication failure — the
+   *   scheme's `challenge(err)` is asked to contribute a challenge
+   *   (may return undefined), and iteration continues.
+   * - Any other thrown value (non-`AuthError`, or `AuthError` with a
+   *   non-4xx status) is treated as unexpected (fail-forward): its
+   *   challenge is NOT contributed, `onError` is invoked, iteration
+   *   continues. Rationale: keep the auth path available when a single
+   *   scheme's backing store (a DB, an IdP) is down.
    */
   async function run(
     schemes: readonly Scheme<TSubject, any>[],
@@ -111,8 +115,18 @@ export function createAuth<TSubject>(
       try {
         result = await scheme.authenticate(req)
       } catch (error) {
-        // Fail-forward: log via the operator's hook (default console.error)
-        // and skip this scheme entirely, including its challenge.
+        // 4xx AuthError from a scheme (typically thrown by its verify
+        // callback to signal e.g. an expired token) is treated as an
+        // authentication failure: the scheme gets to contribute a
+        // challenge via `challenge(err)`, and iteration continues.
+        if (error instanceof AuthError && isClientError(error.status)) {
+          const challenge = scheme.challenge?.(error)
+          if (challenge) challenges.push(challenge)
+          continue
+        }
+        // Anything else — unexpected. Fail-forward: log via the
+        // operator's hook (default console.error) and skip this
+        // scheme entirely, including any challenge it might have.
         safeInvokeOnError(onError, {
           scheme: scheme as Scheme<unknown, unknown>,
           error,
@@ -129,15 +143,15 @@ export function createAuth<TSubject>(
         }
         // Wrap the downstream handler in an ALS scope so `getSubject()`
         // and friends work anywhere in its async subtree. The try/catch
-        // is *inside* the store.run callback so `AuthorizationError`
-        // thrown from downstream still sees the store — the successful
-        // scheme is what translates the error into a 403 challenge.
+        // is *inside* the store.run callback so an `AuthError` thrown
+        // from downstream still sees the store — the successful scheme
+        // is what translates the error into a response challenge.
         return store.run(entry, async () => {
           try {
             return await handler(req)
           } catch (err) {
-            if (err instanceof AuthorizationError) {
-              return authorizationResponse(err, entry.scheme)
+            if (err instanceof AuthError) {
+              return errorResponse(err, entry.scheme)
             }
             throw err
           }
@@ -197,8 +211,13 @@ export function createAuth<TSubject>(
   }
 }
 
+function isClientError(status: number): boolean {
+  return status >= 400 && status < 500
+}
+
 /**
- * Builds the 401 response.
+ * Builds the 401 response emitted when no scheme in the iteration
+ * succeeded.
  *
  * Per RFC 7235 §4.1 the response MUST carry a `WWW-Authenticate` header;
  * multiple challenges are legal and semantically equivalent whether split
@@ -217,20 +236,18 @@ function unauthenticatedResponse(challenges: readonly Challenge[]): Response {
 }
 
 /**
- * Builds the 403 response when a downstream handler throws
- * `AuthorizationError` — the request was authenticated but is not
- * permitted to perform the requested action.
+ * Builds the response when a downstream handler throws `AuthError`.
  *
- * We ask the specific scheme that authenticated the request to translate
- * the error into a scheme-appropriate challenge. Bearer, following RFC
- * 6750 §3, produces `Bearer error="insufficient_scope", scope="..."`.
- * Schemes with no natural notion of authorization failure (e.g. Basic)
- * return `undefined` and the 403 goes out without `WWW-Authenticate` —
- * still valid per RFC 7235 (the header is not required on 403 the way
- * it is on 401).
+ * The response status is taken from the thrown error, and the successful
+ * scheme is asked to translate the error into a scheme-appropriate
+ * `WWW-Authenticate` challenge. Bearer, following RFC 6750 §3, produces
+ * `Bearer error="insufficient_scope", scope="..."` for a `ForbiddenError`
+ * carrying `requiredScope`. Schemes with no natural translation return
+ * `undefined` and the response goes out without a `WWW-Authenticate`
+ * header — still valid per RFC 7235 (the header is only required on 401).
  */
-function authorizationResponse(
-  err: AuthorizationError,
+function errorResponse(
+  err: AuthError,
   scheme: Scheme<unknown, unknown>,
 ): Response {
   const headers = new Headers()
@@ -238,20 +255,22 @@ function authorizationResponse(
   if (challenge) {
     headers.set('WWW-Authenticate', composeChallenges([challenge]))
   }
-  return new Response(null, { status: 403, headers })
+  return new Response(null, { status: err.status, headers })
 }
 
 /**
- * The default `onError` hook. Fires when a scheme throws unexpectedly
- * (e.g. its backing store is down). Users configure a real logger via
- * `createAuth({ onError })`; the console default exists because a
- * silently-broken scheme is worse than console noise in dev.
+ * The default `onError` hook. Fires when a scheme throws an unexpected
+ * error (non-`AuthError`, or `AuthError` with a non-4xx status). Users
+ * configure a real logger via `createAuth({ onError })`; the console
+ * default exists because a silently-broken scheme is worse than console
+ * noise in dev.
  *
- * Note: this does NOT fire for `VerifyRejection` — that's an expected
- * fail-path signal, translated by the scheme into a `{ status: 'fail' }`
- * result before it ever reaches this iteration loop.
+ * Note: 4xx `AuthError` thrown from a scheme is NOT unexpected — it's an
+ * intentional failure signal (e.g. verify saying "token expired"),
+ * translated to a challenge by the scheme itself before ever reaching
+ * this hook.
  */
-function defaultOnError(event: AuthErrorEvent): void {
+function defaultOnError(event: SchemeErrorEvent): void {
   console.error(
     '[@keycardai/auth] scheme threw during authentication:',
     event.error,
@@ -264,8 +283,8 @@ function defaultOnError(event: AuthErrorEvent): void {
  * user's hook itself throws, we log via `console.warn` and continue.
  */
 function safeInvokeOnError(
-  hook: (event: AuthErrorEvent) => void,
-  event: AuthErrorEvent,
+  hook: (event: SchemeErrorEvent) => void,
+  event: SchemeErrorEvent,
 ): void {
   try {
     hook(event)

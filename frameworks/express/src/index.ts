@@ -1,1 +1,1 @@
-export { authenticate, authorizationErrorHandler } from './express.js'
+export { authenticate, authErrorHandler } from './express.js'

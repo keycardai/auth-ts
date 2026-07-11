@@ -1,7 +1,4 @@
-import {
-  AuthorizationError,
-  composeChallenges,
-} from '@keycardai/auth'
+import { AuthError, composeChallenges } from '@keycardai/auth'
 import type { Auth, Scheme } from '@keycardai/auth'
 import type {
   ErrorRequestHandler,
@@ -38,11 +35,11 @@ export function authenticate<TSubject>(
   }
 }
 
-export function authorizationErrorHandler<TSubject>(
+export function authErrorHandler<TSubject>(
   auth: Auth<TSubject>,
 ): ErrorRequestHandler {
   return (err, _req, res, next) => {
-    if (!(err instanceof AuthorizationError)) return next(err)
+    if (!(err instanceof AuthError)) return next(err)
 
     let scheme: Scheme<TSubject, unknown> | undefined
     try {
@@ -52,7 +49,7 @@ export function authorizationErrorHandler<TSubject>(
     }
 
     const challenge = scheme?.challenge?.(err)
-    res.status(403)
+    res.status(err.status)
     if (challenge) {
       res.setHeader('WWW-Authenticate', composeChallenges([challenge]))
     }

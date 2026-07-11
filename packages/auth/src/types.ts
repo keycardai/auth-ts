@@ -1,4 +1,4 @@
-import type { AuthorizationError } from './errors.js'
+import type { AuthError } from './errors.js'
 
 export type Handler = (req: Request) => Response | Promise<Response>
 
@@ -28,19 +28,17 @@ export type Verified<TSubject, TContext = void> =
 
 export type Scheme<TSubject, TContext = void> = {
   authenticate(req: Request): Promise<SchemeResult<TSubject, TContext>>
-  challenge?(
-    err: AuthorizationError,
-  ): Challenge | undefined
+  challenge?(err: AuthError): Challenge | undefined
 }
 
-export type AuthErrorEvent = {
+export type SchemeErrorEvent = {
   scheme: Scheme<unknown, unknown>
   error: unknown
   request: Request
 }
 
 export type CreateAuthOptions = {
-  onError?: (event: AuthErrorEvent) => void
+  onError?: (event: SchemeErrorEvent) => void
 }
 
 export type Auth<TSubject> = {

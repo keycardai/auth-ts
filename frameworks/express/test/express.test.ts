@@ -1,10 +1,10 @@
-import { AuthorizationError, createAuth } from '@keycardai/auth'
+import { createAuth, ForbiddenError } from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
 import express from 'express'
 import type { Express } from 'express'
 import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
-import { authenticate, authorizationErrorHandler } from '../src/express.js'
+import { authenticate, authErrorHandler } from '../src/express.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }
@@ -68,7 +68,7 @@ describe('express adapter — happy path', () => {
     app.get('/me', (_req, res) => {
       res.json(auth.getSubject())
     })
-    app.use(authorizationErrorHandler(auth))
+    app.use(authErrorHandler(auth))
 
     await withServer(app, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/me`)
@@ -152,14 +152,14 @@ describe('express adapter — 401 short-circuit', () => {
 })
 
 describe('express adapter — 403 translation', () => {
-  it('translates AuthorizationError into 403 with insufficient_scope', async () => {
+  it('translates ForbiddenError into 403 with insufficient_scope', async () => {
     const auth = createAuth<User>()
     const app = express()
     app.use(authenticate(auth, [bearerLike('api')]))
     app.get('/admin', () => {
-      throw new AuthorizationError({ requiredScope: ['admin'] })
+      throw new ForbiddenError({ requiredScope: ['admin'] })
     })
-    app.use(authorizationErrorHandler(auth))
+    app.use(authErrorHandler(auth))
 
     await withServer(app, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/admin`)
@@ -170,15 +170,15 @@ describe('express adapter — 403 translation', () => {
     })
   })
 
-  it('translates AuthorizationError thrown from an async handler', async () => {
+  it('translates ForbiddenError thrown from an async handler', async () => {
     const auth = createAuth<User>()
     const app = express()
     app.use(authenticate(auth, [bearerLike('api')]))
     app.get('/admin', async () => {
       await new Promise((r) => setTimeout(r, 5))
-      throw new AuthorizationError({ requiredScope: ['admin', 'write'] })
+      throw new ForbiddenError({ requiredScope: ['admin', 'write'] })
     })
-    app.use(authorizationErrorHandler(auth))
+    app.use(authErrorHandler(auth))
 
     await withServer(app, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/admin`)
@@ -197,9 +197,9 @@ describe('express adapter — 403 translation', () => {
     const app = express()
     app.use(authenticate(auth, [bare]))
     app.get('/x', () => {
-      throw new AuthorizationError()
+      throw new ForbiddenError()
     })
-    app.use(authorizationErrorHandler(auth))
+    app.use(authErrorHandler(auth))
 
     await withServer(app, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/x`)
@@ -210,14 +210,14 @@ describe('express adapter — 403 translation', () => {
 })
 
 describe('express adapter — error handler passthrough', () => {
-  it('lets non-AuthorizationError errors flow to subsequent error middleware', async () => {
+  it('lets non-AuthError errors flow to subsequent error middleware', async () => {
     const auth = createAuth<User>()
     const app = express()
     app.use(authenticate(auth, [schemeThatSucceeds()]))
     app.get('/boom', () => {
       throw new Error('handler crashed')
     })
-    app.use(authorizationErrorHandler(auth))
+    app.use(authErrorHandler(auth))
     app.use(
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       (err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

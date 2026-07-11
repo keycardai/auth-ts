@@ -6,12 +6,18 @@ export type {
   VerifyContext,
   Verified,
   Scheme,
-  AuthErrorEvent,
+  SchemeErrorEvent,
   CreateAuthOptions,
   Auth,
 } from './types.js'
 
-export { AuthorizationError, type AuthorizationReason } from './errors.js'
+export {
+  AuthError,
+  BadRequestError,
+  UnauthorizedError,
+  ForbiddenError,
+  type AuthReason,
+} from './errors.js'
 
 export { createAuth } from './createAuth.js'
 

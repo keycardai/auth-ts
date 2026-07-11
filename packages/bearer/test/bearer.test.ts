@@ -1,4 +1,8 @@
-import { AuthorizationError } from '@keycardai/auth'
+import {
+  AuthError,
+  ForbiddenError,
+  UnauthorizedError,
+} from '@keycardai/auth'
 import { describe, expect, it, vi } from 'vitest'
 import { bearer } from '../src/bearer.js'
 
@@ -152,7 +156,7 @@ describe('bearer — challenge', () => {
   it('emits insufficient_scope with scope when requiredScope is provided', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new AuthorizationError({ requiredScope: ['admin', 'write'] }),
+      new ForbiddenError({ requiredScope: ['admin', 'write'] }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -167,7 +171,7 @@ describe('bearer — challenge', () => {
   it('omits scope param when requiredScope is missing', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new AuthorizationError(),
+      new ForbiddenError(),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -178,7 +182,7 @@ describe('bearer — challenge', () => {
   it('omits scope param when requiredScope is an empty array', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new AuthorizationError({ requiredScope: [] }),
+      new ForbiddenError({ requiredScope: [] }),
     )
     expect(challenge?.params).not.toHaveProperty('scope')
   })
@@ -186,8 +190,24 @@ describe('bearer — challenge', () => {
   it('omits realm param when realm is not configured', () => {
     const scheme = bearer<User>({ verify: async () => alice })
     const challenge = scheme.challenge!(
-      new AuthorizationError({ requiredScope: ['admin'] }),
+      new ForbiddenError({ requiredScope: ['admin'] }),
     )
     expect(challenge?.params).not.toHaveProperty('realm')
+  })
+
+  it('emits invalid_token for UnauthorizedError (401)', () => {
+    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
+    const challenge = scheme.challenge!(new UnauthorizedError())
+    expect(challenge).toEqual({
+      scheme: 'Bearer',
+      params: { realm: 'api', error: 'invalid_token' },
+    })
+  })
+
+  it('returns undefined for AuthError statuses it does not recognize', () => {
+    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
+    // 402 (Payment Required) — not a Bearer challenge status
+    const challenge = scheme.challenge!(new AuthError(402))
+    expect(challenge).toBeUndefined()
   })
 })

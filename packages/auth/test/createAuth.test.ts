@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAuth } from '../src/createAuth.js'
-import { AuthorizationError } from '../src/errors.js'
+import {
+  AuthError,
+  BadRequestError,
+  ForbiddenError,
+  UnauthorizedError,
+} from '../src/errors.js'
 import type { Challenge, Scheme, SchemeResult } from '../src/types.js'
 
 type User = { id: string; name: string }
@@ -35,16 +40,27 @@ function schemeThatThrows(error: unknown): Scheme<User, unknown> {
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => ({ status: 'success', subject: alice }),
-    challenge: (err) => ({
-      scheme: 'Bearer',
-      params: {
-        realm,
-        error: 'insufficient_scope',
-        ...(err.reason.requiredScope
-          ? { scope: err.reason.requiredScope.join(' ') }
-          : {}),
-      },
-    }),
+    challenge: (err) => {
+      if (err.status === 401) {
+        return {
+          scheme: 'Bearer',
+          params: { realm, error: 'invalid_token' },
+        }
+      }
+      if (err.status === 403) {
+        return {
+          scheme: 'Bearer',
+          params: {
+            realm,
+            error: 'insufficient_scope',
+            ...(err.reason.requiredScope
+              ? { scope: err.reason.requiredScope.join(' ') }
+              : {}),
+          },
+        }
+      }
+      return undefined
+    },
   }
 }
 
@@ -194,6 +210,90 @@ describe('createAuth — fail-forward on scheme throw', () => {
   })
 })
 
+describe('createAuth — AuthError thrown from scheme.authenticate()', () => {
+  it('treats 4xx AuthError as a failure, not fail-forward', async () => {
+    const onError = vi.fn()
+    const auth = createAuth<User>({ onError })
+    const scheme = bearerLike('api')
+    // Override authenticate to throw UnauthorizedError (as if verify did)
+    const throwing: Scheme<User, unknown> = {
+      ...scheme,
+      authenticate: async () => {
+        throw new UnauthorizedError()
+      },
+    }
+    const handler = auth.authenticate(
+      [throwing],
+      async () => new Response('never'),
+    )
+    const res = await handler(req())
+    expect(res.status).toBe(401)
+    expect(res.headers.get('WWW-Authenticate')).toBe(
+      'Bearer realm="api", error="invalid_token"',
+    )
+    // onError must NOT fire — 4xx is intentional, not unexpected
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('accepts other 4xx codes (e.g. 400 BadRequest)', async () => {
+    const onError = vi.fn()
+    const auth = createAuth<User>({ onError })
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new BadRequestError()
+      },
+      // no challenge translator for 400 — contributes nothing
+    }
+    const handler = auth.authenticate(
+      [scheme],
+      async () => new Response('never'),
+    )
+    const res = await handler(req())
+    expect(res.status).toBe(401)
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it("uses the successful-scheme's challenge output for the aggregate 401", async () => {
+    // 4xx from one scheme, another scheme fails via normal fail result —
+    // both contribute to the aggregate.
+    const auth = createAuth<User>()
+    const throwing: Scheme<User, unknown> = {
+      ...bearerLike('bearer-realm'),
+      authenticate: async () => {
+        throw new UnauthorizedError()
+      },
+    }
+    const handler = auth.authenticate(
+      [
+        throwing,
+        schemeThatFails({ scheme: 'Basic', params: { realm: 'basic' } }),
+      ],
+      async () => new Response('never'),
+    )
+    const res = await handler(req())
+    expect(res.headers.get('WWW-Authenticate')).toBe(
+      'Bearer realm="bearer-realm", error="invalid_token", Basic realm="basic"',
+    )
+  })
+
+  it('fails forward (invokes onError) when AuthError has a 5xx status', async () => {
+    const onError = vi.fn()
+    const auth = createAuth<User>({ onError })
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new AuthError(503)
+      },
+    }
+    const handler = auth.authenticate(
+      [scheme, schemeThatSucceeds()],
+      async () => new Response('ok'),
+    )
+    const res = await handler(req())
+    expect(res.status).toBe(200)
+    expect(onError).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('createAuth — default onError', () => {
   let errorSpy: ReturnType<typeof vi.spyOn>
 
@@ -216,17 +316,29 @@ describe('createAuth — default onError', () => {
   })
 })
 
-describe('createAuth — AuthorizationError → 403', () => {
-  it('returns 403 when downstream throws AuthorizationError', async () => {
+describe('createAuth — AuthError from downstream', () => {
+  it('returns 403 when downstream throws ForbiddenError', async () => {
     const auth = createAuth<User>()
     const handler = auth.authenticate(
       [schemeThatSucceeds()],
       async () => {
-        throw new AuthorizationError()
+        throw new ForbiddenError()
       },
     )
     const res = await handler(req())
     expect(res.status).toBe(403)
+  })
+
+  it("uses the error's status for the response (e.g. 401)", async () => {
+    const auth = createAuth<User>()
+    const handler = auth.authenticate(
+      [schemeThatSucceeds()],
+      async () => {
+        throw new UnauthorizedError()
+      },
+    )
+    const res = await handler(req())
+    expect(res.status).toBe(401)
   })
 
   it('includes WWW-Authenticate when the successful scheme translates the error', async () => {
@@ -234,7 +346,7 @@ describe('createAuth — AuthorizationError → 403', () => {
     const handler = auth.authenticate(
       [bearerLike('api')],
       async () => {
-        throw new AuthorizationError({ requiredScope: ['admin', 'write'] })
+        throw new ForbiddenError({ requiredScope: ['admin', 'write'] })
       },
     )
     const res = await handler(req())
@@ -251,7 +363,7 @@ describe('createAuth — AuthorizationError → 403', () => {
     }
     const auth = createAuth<User>()
     const handler = auth.authenticate([noTranslate], async () => {
-      throw new AuthorizationError()
+      throw new ForbiddenError()
     })
     const res = await handler(req())
     expect(res.status).toBe(403)
@@ -264,14 +376,14 @@ describe('createAuth — AuthorizationError → 403', () => {
     }
     const auth = createAuth<User>()
     const handler = auth.authenticate([bareSuccess], async () => {
-      throw new AuthorizationError()
+      throw new ForbiddenError()
     })
     const res = await handler(req())
     expect(res.status).toBe(403)
     expect(res.headers.get('WWW-Authenticate')).toBe(null)
   })
 
-  it('rethrows non-AuthorizationError from downstream handler', async () => {
+  it('rethrows non-AuthError from downstream handler', async () => {
     const auth = createAuth<User>()
     const handler = auth.authenticate([schemeThatSucceeds()], async () => {
       throw new Error('unrelated crash')

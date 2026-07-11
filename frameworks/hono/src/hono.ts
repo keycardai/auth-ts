@@ -1,4 +1,4 @@
-import { AuthorizationError } from '@keycardai/auth'
+import { AuthError } from '@keycardai/auth'
 import type { Auth, Scheme } from '@keycardai/auth'
 import type { MiddlewareHandler } from 'hono'
 
@@ -9,7 +9,7 @@ export function authenticate<TSubject>(
   return async (c, next) => {
     const handler = auth.authenticate(schemes, async () => {
       await next()
-      if (c.error instanceof AuthorizationError) {
+      if (c.error instanceof AuthError) {
         throw c.error
       }
       return c.res

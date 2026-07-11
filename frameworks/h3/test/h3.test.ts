@@ -1,4 +1,4 @@
-import { AuthorizationError, createAuth } from '@keycardai/auth'
+import { createAuth, ForbiddenError } from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
 import { H3 } from 'h3'
 import { describe, expect, it } from 'vitest'
@@ -93,12 +93,12 @@ describe('h3 adapter — 401 short-circuit', () => {
 })
 
 describe('h3 adapter — 403 translation', () => {
-  it('translates AuthorizationError from a handler into 403 with challenge', async () => {
+  it('translates ForbiddenError from a handler into 403 with challenge', async () => {
     const auth = createAuth<User>()
     const app = new H3()
     app.use(authenticate(auth, [bearerLike('api')]))
     app.on('GET', '/admin', () => {
-      throw new AuthorizationError({ requiredScope: ['admin'] })
+      throw new ForbiddenError({ requiredScope: ['admin'] })
     })
     const res = await app.request('/admin')
     expect(res.status).toBe(403)
@@ -107,7 +107,7 @@ describe('h3 adapter — 403 translation', () => {
     )
   })
 
-  it('lets non-AuthorizationError throws propagate to H3 (500)', async () => {
+  it('lets non-AuthError throws propagate to H3 (500)', async () => {
     const auth = createAuth<User>({ onError: () => {} })
     const app = new H3({ silent: true })
     app.use(authenticate(auth, [schemeThatSucceeds()]))
