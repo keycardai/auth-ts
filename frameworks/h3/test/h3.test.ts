@@ -96,7 +96,7 @@ describe('h3 adapter — 403 translation', () => {
     const app = new H3()
     app.use(authenticate(auth, [bearerLike('api')]))
     app.on('GET', '/admin', () => {
-      throw new ForbiddenError({ scope: ['admin'] })
+      throw new ForbiddenError('admin scope required', { scope: ['admin'] })
     })
     const res = await app.request('/admin')
     expect(res.status).toBe(403)

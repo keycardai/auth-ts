@@ -156,7 +156,7 @@ describe('bearer — challenge', () => {
   it('emits insufficient_scope with scope when scope is provided', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new ForbiddenError({ scope: ['admin', 'write'] }),
+      new ForbiddenError(undefined, { scope: ['admin', 'write'] }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -180,7 +180,7 @@ describe('bearer — challenge', () => {
   it('omits scope param when scope is an empty array', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new ForbiddenError({ scope: [] }),
+      new ForbiddenError(undefined, { scope: [] }),
     )
     expect(challenge?.params).not.toHaveProperty('scope')
   })
@@ -188,7 +188,7 @@ describe('bearer — challenge', () => {
   it('omits realm param when realm is not configured', () => {
     const scheme = bearer<User>({ verify: async () => alice })
     const challenge = scheme.challenge!(
-      new ForbiddenError({ scope: ['admin'] }),
+      new ForbiddenError(undefined, { scope: ['admin'] }),
     )
     expect(challenge?.params).not.toHaveProperty('realm')
   })
@@ -207,7 +207,7 @@ describe('bearer — challenge', () => {
   it('emits invalid_token for 401 with a code', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError({ code: 'invalid_token' }),
+      new UnauthorizedError(undefined, { code: 'invalid_token' }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -235,7 +235,7 @@ describe('bearer — challenge', () => {
     // Bearer's own throws stick to invalid_token.
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError({ code: 'invalid_request' }),
+      new UnauthorizedError(undefined, { code: 'invalid_request' }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',

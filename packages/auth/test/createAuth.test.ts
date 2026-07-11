@@ -446,7 +446,9 @@ describe('createAuth — AuthError from downstream', () => {
     const handler = auth.authenticate(
       [bearerLike('api')],
       async () => {
-        throw new ForbiddenError({ scope: ['admin', 'write'] })
+        throw new ForbiddenError('admin/write scope required', {
+          scope: ['admin', 'write'],
+        })
       },
     )
     const res = await handler(req())

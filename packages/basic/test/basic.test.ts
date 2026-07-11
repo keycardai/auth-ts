@@ -167,10 +167,10 @@ describe('basic — challenge', () => {
   it('emits the same challenge regardless of code (RFC 7617 has no error codes)', () => {
     const scheme = basic<User>({ realm: 'admin', verify: async () => alice })
     const a = scheme.challenge!(
-      new UnauthorizedError({ code: 'invalid-credentials' }),
+      new UnauthorizedError(undefined, { code: 'invalid-credentials' }),
     )
     const b = scheme.challenge!(
-      new UnauthorizedError({ code: 'no-credentials' }),
+      new UnauthorizedError(undefined, { code: 'no-credentials' }),
     )
     const c = scheme.challenge!(new UnauthorizedError())
     expect(a).toEqual(b)

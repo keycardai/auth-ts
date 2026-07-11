@@ -11,7 +11,8 @@ export type AuthErrorInit = ErrorOptions & {
 /**
  * Base class for HTTP-shaped auth errors.
  *
- * The constructor mirrors `Error` — message first, options second:
+ * Constructor mirrors native `Error(message, options)` — message
+ * first, options second:
  * - `new AuthError('bad payment', { status: 402 })`
  * - `new AuthError('bad payment', { status: 402, code: 'card-declined' })`
  *
@@ -22,10 +23,10 @@ export type AuthErrorInit = ErrorOptions & {
  *   scheme's `authenticate()`.
  * - `code` — optional scheme-defined string identifying the specific
  *   failure mode. Each scheme agrees on its own values (Bearer uses
- *   `'no-credentials'` and `'invalid-credentials'`, for example) and
- *   inspects them in its `challenge(err)` implementation to build the
- *   right `WWW-Authenticate` output. Untyped by design — different
- *   schemes emit disjoint vocabularies.
+ *   RFC 6750 error codes: `'invalid_token'`, `'insufficient_scope'`,
+ *   `'invalid_request'`) and inspects them in its `challenge(err)`
+ *   implementation to build the right `WWW-Authenticate` output.
+ *   Untyped by design — different schemes emit disjoint vocabularies.
  * - `message` — inherited from `Error`. Surfaces on Bearer challenges
  *   as `error_description=`.
  *
@@ -84,12 +85,8 @@ export function isAuthError(err: unknown): err is AuthError {
  * evaluated).
  */
 export class BadRequestError extends AuthError {
-  constructor()
-  constructor(message: string, options?: AuthErrorInit)
-  constructor(options: AuthErrorInit)
-  constructor(a?: string | AuthErrorInit, b?: AuthErrorInit) {
-    if (typeof a === 'string') super(a, { ...b, status: 400 })
-    else super(undefined, { ...a, status: 400 })
+  constructor(message?: string, options?: AuthErrorInit) {
+    super(message, { ...options, status: 400 })
     this.name = 'BadRequestError'
   }
 }
@@ -101,12 +98,8 @@ export class BadRequestError extends AuthError {
  * the same category of response but without any context).
  */
 export class UnauthorizedError extends AuthError {
-  constructor()
-  constructor(message: string, options?: AuthErrorInit)
-  constructor(options: AuthErrorInit)
-  constructor(a?: string | AuthErrorInit, b?: AuthErrorInit) {
-    if (typeof a === 'string') super(a, { ...b, status: 401 })
-    else super(undefined, { ...a, status: 401 })
+  constructor(message?: string, options?: AuthErrorInit) {
+    super(message, { ...options, status: 401 })
     this.name = 'UnauthorizedError'
   }
 }
@@ -132,22 +125,9 @@ export type ForbiddenErrorInit = AuthErrorInit & {
 export class ForbiddenError extends AuthError {
   readonly scope?: string[]
 
-  constructor()
-  constructor(message: string, options?: ForbiddenErrorInit)
-  constructor(options: ForbiddenErrorInit)
-  constructor(
-    a?: string | ForbiddenErrorInit,
-    b?: ForbiddenErrorInit,
-  ) {
-    let scope: string[] | undefined
-    if (typeof a === 'string') {
-      scope = b?.scope
-      super(a, { ...b, status: 403 })
-    } else {
-      scope = a?.scope
-      super(undefined, { ...a, status: 403 })
-    }
+  constructor(message?: string, options?: ForbiddenErrorInit) {
+    super(message, { ...options, status: 403 })
     this.name = 'ForbiddenError'
-    if (scope !== undefined) this.scope = scope
+    if (options?.scope !== undefined) this.scope = options.scope
   }
 }

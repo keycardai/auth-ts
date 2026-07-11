@@ -123,7 +123,9 @@ export function bearer<TSubject, TContext = void>(
       // internal `code`.
       const token = (match[1] ?? '').trim()
       if (token.length === 0) {
-        throw new UnauthorizedError({ code: 'invalid_token' })
+        throw new UnauthorizedError('empty bearer token', {
+          code: 'invalid_token',
+        })
       }
 
       // Hand the token to the user's verify. `null`/`undefined` mean
@@ -135,7 +137,9 @@ export function bearer<TSubject, TContext = void>(
       // (`invalid_token`, `invalid_request`, `insufficient_scope`).
       const verified = await options.verify(token, { req })
       if (verified == null) {
-        throw new UnauthorizedError({ code: 'invalid_token' })
+        throw new UnauthorizedError('invalid bearer token', {
+          code: 'invalid_token',
+        })
       }
 
       return toSuccess<TSubject, TContext>(verified)

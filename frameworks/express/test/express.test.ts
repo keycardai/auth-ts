@@ -155,7 +155,7 @@ describe('express adapter — 403 translation', () => {
     const app = express()
     app.use(authenticate(auth, [bearerLike('api')]))
     app.get('/admin', () => {
-      throw new ForbiddenError({ scope: ['admin'] })
+      throw new ForbiddenError('admin scope required', { scope: ['admin'] })
     })
     app.use(authErrorHandler(auth))
 
@@ -174,7 +174,9 @@ describe('express adapter — 403 translation', () => {
     app.use(authenticate(auth, [bearerLike('api')]))
     app.get('/admin', async () => {
       await new Promise((r) => setTimeout(r, 5))
-      throw new ForbiddenError({ scope: ['admin', 'write'] })
+      throw new ForbiddenError('admin/write scope required', {
+        scope: ['admin', 'write'],
+      })
     })
     app.use(authErrorHandler(auth))
 
