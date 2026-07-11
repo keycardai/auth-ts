@@ -79,7 +79,7 @@ describe('bearer — verify integration', () => {
   it('succeeds when verify returns a subject directly', async () => {
     const scheme = bearer<User>({ verify: async () => alice })
     const result = await scheme.authenticate(bearerReq('Bearer good'))
-    expect(result).toEqual({ status: 'success', subject: alice })
+    expect(result).toEqual({ subject: alice })
   })
 
   it('succeeds with context when verify returns the rich shape', async () => {
@@ -92,7 +92,6 @@ describe('bearer — verify integration', () => {
     })
     const result = await scheme.authenticate(bearerReq('Bearer good'))
     expect(result).toEqual({
-      status: 'success',
       subject: alice,
       context: { scope: ['read'] },
     })

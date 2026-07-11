@@ -17,15 +17,16 @@ function schemeThatSucceeds(
 ): Scheme<User, unknown> {
   return {
     authenticate: async (): Promise<SchemeResult<User, unknown>> =>
-      context === undefined
-        ? { status: 'success', subject }
-        : { status: 'success', subject, context },
+      context === undefined ? { subject } : { subject, context },
   }
 }
 
 function schemeThatFails(challenge: Challenge): Scheme<User, unknown> {
+  // Fast-path: return undefined (no credentials attempted) and let
+  // challenge() supply the challenge the test expects on the aggregate.
   return {
-    authenticate: async () => ({ status: 'fail', challenge }),
+    authenticate: async () => undefined,
+    challenge: () => challenge,
   }
 }
 
@@ -39,7 +40,7 @@ function schemeThatThrows(error: unknown): Scheme<User, unknown> {
 
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
-    authenticate: async () => ({ status: 'success', subject: alice }),
+    authenticate: async () => ({ subject: alice }),
     challenge: (err) => {
       if (err.status === 401) {
         return {
@@ -79,10 +80,9 @@ describe('createAuth — happy path', () => {
   })
 
   it('does not try later schemes once one succeeds', async () => {
-    const laterSpy = vi.fn(async () => ({
-      status: 'fail',
-      challenge: { scheme: 'Basic' },
-    })) as Scheme<User, unknown>['authenticate']
+    const laterSpy = vi.fn(
+      async () => undefined,
+    ) as Scheme<User, unknown>['authenticate']
 
     const auth = createAuth<User>()
     const handler = auth.authenticate(
@@ -456,7 +456,7 @@ describe('createAuth — AuthError from downstream', () => {
 
   it('omits WWW-Authenticate when the scheme returns undefined from the translator', async () => {
     const noTranslate: Scheme<User, unknown> = {
-      authenticate: async () => ({ status: 'success', subject: alice }),
+      authenticate: async () => ({ subject: alice }),
       challenge: () => undefined,
     }
     const auth = createAuth<User>()
@@ -470,7 +470,7 @@ describe('createAuth — AuthError from downstream', () => {
 
   it('omits WWW-Authenticate when the scheme has no translator', async () => {
     const bareSuccess: Scheme<User, unknown> = {
-      authenticate: async () => ({ status: 'success', subject: alice }),
+      authenticate: async () => ({ subject: alice }),
     }
     const auth = createAuth<User>()
     const handler = auth.authenticate([bareSuccess], async () => {
@@ -532,7 +532,7 @@ describe('createAuth — ALS context', () => {
     const bob: User = { id: 'b1', name: 'Bob' }
     function schemeFor(user: User): Scheme<User, unknown> {
       return {
-        authenticate: async () => ({ status: 'success', subject: user }),
+        authenticate: async () => ({ subject: user }),
       }
     }
     const handlerA = auth.authenticate([schemeFor(alice)], async () => {

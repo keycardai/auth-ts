@@ -14,9 +14,16 @@ export type FailCause =
   | 'expired'
   | { kind: string }
 
-export type SchemeResult<TSubject, TContext = void> =
-  | { status: 'success'; subject: TSubject; context?: TContext }
-  | { status: 'fail'; challenge: Challenge; cause?: FailCause }
+/**
+ * A scheme's successful authentication result — a subject with optional
+ * scheme-specific context. Failure paths do NOT return this shape; they
+ * either return `undefined` (fast-path no-credentials) or throw an
+ * `AuthError`.
+ */
+export type SchemeResult<TSubject, TContext = void> = {
+  subject: TSubject
+  context?: TContext
+}
 
 export type VerifyContext = { req: Request }
 
@@ -31,9 +38,7 @@ export type Scheme<TSubject, TContext = void> = {
    * Authenticate the request.
    *
    * Return values:
-   * - `{ status: 'success', subject, context? }` — authentication succeeded.
-   * - `{ status: 'fail', challenge, cause? }` — authentication failed;
-   *   the challenge contributes to the aggregate WWW-Authenticate.
+   * - `{ subject, context? }` — authentication succeeded.
    * - `undefined` — fast-path "no credentials attempted" (missing header,
    *   wrong scheme). Equivalent to throwing
    *   `UnauthorizedError({ cause: 'no-credentials' })`, but without the

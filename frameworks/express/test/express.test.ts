@@ -12,7 +12,6 @@ const alice: User = { id: 'a1', name: 'Alice' }
 function schemeThatSucceeds(subject: User = alice): Scheme<User, unknown> {
   return {
     authenticate: async (): Promise<SchemeResult<User, unknown>> => ({
-      status: 'success',
       subject,
     }),
   }
@@ -20,16 +19,14 @@ function schemeThatSucceeds(subject: User = alice): Scheme<User, unknown> {
 
 function schemeThatFails(realm: string): Scheme<User, unknown> {
   return {
-    authenticate: async () => ({
-      status: 'fail',
-      challenge: { scheme: 'Bearer', params: { realm } },
-    }),
+    authenticate: async () => undefined,
+    challenge: () => ({ scheme: 'Bearer', params: { realm } }),
   }
 }
 
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
-    authenticate: async () => ({ status: 'success', subject: alice }),
+    authenticate: async () => ({ subject: alice }),
     challenge: (err) => ({
       scheme: 'Bearer',
       params: {
@@ -191,7 +188,7 @@ describe('express adapter — 403 translation', () => {
 
   it('emits 403 without WWW-Authenticate when the scheme has no translator', async () => {
     const bare: Scheme<User, unknown> = {
-      authenticate: async () => ({ status: 'success', subject: alice }),
+      authenticate: async () => ({ subject: alice }),
     }
     const auth = createAuth<User>()
     const app = express()

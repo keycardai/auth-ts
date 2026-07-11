@@ -196,25 +196,22 @@ export function bearer<TSubject, TContext = void>(
 
 /**
  * Normalizes the `Verified` union returned by a user's verify callback
- * into a `SchemeResult` with `status: 'success'`. The verify contract
+ * into a `SchemeResult` (`{ subject, context? }`). The verify contract
  * accepts either the raw subject or `{ subject, context }` for
  * ergonomics — this helper picks the right shape.
  *
- * Note: the `null` case is handled upstream so it never reaches here.
+ * Note: the `null`/`undefined` cases are handled upstream so they
+ * never reach here.
  */
 function toSuccess<TSubject, TContext>(
   verified: TSubject | { subject: TSubject; context?: TContext },
 ): SchemeResult<TSubject, TContext> {
   if (isRichVerified<TSubject, TContext>(verified)) {
     return verified.context === undefined
-      ? { status: 'success', subject: verified.subject }
-      : {
-          status: 'success',
-          subject: verified.subject,
-          context: verified.context,
-        }
+      ? { subject: verified.subject }
+      : { subject: verified.subject, context: verified.context }
   }
-  return { status: 'success', subject: verified }
+  return { subject: verified }
 }
 
 /**

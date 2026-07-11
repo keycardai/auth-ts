@@ -98,11 +98,9 @@ export function createAuth<TSubject>(
    * Contract:
    * - Iterate `schemes` in caller order (the array's order is the
    *   preference order emitted in the WWW-Authenticate header).
-   * - The first scheme that returns `{ status: 'success' }` short-
+   * - The first scheme that returns a `{ subject, context? }` short-
    *   circuits: subsequent schemes are not consulted. Its subject and
    *   context are stashed in ALS for the downstream handler.
-   * - A scheme that returns `{ status: 'fail' }` contributes its
-   *   challenge to the aggregate; iteration continues.
    * - A scheme that returns `undefined` is signaling the fast-path
    *   "no credentials attempted" (no header / wrong-scheme header).
    *   Equivalent to a throw of `UnauthorizedError({ cause:
@@ -165,30 +163,27 @@ export function createAuth<TSubject>(
         continue
       }
 
-      if (result.status === 'success') {
-        const entry: StoreEntry<TSubject> = {
-          subject: result.subject,
-          scheme: scheme as Scheme<TSubject, unknown>,
-          context: result.context,
-        }
-        // Wrap the downstream handler in an ALS scope so `getSubject()`
-        // and friends work anywhere in its async subtree. The try/catch
-        // is *inside* the store.run callback so an `AuthError` thrown
-        // from downstream still sees the store — the successful scheme
-        // is what translates the error into a response challenge.
-        return store.run(entry, async () => {
-          try {
-            return await handler(req)
-          } catch (err) {
-            if (isAuthError(err)) {
-              return errorResponse(err, entry.scheme)
-            }
-            throw err
-          }
-        })
+      // Success — stash the subject in ALS and run downstream.
+      const entry: StoreEntry<TSubject> = {
+        subject: result.subject,
+        scheme: scheme as Scheme<TSubject, unknown>,
+        context: result.context,
       }
-
-      challenges.push(result.challenge)
+      // Wrap the downstream handler in an ALS scope so `getSubject()`
+      // and friends work anywhere in its async subtree. The try/catch
+      // is *inside* the store.run callback so an `AuthError` thrown
+      // from downstream still sees the store — the successful scheme
+      // is what translates the error into a response challenge.
+      return store.run(entry, async () => {
+        try {
+          return await handler(req)
+        } catch (err) {
+          if (isAuthError(err)) {
+            return errorResponse(err, entry.scheme)
+          }
+          throw err
+        }
+      })
     }
 
     // No scheme succeeded. Emit a 401 with the aggregate challenges.

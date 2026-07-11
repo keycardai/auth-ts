@@ -175,22 +175,18 @@ function safeDecodeUtf8Base64(encoded: string): string | null {
 
 /**
  * Normalizes the `Verified` union returned by a user's verify callback
- * into a `SchemeResult` with `status: 'success'`. Mirrors the helper
- * in Bearer — same discriminator on the `subject` key.
+ * into a `SchemeResult` (`{ subject, context? }`). Mirrors the helper
+ * in Bearer.
  */
 function toSuccess<TSubject, TContext>(
   verified: TSubject | { subject: TSubject; context?: TContext },
 ): SchemeResult<TSubject, TContext> {
   if (isRichVerified<TSubject, TContext>(verified)) {
     return verified.context === undefined
-      ? { status: 'success', subject: verified.subject }
-      : {
-          status: 'success',
-          subject: verified.subject,
-          context: verified.context,
-        }
+      ? { subject: verified.subject }
+      : { subject: verified.subject, context: verified.context }
   }
-  return { status: 'success', subject: verified }
+  return { subject: verified }
 }
 
 function isRichVerified<TSubject, TContext>(

@@ -107,7 +107,7 @@ describe('basic — verify integration', () => {
     const result = await scheme.authenticate(
       basicReq(`Basic ${encode('alice:pw')}`),
     )
-    expect(result).toEqual({ status: 'success', subject: alice })
+    expect(result).toEqual({ subject: alice })
   })
 
   it('succeeds with context when verify returns the rich shape', async () => {
@@ -122,7 +122,6 @@ describe('basic — verify integration', () => {
       basicReq(`Basic ${encode('alice:pw')}`),
     )
     expect(result).toEqual({
-      status: 'success',
       subject: alice,
       context: { roles: ['admin'] },
     })
