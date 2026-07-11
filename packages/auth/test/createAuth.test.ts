@@ -333,7 +333,7 @@ describe('createAuth — AuthError thrown from scheme.authenticate()', () => {
     const auth = createAuth<User>({ onError })
     const scheme: Scheme<User, unknown> = {
       authenticate: async () => {
-        throw new AuthError(503)
+        throw new AuthError(undefined, { status: 503 })
       },
     }
     const handler = auth.authenticate(
@@ -444,7 +444,7 @@ describe('createAuth — AuthError from downstream', () => {
     const handler = auth.authenticate(
       [bearerLike('api')],
       async () => {
-        throw new ForbiddenError({ requiredScope: ['admin', 'write'] })
+        throw new ForbiddenError({ reason: { requiredScope: ['admin', 'write'] } })
       },
     )
     const res = await handler(req())

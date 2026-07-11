@@ -17,6 +17,7 @@ export {
   UnauthorizedError,
   ForbiddenError,
   isAuthError,
+  type AuthErrorInit,
   type AuthReason,
 } from './errors.js'
 

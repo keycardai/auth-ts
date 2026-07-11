@@ -141,14 +141,14 @@ describe('bearer — verify throws', () => {
   it('lets a user-thrown UnauthorizedError propagate to the middleware', async () => {
     const scheme = bearer<User>({
       verify: async () => {
-        throw new UnauthorizedError({ message: 'token expired' })
+        throw new UnauthorizedError('token expired')
       },
     })
     const err = await catchThrown(
       scheme.authenticate(bearerReq('Bearer x')),
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.message).toBe('token expired')
+    expect((err as UnauthorizedError).message).toBe('token expired')
   })
 })
 
@@ -156,7 +156,7 @@ describe('bearer — challenge', () => {
   it('emits insufficient_scope with scope when requiredScope is provided', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new ForbiddenError({ requiredScope: ['admin', 'write'] }),
+      new ForbiddenError({ reason: { requiredScope: ['admin', 'write'] } }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -180,7 +180,7 @@ describe('bearer — challenge', () => {
   it('omits scope param when requiredScope is an empty array', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new ForbiddenError({ requiredScope: [] }),
+      new ForbiddenError({ reason: { requiredScope: [] } }),
     )
     expect(challenge?.params).not.toHaveProperty('scope')
   })
@@ -188,7 +188,7 @@ describe('bearer — challenge', () => {
   it('omits realm param when realm is not configured', () => {
     const scheme = bearer<User>({ verify: async () => alice })
     const challenge = scheme.challenge!(
-      new ForbiddenError({ requiredScope: ['admin'] }),
+      new ForbiddenError({ reason: { requiredScope: ['admin'] } }),
     )
     expect(challenge?.params).not.toHaveProperty('realm')
   })
@@ -196,7 +196,7 @@ describe('bearer — challenge', () => {
   it('emits bare Bearer challenge (no error param) for 401 + no-credentials', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError({ cause: 'no-credentials' }),
+      new UnauthorizedError({ reason: { cause: 'no-credentials' } }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -207,7 +207,7 @@ describe('bearer — challenge', () => {
   it('emits invalid_token for 401 without a no-credentials cause', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError({ cause: 'invalid-credentials' }),
+      new UnauthorizedError({ reason: { cause: 'invalid-credentials' } }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -215,12 +215,11 @@ describe('bearer — challenge', () => {
     })
   })
 
-  it('surfaces UnauthorizedError message as error_description', () => {
+  it('surfaces Error.message as error_description', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError({
-        cause: 'expired',
-        message: 'token expired',
+      new UnauthorizedError('token expired', {
+        reason: { cause: 'expired' },
       }),
     )
     expect(challenge).toEqual({
@@ -236,7 +235,7 @@ describe('bearer — challenge', () => {
   it('returns undefined for AuthError statuses it does not recognize', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     // 402 (Payment Required) — not a Bearer challenge status
-    const challenge = scheme.challenge!(new AuthError(402))
+    const challenge = scheme.challenge!(new AuthError(undefined, { status: 402 }))
     expect(challenge).toBeUndefined()
   })
 })

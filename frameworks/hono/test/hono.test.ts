@@ -94,7 +94,7 @@ describe('hono adapter — 403 translation', () => {
     const app = new Hono()
     app.use(authenticate(auth, [bearerLike('api')]))
     app.get('/admin', () => {
-      throw new ForbiddenError({ requiredScope: ['admin'] })
+      throw new ForbiddenError({ reason: { requiredScope: ['admin'] } })
     })
     const res = await app.request('/admin')
     expect(res.status).toBe(403)

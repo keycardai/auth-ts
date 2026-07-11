@@ -26,7 +26,7 @@ import type { AuthError } from './errors.js'
  * allocation and stack-capture cost. Nothing consults its stack — the
  * scheme's `challenge(err)` only reads `status` and `reason.cause`.
  */
-const NO_CREDS_ERROR = new UnauthorizedError({ cause: 'no-credentials' })
+const NO_CREDS_ERROR = new UnauthorizedError({ reason: { cause: 'no-credentials' } })
 import type {
   Auth,
   Challenge,

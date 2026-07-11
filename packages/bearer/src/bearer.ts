@@ -51,10 +51,11 @@ const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i
  *
  * For richer failure signaling — carrying an `error_description` or
  * distinguishing sub-causes — throw `UnauthorizedError` with a
- * populated `reason` (e.g. `new UnauthorizedError({ message: 'token
- * expired' })`). Any *other* thrown error is treated as unexpected
- * (e.g. token DB down) and propagates up to the core middleware's
- * fail-forward path where `onError` fires.
+ * message (e.g. `new UnauthorizedError('token expired')`). The
+ * message surfaces on the challenge as `error_description=`. Any
+ * *other* thrown error is treated as unexpected (e.g. token DB down)
+ * and propagates up to the core middleware's fail-forward path
+ * where `onError` fires.
  */
 export type BearerVerify<TSubject, TContext = void> = (
   token: string,
@@ -122,7 +123,7 @@ export function bearer<TSubject, TContext = void>(
       // §3.1 says `error="invalid_token"` on the challenge.
       const token = (match[1] ?? '').trim()
       if (token.length === 0) {
-        throw new UnauthorizedError({ cause: 'invalid-credentials' })
+        throw new UnauthorizedError({ reason: { cause: 'invalid-credentials' } })
       }
 
       // Hand the token to the user's verify. `null`/`undefined` mean
@@ -133,7 +134,7 @@ export function bearer<TSubject, TContext = void>(
       // us to build the contribution.
       const verified = await options.verify(token, { req })
       if (verified == null) {
-        throw new UnauthorizedError({ cause: 'invalid-credentials' })
+        throw new UnauthorizedError({ reason: { cause: 'invalid-credentials' } })
       }
 
       return toSuccess<TSubject, TContext>(verified)
@@ -168,11 +169,11 @@ export function bearer<TSubject, TContext = void>(
           ...baseParams,
           error: 'invalid_token',
         }
-        // Surface user-supplied context as `error_description` (RFC
-        // 6750 §3), when present and not a default AuthError message.
-        const desc = err.reason?.message
-        if (desc && desc !== `AuthError ${err.status}`) {
-          params.error_description = desc
+        // Surface user-supplied `Error.message` as `error_description`
+        // (RFC 6750 §3). Empty string (unset message) is falsy, so
+        // this naturally skips when no message was provided.
+        if (err.message) {
+          params.error_description = err.message
         }
         return { scheme: 'Bearer', params }
       }

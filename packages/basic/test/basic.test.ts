@@ -182,10 +182,10 @@ describe('basic — challenge', () => {
   it('emits the same challenge regardless of 401 cause', () => {
     const scheme = basic<User>({ realm: 'admin', verify: async () => alice })
     const withCause = scheme.challenge!(
-      new UnauthorizedError({ cause: 'invalid-credentials' }),
+      new UnauthorizedError({ reason: { cause: 'invalid-credentials' } }),
     )
     const noCause = scheme.challenge!(
-      new UnauthorizedError({ cause: 'no-credentials' }),
+      new UnauthorizedError({ reason: { cause: 'no-credentials' } }),
     )
     expect(withCause).toEqual(noCause)
   })
@@ -217,7 +217,7 @@ describe('basic — challenge', () => {
 
   it('returns undefined for other statuses', () => {
     const scheme = basic<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(new AuthError(402))
+    const challenge = scheme.challenge!(new AuthError(undefined, { status: 402 }))
     expect(challenge).toBeUndefined()
   })
 })

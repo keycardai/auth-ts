@@ -1,8 +1,7 @@
 import type { FailCause } from './types.js'
 
-
 /**
- * Additional context a caller can attach to an `AuthError`.
+ * Additional structured context a caller can attach to an `AuthError`.
  *
  * - `cause` distinguishes shape-adjacent failure modes at the same
  *   HTTP status. Bearer, for instance, uses it to differentiate
@@ -12,22 +11,38 @@ import type { FailCause } from './types.js'
  * - `requiredScope` is the primary structured field for 403s —
  *   schemes that understand scope (Bearer, per RFC 6750) use it to
  *   compose the `scope` parameter on their challenge.
- * - `message` becomes the `Error.message` if provided.
+ *
+ * A human-readable message lives on `Error.message` (via the
+ * constructor's `message` argument), not here.
  *
  * Other schemes may inspect arbitrary additional properties.
  */
 export type AuthReason = {
   cause?: FailCause
   requiredScope?: string[]
-  message?: string
   [key: string]: unknown
 }
 
 /**
- * Base class for HTTP-shaped auth errors. Carries a `status` and an
- * optional `reason` blob that schemes can inspect when building a
- * challenge. Thrown from either a `verify` callback (during scheme
- * iteration) or from a downstream handler (after successful auth).
+ * Options for constructing an auth error. Extends the standard
+ * `ErrorOptions` (so `cause` chains into `Error.cause` normally) and
+ * adds a structured `reason` blob for scheme-inspectable context.
+ */
+export type AuthErrorInit = ErrorOptions & {
+  reason?: AuthReason
+}
+
+/**
+ * Base class for HTTP-shaped auth errors. Carries a `status` (which
+ * moves into options to match the native `Error(message, options)`
+ * shape) and an optional `reason` blob that schemes can inspect when
+ * building a challenge. Thrown from either a `verify` callback
+ * (during scheme iteration) or from a downstream handler (after
+ * successful auth).
+ *
+ * The constructor mirrors `Error` — message first, options second:
+ * - `new AuthError('bad payment', { status: 402 })`
+ * - `new AuthError('bad payment', { status: 402, reason: { … } })`
  *
  * The main auth `run` catches these:
  * - **4xx** thrown from `scheme.authenticate()` are treated as
@@ -48,11 +63,14 @@ export class AuthError extends Error {
   readonly status: number
   readonly reason?: AuthReason
 
-  constructor(status: number, reason: AuthReason = {}) {
-    super(reason.message ?? `AuthError ${status}`)
+  constructor(
+    message: string | undefined,
+    options: AuthErrorInit & { status: number },
+  ) {
+    super(message, options)
     this.name = 'AuthError'
-    this.status = status
-    this.reason = reason
+    this.status = options.status
+    if (options.reason !== undefined) this.reason = options.reason
   }
 }
 
@@ -83,8 +101,12 @@ export function isAuthError(err: unknown): err is AuthError {
  * evaluated).
  */
 export class BadRequestError extends AuthError {
-  constructor(reason: AuthReason = {}) {
-    super(400, reason)
+  constructor()
+  constructor(message: string, options?: AuthErrorInit)
+  constructor(options: AuthErrorInit)
+  constructor(a?: string | AuthErrorInit, b?: AuthErrorInit) {
+    if (typeof a === 'string') super(a, { ...b, status: 400 })
+    else super(undefined, { ...a, status: 400 })
     this.name = 'BadRequestError'
   }
 }
@@ -96,8 +118,12 @@ export class BadRequestError extends AuthError {
  * the same category of response but without any context).
  */
 export class UnauthorizedError extends AuthError {
-  constructor(reason: AuthReason = {}) {
-    super(401, reason)
+  constructor()
+  constructor(message: string, options?: AuthErrorInit)
+  constructor(options: AuthErrorInit)
+  constructor(a?: string | AuthErrorInit, b?: AuthErrorInit) {
+    if (typeof a === 'string') super(a, { ...b, status: 401 })
+    else super(undefined, { ...a, status: 401 })
     this.name = 'UnauthorizedError'
   }
 }
@@ -110,8 +136,12 @@ export class UnauthorizedError extends AuthError {
  * `insufficient_scope` challenge.
  */
 export class ForbiddenError extends AuthError {
-  constructor(reason: AuthReason = {}) {
-    super(403, reason)
+  constructor()
+  constructor(message: string, options?: AuthErrorInit)
+  constructor(options: AuthErrorInit)
+  constructor(a?: string | AuthErrorInit, b?: AuthErrorInit) {
+    if (typeof a === 'string') super(a, { ...b, status: 403 })
+    else super(undefined, { ...a, status: 403 })
     this.name = 'ForbiddenError'
   }
 }
