@@ -19,6 +19,7 @@ export {
   isAuthError,
   type AuthErrorInit,
   type AuthReason,
+  type ForbiddenErrorInit,
 } from './errors.js'
 
 export { createAuth } from './createAuth.js'

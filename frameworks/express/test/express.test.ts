@@ -27,16 +27,17 @@ function schemeThatFails(realm: string): Scheme<User, unknown> {
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => ({ subject: alice }),
-    challenge: (err) => ({
-      scheme: 'Bearer',
-      params: {
-        realm,
-        error: 'insufficient_scope',
-        ...(err.reason.requiredScope
-          ? { scope: err.reason.requiredScope.join(' ') }
-          : {}),
-      },
-    }),
+    challenge: (err) => {
+      const scope = (err as { scope?: string[] }).scope
+      return {
+        scheme: 'Bearer',
+        params: {
+          realm,
+          error: 'insufficient_scope',
+          ...(scope ? { scope: scope.join(' ') } : {}),
+        },
+      }
+    },
   }
 }
 
@@ -154,7 +155,7 @@ describe('express adapter — 403 translation', () => {
     const app = express()
     app.use(authenticate(auth, [bearerLike('api')]))
     app.get('/admin', () => {
-      throw new ForbiddenError({ reason: { requiredScope: ['admin'] } })
+      throw new ForbiddenError({ scope: ['admin'] })
     })
     app.use(authErrorHandler(auth))
 
@@ -173,7 +174,7 @@ describe('express adapter — 403 translation', () => {
     app.use(authenticate(auth, [bearerLike('api')]))
     app.get('/admin', async () => {
       await new Promise((r) => setTimeout(r, 5))
-      throw new ForbiddenError({ reason: { requiredScope: ['admin', 'write'] } })
+      throw new ForbiddenError({ scope: ['admin', 'write'] })
     })
     app.use(authErrorHandler(auth))
 

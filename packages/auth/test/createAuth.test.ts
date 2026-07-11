@@ -49,14 +49,13 @@ function bearerLike(realm: string): Scheme<User, unknown> {
         }
       }
       if (err.status === 403) {
+        const scope = (err as { scope?: string[] }).scope
         return {
           scheme: 'Bearer',
           params: {
             realm,
             error: 'insufficient_scope',
-            ...(err.reason.requiredScope
-              ? { scope: err.reason.requiredScope.join(' ') }
-              : {}),
+            ...(scope ? { scope: scope.join(' ') } : {}),
           },
         }
       }
@@ -444,7 +443,7 @@ describe('createAuth — AuthError from downstream', () => {
     const handler = auth.authenticate(
       [bearerLike('api')],
       async () => {
-        throw new ForbiddenError({ reason: { requiredScope: ['admin', 'write'] } })
+        throw new ForbiddenError({ scope: ['admin', 'write'] })
       },
     )
     const res = await handler(req())

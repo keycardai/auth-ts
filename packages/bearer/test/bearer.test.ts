@@ -153,10 +153,10 @@ describe('bearer — verify throws', () => {
 })
 
 describe('bearer — challenge', () => {
-  it('emits insufficient_scope with scope when requiredScope is provided', () => {
+  it('emits insufficient_scope with scope when scope is provided', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new ForbiddenError({ reason: { requiredScope: ['admin', 'write'] } }),
+      new ForbiddenError({ scope: ['admin', 'write'] }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -168,7 +168,7 @@ describe('bearer — challenge', () => {
     })
   })
 
-  it('omits scope param when requiredScope is missing', () => {
+  it('omits scope param when scope is missing', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(new ForbiddenError())
     expect(challenge).toEqual({
@@ -177,10 +177,10 @@ describe('bearer — challenge', () => {
     })
   })
 
-  it('omits scope param when requiredScope is an empty array', () => {
+  it('omits scope param when scope is an empty array', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new ForbiddenError({ reason: { requiredScope: [] } }),
+      new ForbiddenError({ scope: [] }),
     )
     expect(challenge?.params).not.toHaveProperty('scope')
   })
@@ -188,7 +188,7 @@ describe('bearer — challenge', () => {
   it('omits realm param when realm is not configured', () => {
     const scheme = bearer<User>({ verify: async () => alice })
     const challenge = scheme.challenge!(
-      new ForbiddenError({ reason: { requiredScope: ['admin'] } }),
+      new ForbiddenError({ scope: ['admin'] }),
     )
     expect(challenge?.params).not.toHaveProperty('realm')
   })

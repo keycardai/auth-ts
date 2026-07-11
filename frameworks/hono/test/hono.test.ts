@@ -25,16 +25,17 @@ function schemeThatFails(realm: string): Scheme<User, unknown> {
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => ({ subject: alice }),
-    challenge: (err) => ({
-      scheme: 'Bearer',
-      params: {
-        realm,
-        error: 'insufficient_scope',
-        ...(err.reason.requiredScope
-          ? { scope: err.reason.requiredScope.join(' ') }
-          : {}),
-      },
-    }),
+    challenge: (err) => {
+      const scope = (err as { scope?: string[] }).scope
+      return {
+        scheme: 'Bearer',
+        params: {
+          realm,
+          error: 'insufficient_scope',
+          ...(scope ? { scope: scope.join(' ') } : {}),
+        },
+      }
+    },
   }
 }
 
@@ -94,7 +95,7 @@ describe('hono adapter — 403 translation', () => {
     const app = new Hono()
     app.use(authenticate(auth, [bearerLike('api')]))
     app.get('/admin', () => {
-      throw new ForbiddenError({ reason: { requiredScope: ['admin'] } })
+      throw new ForbiddenError({ scope: ['admin'] })
     })
     const res = await app.request('/admin')
     expect(res.status).toBe(403)

@@ -267,7 +267,7 @@ function unauthenticatedResponse(challenges: readonly Challenge[]): Response {
  * scheme is asked to translate the error into a scheme-appropriate
  * `WWW-Authenticate` challenge. Bearer, following RFC 6750 §3, produces
  * `Bearer error="insufficient_scope", scope="..."` for a `ForbiddenError`
- * carrying `requiredScope`. Schemes with no natural translation return
+ * carrying a `scope` list. Schemes with no natural translation return
  * `undefined` and the response goes out without a `WWW-Authenticate`
  * header — still valid per RFC 7235 (the header is only required on 401).
  */

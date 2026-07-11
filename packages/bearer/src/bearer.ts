@@ -151,7 +151,7 @@ export function bearer<TSubject, TContext = void>(
      * - **401 otherwise** — emit `error="invalid_token"` (§3.1). If the
      *   error carries a `message`, we surface it as `error_description`.
      * - **403** — emit `error="insufficient_scope"` (§3), plus `scope`
-     *   populated from `err.reason.requiredScope` if provided.
+     *   populated from `err.scope` if provided (see `ForbiddenError`).
      * - **Other statuses** — return `undefined`; the caller falls back
      *   to emitting the response with no `WWW-Authenticate` header.
      */
@@ -182,11 +182,13 @@ export function bearer<TSubject, TContext = void>(
           ...baseParams,
           error: 'insufficient_scope',
         }
-        // Defensive `?.` — err may be a duck-typed error from a
-        // third-party scheme without a `reason` field.
-        const requiredScope = err.reason?.requiredScope
-        if (requiredScope && requiredScope.length > 0) {
-          params.scope = requiredScope.join(' ')
+        // Read scope from a ForbiddenError-shaped error. Duck-typed
+        // so third-party 403 errors that follow the same convention
+        // (a `scope` array on the error) participate without needing
+        // to subclass ForbiddenError.
+        const scope = (err as { scope?: unknown }).scope
+        if (Array.isArray(scope) && scope.length > 0) {
+          params.scope = scope.join(' ')
         }
         return { scheme: 'Bearer', params }
       }

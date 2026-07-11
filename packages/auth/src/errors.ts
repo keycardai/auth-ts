@@ -8,9 +8,6 @@ import type { FailCause } from './types.js'
  *   "no credentials sent" (emit a bare challenge per RFC 6750 §3)
  *   from "credentials sent but invalid" (emit `error="invalid_token"`
  *   per §3.1) — both are 401.
- * - `requiredScope` is the primary structured field for 403s —
- *   schemes that understand scope (Bearer, per RFC 6750) use it to
- *   compose the `scope` parameter on their challenge.
  *
  * A human-readable message lives on `Error.message` (via the
  * constructor's `message` argument), not here.
@@ -19,7 +16,6 @@ import type { FailCause } from './types.js'
  */
 export type AuthReason = {
   cause?: FailCause
-  requiredScope?: string[]
   [key: string]: unknown
 }
 
@@ -129,19 +125,42 @@ export class UnauthorizedError extends AuthError {
 }
 
 /**
- * 403 Forbidden. Thrown from a downstream handler to signal that the
- * authenticated subject is not permitted to perform the requested
- * action. `requiredScope` communicates what would be needed — schemes
- * that support scoped authorization (Bearer, RFC 6750) use it in the
+ * Options for constructing a {@link ForbiddenError}. Adds `scope` to
+ * the base `AuthErrorInit` — a list of scope tokens the request would
+ * need to satisfy. Schemes that support scoped authorization (Bearer,
+ * RFC 6750) use it to compose the `scope` parameter on their
  * `insufficient_scope` challenge.
  */
+export type ForbiddenErrorInit = AuthErrorInit & {
+  scope?: string[]
+}
+
+/**
+ * 403 Forbidden. Thrown from a downstream handler to signal that the
+ * authenticated subject is not permitted to perform the requested
+ * action. Carries an optional `scope` list — the tokens that would
+ * satisfy the request. Bearer surfaces this as the `scope` parameter
+ * on its `insufficient_scope` challenge (RFC 6750 §3).
+ */
 export class ForbiddenError extends AuthError {
+  readonly scope?: string[]
+
   constructor()
-  constructor(message: string, options?: AuthErrorInit)
-  constructor(options: AuthErrorInit)
-  constructor(a?: string | AuthErrorInit, b?: AuthErrorInit) {
-    if (typeof a === 'string') super(a, { ...b, status: 403 })
-    else super(undefined, { ...a, status: 403 })
+  constructor(message: string, options?: ForbiddenErrorInit)
+  constructor(options: ForbiddenErrorInit)
+  constructor(
+    a?: string | ForbiddenErrorInit,
+    b?: ForbiddenErrorInit,
+  ) {
+    let scope: string[] | undefined
+    if (typeof a === 'string') {
+      scope = b?.scope
+      super(a, { ...b, status: 403 })
+    } else {
+      scope = a?.scope
+      super(undefined, { ...a, status: 403 })
+    }
     this.name = 'ForbiddenError'
+    if (scope !== undefined) this.scope = scope
   }
 }
