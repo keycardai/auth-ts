@@ -1,0 +1,35 @@
+packages/bearer/src/bearer.ts
+  s_0e4ed8f334bce3::t_73f59a276fc839 140-142
+  s_0e4ed8f334bce3::t_2aee8dd63a02bf 126-128
+frameworks/express/test/express.test.ts
+  s_0e4ed8f334bce3::t_e1256be40b3aec 158
+  s_0e4ed8f334bce3::t_3609f741d77cbc 177-179
+packages/bearer/test/bearer.test.ts
+  s_0e4ed8f334bce3::t_3d0eb52b6e7d31 159,183,191,210,238
+packages/auth/test/createAuth.test.ts
+  s_0e4ed8f334bce3::t_bd919dc0736aa5 449-451
+packages/basic/test/basic.test.ts
+  s_0e4ed8f334bce3::t_3d0eb52b6e7d31 170,173
+packages/auth/src/errors.ts
+  s_0e4ed8f334bce3::t_b111ad1cd8e2d7 14-15,26-29,88-89,101-102,128-129,131
+frameworks/h3/test/h3.test.ts
+  s_0e4ed8f334bce3::t_b464d0ea0ca8ee 99
+frameworks/hono/test/hono.test.ts
+  s_0e4ed8f334bce3::t_2678798cf498ea 98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.11",
+  "base_commit_sha": "d6b802854b1a8a55f5c94d77c5f38f30167694ed",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
