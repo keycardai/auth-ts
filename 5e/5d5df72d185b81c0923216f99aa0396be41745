@@ -1,0 +1,23 @@
+packages/basic/test/basic.test.ts
+  s_0e4ed8f334bce3::t_b9d6f51a7d26c4 121,132
+  s_0e4ed8f334bce3::t_a7bc08ee4dc8f8 167,169,172,175-177
+  s_0e4ed8f334bce3::t_e19eed53383be6 50,56,64
+packages/basic/src/basic.ts
+  s_0e4ed8f334bce3::t_07504f3f21e626 111,116,124,132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.11",
+  "base_commit_sha": "5e5d5df72d185b81c0923216f99aa0396be41745",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
