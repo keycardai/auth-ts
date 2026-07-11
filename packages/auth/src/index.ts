@@ -1,7 +1,6 @@
 export type {
   Handler,
   Challenge,
-  FailCause,
   SchemeResult,
   VerifyContext,
   Verified,
@@ -18,7 +17,6 @@ export {
   ForbiddenError,
   isAuthError,
   type AuthErrorInit,
-  type AuthReason,
   type ForbiddenErrorInit,
 } from './errors.js'
 

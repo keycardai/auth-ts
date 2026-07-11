@@ -1,46 +1,35 @@
-import type { FailCause } from './types.js'
-
-/**
- * Additional structured context a caller can attach to an `AuthError`.
- *
- * - `cause` distinguishes shape-adjacent failure modes at the same
- *   HTTP status. Bearer, for instance, uses it to differentiate
- *   "no credentials sent" (emit a bare challenge per RFC 6750 §3)
- *   from "credentials sent but invalid" (emit `error="invalid_token"`
- *   per §3.1) — both are 401.
- *
- * A human-readable message lives on `Error.message` (via the
- * constructor's `message` argument), not here.
- *
- * Other schemes may inspect arbitrary additional properties.
- */
-export type AuthReason = {
-  cause?: FailCause
-  [key: string]: unknown
-}
-
 /**
  * Options for constructing an auth error. Extends the standard
  * `ErrorOptions` (so `cause` chains into `Error.cause` normally) and
- * adds a structured `reason` blob for scheme-inspectable context.
+ * adds a scheme-defined `code` for structured discrimination between
+ * failure modes at the same HTTP status.
  */
 export type AuthErrorInit = ErrorOptions & {
-  reason?: AuthReason
+  code?: string
 }
 
 /**
- * Base class for HTTP-shaped auth errors. Carries a `status` (which
- * moves into options to match the native `Error(message, options)`
- * shape) and an optional `reason` blob that schemes can inspect when
- * building a challenge. Thrown from either a `verify` callback
- * (during scheme iteration) or from a downstream handler (after
- * successful auth).
+ * Base class for HTTP-shaped auth errors.
  *
  * The constructor mirrors `Error` — message first, options second:
  * - `new AuthError('bad payment', { status: 402 })`
- * - `new AuthError('bad payment', { status: 402, reason: { … } })`
+ * - `new AuthError('bad payment', { status: 402, code: 'card-declined' })`
  *
- * The main auth `run` catches these:
+ * ### Fields
+ * - `status` — HTTP status code (4xx). Determines the response status
+ *   when this error escapes from a downstream handler; also gates the
+ *   fail-forward vs authentication-failure branch when thrown from a
+ *   scheme's `authenticate()`.
+ * - `code` — optional scheme-defined string identifying the specific
+ *   failure mode. Each scheme agrees on its own values (Bearer uses
+ *   `'no-credentials'` and `'invalid-credentials'`, for example) and
+ *   inspects them in its `challenge(err)` implementation to build the
+ *   right `WWW-Authenticate` output. Untyped by design — different
+ *   schemes emit disjoint vocabularies.
+ * - `message` — inherited from `Error`. Surfaces on Bearer challenges
+ *   as `error_description=`.
+ *
+ * ### Middleware handling
  * - **4xx** thrown from `scheme.authenticate()` are treated as
  *   authentication failures — the scheme's `challenge(err)` is asked
  *   to contribute a challenge, iteration continues, and if no scheme
@@ -57,7 +46,7 @@ export type AuthErrorInit = ErrorOptions & {
  */
 export class AuthError extends Error {
   readonly status: number
-  readonly reason?: AuthReason
+  readonly code?: string
 
   constructor(
     message: string | undefined,
@@ -66,7 +55,7 @@ export class AuthError extends Error {
     super(message, options)
     this.name = 'AuthError'
     this.status = options.status
-    if (options.reason !== undefined) this.reason = options.reason
+    if (options.code !== undefined) this.code = options.code
   }
 }
 
@@ -77,8 +66,6 @@ export class AuthError extends Error {
  * `AuthError` — including `AuthError` instances thrown from a
  * different module copy (which `instanceof` misses) and errors
  * constructed by third-party schemes that don't subclass `AuthError`.
- * The `reason` field is not required by the guard, so scheme code
- * that reads `err.reason.<x>` should use optional chaining.
  *
  * Prefer this over `err instanceof AuthError` at boundaries where
  * errors may cross a package or realm.

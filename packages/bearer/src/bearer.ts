@@ -110,7 +110,7 @@ export function bearer<TSubject, TContext = void>(
       // is the fast path for unauthenticated crawlers — return
       // `undefined` to signal "no credentials attempted" without
       // paying the throw cost. The middleware handles this equivalently
-      // to a throw of UnauthorizedError({ cause: 'no-credentials' }),
+      // to a throw of UnauthorizedError({ code: 'no-credentials' }),
       // asking `challenge(err)` below to emit the bare Bearer challenge
       // (no `error` param per RFC 6750 §3).
       if (!match) {
@@ -123,7 +123,7 @@ export function bearer<TSubject, TContext = void>(
       // §3.1 says `error="invalid_token"` on the challenge.
       const token = (match[1] ?? '').trim()
       if (token.length === 0) {
-        throw new UnauthorizedError({ reason: { cause: 'invalid-credentials' } })
+        throw new UnauthorizedError({ code: 'invalid-credentials' })
       }
 
       // Hand the token to the user's verify. `null`/`undefined` mean
@@ -134,7 +134,7 @@ export function bearer<TSubject, TContext = void>(
       // us to build the contribution.
       const verified = await options.verify(token, { req })
       if (verified == null) {
-        throw new UnauthorizedError({ reason: { cause: 'invalid-credentials' } })
+        throw new UnauthorizedError({ code: 'invalid-credentials' })
       }
 
       return toSuccess<TSubject, TContext>(verified)
@@ -145,7 +145,7 @@ export function bearer<TSubject, TContext = void>(
      * RFC 6750. Called by the middleware whenever `authenticate()` or a
      * downstream handler throws:
      *
-     * - **401 with `cause: 'no-credentials'`** — emit the bare Bearer
+     * - **401 with `code: 'no-credentials'`** — emit the bare Bearer
      *   challenge, omitting `error` (RFC 6750 §3: "the resource server
      *   SHOULD NOT include an error code" when no auth info was sent).
      * - **401 otherwise** — emit `error="invalid_token"` (§3.1). If the
@@ -157,7 +157,7 @@ export function bearer<TSubject, TContext = void>(
      */
     challenge(err) {
       if (err.status === 401) {
-        if (err.reason?.cause === 'no-credentials') {
+        if (err.code === 'no-credentials') {
           return {
             scheme: 'Bearer',
             ...(Object.keys(baseParams).length > 0

@@ -51,7 +51,7 @@ describe('basic — request parsing', () => {
     const scheme = basic<User>({ verify: async () => alice })
     const err = await catchThrown(scheme.authenticate(basicReq('Basic ')))
     expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe(
+    expect((err as UnauthorizedError).code).toBe(
       'invalid-credentials',
     )
   })
@@ -62,7 +62,7 @@ describe('basic — request parsing', () => {
       scheme.authenticate(basicReq('Basic !!!not-base64!!!')),
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe(
+    expect((err as UnauthorizedError).code).toBe(
       'invalid-credentials',
     )
   })
@@ -73,7 +73,7 @@ describe('basic — request parsing', () => {
       scheme.authenticate(basicReq(`Basic ${encode('nocolon')}`)),
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe(
+    expect((err as UnauthorizedError).code).toBe(
       'invalid-credentials',
     )
   })
@@ -136,7 +136,7 @@ describe('basic — verify integration', () => {
       scheme.authenticate(basicReq(`Basic ${encode('alice:wrong')}`)),
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe(
+    expect((err as UnauthorizedError).code).toBe(
       'invalid-credentials',
     )
   })
@@ -150,7 +150,7 @@ describe('basic — verify integration', () => {
       scheme.authenticate(basicReq(`Basic ${encode('alice:pw')}`)),
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe(
+    expect((err as UnauthorizedError).code).toBe(
       'invalid-credentials',
     )
   })
@@ -182,10 +182,10 @@ describe('basic — challenge', () => {
   it('emits the same challenge regardless of 401 cause', () => {
     const scheme = basic<User>({ realm: 'admin', verify: async () => alice })
     const withCause = scheme.challenge!(
-      new UnauthorizedError({ reason: { cause: 'invalid-credentials' } }),
+      new UnauthorizedError({ code: 'invalid-credentials' }),
     )
     const noCause = scheme.challenge!(
-      new UnauthorizedError({ reason: { cause: 'no-credentials' } }),
+      new UnauthorizedError({ code: 'no-credentials' }),
     )
     expect(withCause).toEqual(noCause)
   })

@@ -54,7 +54,7 @@ describe('bearer — request parsing', () => {
       scheme.authenticate(bearerReq('Bearer ')),
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe(
+    expect((err as UnauthorizedError).code).toBe(
       'invalid-credentials',
     )
   })
@@ -106,7 +106,7 @@ describe('bearer — verify integration', () => {
       scheme.authenticate(bearerReq('Bearer bad')),
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe(
+    expect((err as UnauthorizedError).code).toBe(
       'invalid-credentials',
     )
   })
@@ -120,7 +120,7 @@ describe('bearer — verify integration', () => {
       scheme.authenticate(bearerReq('Bearer bad')),
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe(
+    expect((err as UnauthorizedError).code).toBe(
       'invalid-credentials',
     )
   })
@@ -196,7 +196,7 @@ describe('bearer — challenge', () => {
   it('emits bare Bearer challenge (no error param) for 401 + no-credentials', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError({ reason: { cause: 'no-credentials' } }),
+      new UnauthorizedError({ code: 'no-credentials' }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -207,7 +207,7 @@ describe('bearer — challenge', () => {
   it('emits invalid_token for 401 without a no-credentials cause', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError({ reason: { cause: 'invalid-credentials' } }),
+      new UnauthorizedError({ code: 'invalid-credentials' }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -218,9 +218,7 @@ describe('bearer — challenge', () => {
   it('surfaces Error.message as error_description', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError('token expired', {
-        reason: { cause: 'expired' },
-      }),
+      new UnauthorizedError('token expired', { code: 'expired' }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',

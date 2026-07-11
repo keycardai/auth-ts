@@ -149,7 +149,7 @@ describe('createAuth — undefined-return fast path (no credentials)', () => {
     const scheme: Scheme<User, unknown> = {
       authenticate: async () => undefined,
       challenge: (err) => {
-        receivedCause = err.reason?.cause
+        receivedCause = err.code
         return {
           scheme: 'Bearer',
           params: { realm: 'api' },

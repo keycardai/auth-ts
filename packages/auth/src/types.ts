@@ -8,12 +8,6 @@ export type Challenge = {
   token68?: string
 }
 
-export type FailCause =
-  | 'no-credentials'
-  | 'invalid-credentials'
-  | 'expired'
-  | { kind: string }
-
 /**
  * A scheme's successful authentication result — a subject with optional
  * scheme-specific context. Failure paths do NOT return this shape; they
@@ -41,7 +35,7 @@ export type Scheme<TSubject, TContext = void> = {
    * - `{ subject, context? }` — authentication succeeded.
    * - `undefined` — fast-path "no credentials attempted" (missing header,
    *   wrong scheme). Equivalent to throwing
-   *   `UnauthorizedError({ cause: 'no-credentials' })`, but without the
+   *   `UnauthorizedError({ code: 'no-credentials' })`, but without the
    *   allocation and stack-unwind cost. The middleware invokes
    *   `challenge(err)` with a synthetic no-credentials error to build
    *   the challenge contribution.
