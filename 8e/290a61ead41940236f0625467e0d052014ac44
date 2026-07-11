@@ -1,0 +1,28 @@
+packages/bearer/test/bearer.test.ts
+  s_0e4ed8f334bce3::t_5779772e5f5cba 221,233-242
+  s_0e4ed8f334bce3::t_6c20f915675ba5 48,100,114
+  s_0e4ed8f334bce3::t_aaae48472e2c54 58,110,124,196,199,207,210
+  s_0e4ed8f334bce3::t_21408fa6ebb14f 243-245
+packages/auth/src/createAuth.ts
+  s_0e4ed8f334bce3::t_b9927f5b747b09 27-30,32
+packages/auth/test/createAuth.test.ts
+  s_0e4ed8f334bce3::t_f1017e378934ca 147-148,152,167-170
+packages/bearer/src/bearer.ts
+  s_0e4ed8f334bce3::t_4af96fc18a109c 112-114,121-123,126,131-135,138,149-159,165-166,176,187-188,191-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.11",
+  "base_commit_sha": "8e290a61ead41940236f0625467e0d052014ac44",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
