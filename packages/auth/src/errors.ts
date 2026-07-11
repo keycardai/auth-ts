@@ -1,12 +1,23 @@
+import type { FailCause } from './types.js'
+
+
 /**
  * Additional context a caller can attach to an `AuthError`.
  *
- * `requiredScope` is the primary structured field — schemes that
- * understand scope (Bearer, per RFC 6750) use it to compose the
- * `scope` parameter on their challenge. Other schemes may inspect
- * arbitrary properties.
+ * - `cause` distinguishes shape-adjacent failure modes at the same
+ *   HTTP status. Bearer, for instance, uses it to differentiate
+ *   "no credentials sent" (emit a bare challenge per RFC 6750 §3)
+ *   from "credentials sent but invalid" (emit `error="invalid_token"`
+ *   per §3.1) — both are 401.
+ * - `requiredScope` is the primary structured field for 403s —
+ *   schemes that understand scope (Bearer, per RFC 6750) use it to
+ *   compose the `scope` parameter on their challenge.
+ * - `message` becomes the `Error.message` if provided.
+ *
+ * Other schemes may inspect arbitrary additional properties.
  */
 export type AuthReason = {
+  cause?: FailCause
   requiredScope?: string[]
   message?: string
   [key: string]: unknown

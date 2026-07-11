@@ -9,15 +9,15 @@
  * parameter used to communicate authorization requirements.
  *
  * This module exports a factory `bearer(options)` that returns a
- * `Scheme<TSubject, TContext>` for use with `createAuth`. The verify
- * callback determines both `TSubject` (what `getSubject()` returns
- * downstream) and `TContext` (any additional payload — granted scope,
- * expiry, token id — that the scheme wants to surface via
- * `getContext()`).
+ * `Scheme<TSubject, TContext>` for use with `createAuth`. Failure
+ * paths throw `UnauthorizedError` — the middleware catches, calls
+ * `challenge(err)` to build the WWW-Authenticate contribution, and
+ * continues iteration. Successes return the subject (with optional
+ * context payload).
  */
 
+import { UnauthorizedError } from '@keycardai/auth'
 import type {
-  Challenge,
   Scheme,
   SchemeResult,
   Verified,
@@ -30,10 +30,9 @@ import type {
  * Case-insensitive per RFC 7235 §2.1 ("The scheme name is
  * case-insensitive."). The optional whitespace + capture group means
  * both `"Bearer <token>"` and a bare `"Bearer"` (no token) match, but
- * with different capture group contents — the empty case gets caught
- * downstream and mapped to `invalid-credentials` rather than
- * `no-credentials`, because the client did announce Bearer but supplied
- * nothing after it.
+ * with different capture group contents — the empty case is treated
+ * as `invalid-credentials` rather than `no-credentials`, because the
+ * client did announce Bearer but supplied nothing after it.
  */
 const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i
 
@@ -50,10 +49,12 @@ const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i
  * - `null` or `undefined` — token is invalid. Emits a 401 with an
  *   `invalid_token` challenge.
  *
- * Any thrown error is treated as unexpected (e.g. token DB is down)
- * and propagates up to the middleware's fail-forward path where the
- * core `onError` hook fires — do not throw from verify to signal
- * "invalid credentials." Return `null` instead.
+ * For richer failure signaling — carrying an `error_description` or
+ * distinguishing sub-causes — throw `UnauthorizedError` with a
+ * populated `reason` (e.g. `new UnauthorizedError({ message: 'token
+ * expired' })`). Any *other* thrown error is treated as unexpected
+ * (e.g. token DB down) and propagates up to the core middleware's
+ * fail-forward path where `onError` fires.
  */
 export type BearerVerify<TSubject, TContext = void> = (
   token: string,
@@ -99,57 +100,36 @@ export function bearer<TSubject, TContext = void>(
     ? { realm: options.realm }
     : {}
 
-  // Emitted when the client did NOT attempt Bearer auth (no header, or a
-  // different scheme). Per RFC 6750 §3, the `error` param MUST be omitted
-  // in this case — its absence signals "no credentials were sent" rather
-  // than "the credentials sent were invalid."
-  const noCredentialsChallenge: Challenge = {
-    scheme: 'Bearer',
-    ...(Object.keys(baseParams).length > 0 ? { params: baseParams } : {}),
-  }
-
   return {
     async authenticate(req) {
       const header = req.headers.get('authorization')
       const match = header ? BEARER_PATTERN.exec(header) : null
 
-      // No Authorization header, or the header uses a different scheme.
-      // Emit the bare Bearer challenge (no `error` param) so the client
-      // knows to try again with a token.
+      // No Authorization header, or a different scheme's header. Signal
+      // "no credentials sent" so `challenge(err)` emits the bare
+      // Bearer challenge (no `error` param per RFC 6750 §3).
       if (!match) {
-        return {
-          status: 'fail',
-          challenge: noCredentialsChallenge,
-          cause: 'no-credentials',
-        }
+        throw new UnauthorizedError({ cause: 'no-credentials' })
       }
 
       // Header matched Bearer but the token portion is empty or
       // whitespace-only ("Bearer" alone, or "Bearer   "). The client
-      // DID attempt Bearer, so this is `invalid-credentials` rather
-      // than `no-credentials`; per RFC 6750 §3.1 the challenge carries
-      // `error="invalid_token"`.
+      // DID attempt Bearer, so this is invalid-credentials — RFC 6750
+      // §3.1 says `error="invalid_token"` on the challenge.
       const token = (match[1] ?? '').trim()
       if (token.length === 0) {
-        return {
-          status: 'fail',
-          challenge: invalidTokenChallenge(baseParams),
-          cause: 'invalid-credentials',
-        }
+        throw new UnauthorizedError({ cause: 'invalid-credentials' })
       }
 
-      // Hand the token to the user's verify. `null` or `undefined`
-      // signals "credentials invalid" — mapped to invalid_token per
-      // RFC 6750 §3.1. Any thrown error is treated as unexpected
-      // (e.g. the token DB is down) and propagates up to the core
-      // middleware's fail-forward path where `onError` fires.
+      // Hand the token to the user's verify. `null`/`undefined` mean
+      // "credentials invalid." Users who want to carry additional
+      // failure context (a message, a specific reason) can throw
+      // `UnauthorizedError` themselves; the throw propagates up to
+      // the middleware's run loop, which calls `challenge(err)` on
+      // us to build the contribution.
       const verified = await options.verify(token, { req })
       if (verified == null) {
-        return {
-          status: 'fail',
-          challenge: invalidTokenChallenge(baseParams),
-          cause: 'invalid-credentials',
-        }
+        throw new UnauthorizedError({ cause: 'invalid-credentials' })
       }
 
       return toSuccess<TSubject, TContext>(verified)
@@ -157,25 +137,40 @@ export function bearer<TSubject, TContext = void>(
 
     /**
      * Translates an `AuthError` into a Bearer-specific challenge per
-     * RFC 6750 §3.
+     * RFC 6750. Called by the middleware whenever `authenticate()` or a
+     * downstream handler throws:
      *
-     * Called by the middleware in two situations:
-     * - A `verify` callback threw an `UnauthorizedError` (401) — emit
-     *   `error="invalid_token"` (RFC 6750 §3.1).
-     * - A downstream handler threw a `ForbiddenError` (403) — emit
-     *   `error="insufficient_scope"`, optionally with `scope` populated
-     *   from `err.reason.requiredScope`.
-     *
-     * Other statuses return `undefined` (no Bearer-specific challenge)
-     * and the caller falls back to emitting the response with no
-     * `WWW-Authenticate` header.
+     * - **401 with `cause: 'no-credentials'`** — emit the bare Bearer
+     *   challenge, omitting `error` (RFC 6750 §3: "the resource server
+     *   SHOULD NOT include an error code" when no auth info was sent).
+     * - **401 otherwise** — emit `error="invalid_token"` (§3.1). If the
+     *   error carries a `message`, we surface it as `error_description`.
+     * - **403** — emit `error="insufficient_scope"` (§3), plus `scope`
+     *   populated from `err.reason.requiredScope` if provided.
+     * - **Other statuses** — return `undefined`; the caller falls back
+     *   to emitting the response with no `WWW-Authenticate` header.
      */
     challenge(err) {
       if (err.status === 401) {
-        return {
-          scheme: 'Bearer',
-          params: { ...baseParams, error: 'invalid_token' },
+        if (err.reason?.cause === 'no-credentials') {
+          return {
+            scheme: 'Bearer',
+            ...(Object.keys(baseParams).length > 0
+              ? { params: baseParams }
+              : {}),
+          }
         }
+        const params: Record<string, string> = {
+          ...baseParams,
+          error: 'invalid_token',
+        }
+        // Surface user-supplied context as `error_description` (RFC
+        // 6750 §3), when present and not a default AuthError message.
+        const desc = err.reason?.message
+        if (desc && desc !== `AuthError ${err.status}`) {
+          params.error_description = desc
+        }
+        return { scheme: 'Bearer', params }
       }
       if (err.status === 403) {
         const params: Record<string, string> = {
@@ -192,23 +187,6 @@ export function bearer<TSubject, TContext = void>(
       }
       return undefined
     },
-  }
-}
-
-/**
- * Builds the challenge emitted whenever the client presented Bearer
- * credentials that failed validation (empty token, verify rejected,
- * verify returned null). Per RFC 6750 §3.1, `error="invalid_token"`
- * distinguishes this case from "no credentials were sent" and MAY be
- * paired with `error_description` and `error_uri` — we don't emit
- * those to avoid leaking token internals in a challenge header.
- */
-function invalidTokenChallenge(
-  baseParams: Record<string, string>,
-): Challenge {
-  return {
-    scheme: 'Bearer',
-    params: { ...baseParams, error: 'invalid_token' },
   }
 }
 
