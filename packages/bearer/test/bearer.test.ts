@@ -25,26 +25,24 @@ async function catchThrown<T>(promise: Promise<T>): Promise<unknown> {
 }
 
 describe('bearer — request parsing', () => {
-  it('throws UnauthorizedError with cause=no-credentials when Authorization header is missing', async () => {
+  it('returns undefined (fast path) when Authorization header is missing', async () => {
     const scheme = bearer<User>({
       realm: 'api',
       verify: async () => alice,
     })
-    const err = await catchThrown(scheme.authenticate(bearerReq()))
-    expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe('no-credentials')
+    const result = await scheme.authenticate(bearerReq())
+    expect(result).toBeUndefined()
   })
 
-  it('throws with cause=no-credentials when Authorization uses a different scheme', async () => {
+  it('returns undefined when Authorization uses a different scheme', async () => {
     const scheme = bearer<User>({
       realm: 'api',
       verify: async () => alice,
     })
-    const err = await catchThrown(
-      scheme.authenticate(bearerReq('Basic dXNlcjpwYXNz')),
+    const result = await scheme.authenticate(
+      bearerReq('Basic dXNlcjpwYXNz'),
     )
-    expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).reason?.cause).toBe('no-credentials')
+    expect(result).toBeUndefined()
   })
 
   it('throws with cause=invalid-credentials when token is empty', async () => {

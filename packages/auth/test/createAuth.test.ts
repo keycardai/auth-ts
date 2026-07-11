@@ -144,6 +144,58 @@ describe('createAuth — 401 emission', () => {
   })
 })
 
+describe('createAuth — undefined-return fast path (no credentials)', () => {
+  it('treats undefined as equivalent to UnauthorizedError({cause: no-credentials})', async () => {
+    let receivedCause: unknown = null
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: (err) => {
+        receivedCause = err.reason?.cause
+        return {
+          scheme: 'Bearer',
+          params: { realm: 'api' },
+        }
+      },
+    }
+    const auth = createAuth<User>()
+    const handler = auth.authenticate(
+      [scheme],
+      async () => new Response('never'),
+    )
+    const res = await handler(req())
+    expect(res.status).toBe(401)
+    expect(res.headers.get('WWW-Authenticate')).toBe('Bearer realm="api"')
+    expect(receivedCause).toBe('no-credentials')
+  })
+
+  it('does not invoke onError for undefined return', async () => {
+    const onError = vi.fn()
+    const auth = createAuth<User>({ onError })
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+    }
+    const handler = auth.authenticate(
+      [scheme],
+      async () => new Response('never'),
+    )
+    await handler(req())
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('does not stop iteration — later schemes still run', async () => {
+    const auth = createAuth<User>()
+    const passing: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+    }
+    const handler = auth.authenticate(
+      [passing, schemeThatSucceeds()],
+      async () => new Response('ok'),
+    )
+    const res = await handler(req())
+    expect(res.status).toBe(200)
+  })
+})
+
 describe('createAuth — fail-forward on scheme throw', () => {
   it('skips a throwing scheme and continues to the next', async () => {
     const auth = createAuth<User>({ onError: () => {} })

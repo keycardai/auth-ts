@@ -105,11 +105,15 @@ export function bearer<TSubject, TContext = void>(
       const header = req.headers.get('authorization')
       const match = header ? BEARER_PATTERN.exec(header) : null
 
-      // No Authorization header, or a different scheme's header. Signal
-      // "no credentials sent" so `challenge(err)` emits the bare
-      // Bearer challenge (no `error` param per RFC 6750 §3).
+      // No Authorization header, or a different scheme's header. This
+      // is the fast path for unauthenticated crawlers — return
+      // `undefined` to signal "no credentials attempted" without
+      // paying the throw cost. The middleware handles this equivalently
+      // to a throw of UnauthorizedError({ cause: 'no-credentials' }),
+      // asking `challenge(err)` below to emit the bare Bearer challenge
+      // (no `error` param per RFC 6750 §3).
       if (!match) {
-        throw new UnauthorizedError({ cause: 'no-credentials' })
+        return undefined
       }
 
       // Header matched Bearer but the token portion is empty or

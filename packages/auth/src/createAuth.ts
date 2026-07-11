@@ -16,8 +16,17 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { composeChallenges } from './challenge.js'
-import { isAuthError } from './errors.js'
+import { isAuthError, UnauthorizedError } from './errors.js'
 import type { AuthError } from './errors.js'
+
+/**
+ * Shared, module-level sentinel error used when a scheme returns
+ * `undefined` from `authenticate()` (the fast-path "no credentials
+ * attempted" signal). Reusing one instance avoids per-request Error
+ * allocation and stack-capture cost. Nothing consults its stack — the
+ * scheme's `challenge(err)` only reads `status` and `reason.cause`.
+ */
+const NO_CREDS_ERROR = new UnauthorizedError({ cause: 'no-credentials' })
 import type {
   Auth,
   Challenge,
@@ -94,6 +103,12 @@ export function createAuth<TSubject>(
    *   context are stashed in ALS for the downstream handler.
    * - A scheme that returns `{ status: 'fail' }` contributes its
    *   challenge to the aggregate; iteration continues.
+   * - A scheme that returns `undefined` is signaling the fast-path
+   *   "no credentials attempted" (no header / wrong-scheme header).
+   *   Equivalent to a throw of `UnauthorizedError({ cause:
+   *   'no-credentials' })`, but with no allocation or stack-capture
+   *   cost. The scheme's `challenge(err)` is asked to contribute a
+   *   challenge with a shared sentinel error, and iteration continues.
    * - A scheme whose `authenticate()` throws an `AuthError` with a
    *   4xx status is treated as an authentication failure — the
    *   scheme's `challenge(err)` is asked to contribute a challenge
@@ -136,6 +151,17 @@ export function createAuth<TSubject>(
           error,
           request: req,
         })
+        continue
+      }
+
+      // Fast-path: scheme returned undefined to signal "no credentials
+      // attempted." Treated as equivalent to a thrown UnauthorizedError
+      // with cause=no-credentials, but without the throw. We call the
+      // scheme's challenge translator with a shared sentinel so nothing
+      // consumer-facing changes.
+      if (result === undefined) {
+        const challenge = scheme.challenge?.(NO_CREDS_ERROR)
+        if (challenge) challenges.push(challenge)
         continue
       }
 

@@ -27,7 +27,26 @@ export type Verified<TSubject, TContext = void> =
   | { subject: TSubject; context?: TContext }
 
 export type Scheme<TSubject, TContext = void> = {
-  authenticate(req: Request): Promise<SchemeResult<TSubject, TContext>>
+  /**
+   * Authenticate the request.
+   *
+   * Return values:
+   * - `{ status: 'success', subject, context? }` — authentication succeeded.
+   * - `{ status: 'fail', challenge, cause? }` — authentication failed;
+   *   the challenge contributes to the aggregate WWW-Authenticate.
+   * - `undefined` — fast-path "no credentials attempted" (missing header,
+   *   wrong scheme). Equivalent to throwing
+   *   `UnauthorizedError({ cause: 'no-credentials' })`, but without the
+   *   allocation and stack-unwind cost. The middleware invokes
+   *   `challenge(err)` with a synthetic no-credentials error to build
+   *   the challenge contribution.
+   *
+   * Throw an `AuthError` (4xx) to signal richer failure — the middleware
+   * catches, calls `challenge(err)`, and continues iteration.
+   */
+  authenticate(
+    req: Request,
+  ): Promise<SchemeResult<TSubject, TContext> | undefined>
   challenge?(err: AuthError): Challenge | undefined
 }
 
