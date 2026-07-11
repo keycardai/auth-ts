@@ -294,6 +294,52 @@ describe('createAuth — AuthError thrown from scheme.authenticate()', () => {
   })
 })
 
+describe('createAuth — duck-typed AuthError interop', () => {
+  it('accepts a third-party error that has status but does not extend AuthError', async () => {
+    class ThirdPartyError extends Error {
+      readonly status = 401
+    }
+    const auth = createAuth<User>({ onError: vi.fn() })
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new ThirdPartyError('nope')
+      },
+      challenge: (err) =>
+        err.status === 401
+          ? {
+              scheme: 'Bearer',
+              params: { realm: 'api', error: 'invalid_token' },
+            }
+          : undefined,
+    }
+    const handler = auth.authenticate(
+      [scheme],
+      async () => new Response('never'),
+    )
+    const res = await handler(req())
+    expect(res.status).toBe(401)
+    expect(res.headers.get('WWW-Authenticate')).toBe(
+      'Bearer realm="api", error="invalid_token"',
+    )
+  })
+
+  it('accepts a plain object thrown with a status property', async () => {
+    const auth = createAuth<User>({ onError: vi.fn() })
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        // biome-ignore lint/suspicious/noExplicitAny: intentional
+        throw { status: 401 } as any
+      },
+    }
+    const handler = auth.authenticate(
+      [scheme],
+      async () => new Response('never'),
+    )
+    const res = await handler(req())
+    expect(res.status).toBe(401)
+  })
+})
+
 describe('createAuth — default onError', () => {
   let errorSpy: ReturnType<typeof vi.spyOn>
 

@@ -182,7 +182,9 @@ export function bearer<TSubject, TContext = void>(
           ...baseParams,
           error: 'insufficient_scope',
         }
-        const requiredScope = err.reason.requiredScope
+        // Defensive `?.` — err may be a duck-typed error from a
+        // third-party scheme without a `reason` field.
+        const requiredScope = err.reason?.requiredScope
         if (requiredScope && requiredScope.length > 0) {
           params.scope = requiredScope.join(' ')
         }

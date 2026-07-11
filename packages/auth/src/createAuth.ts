@@ -16,7 +16,8 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { composeChallenges } from './challenge.js'
-import { AuthError } from './errors.js'
+import { isAuthError } from './errors.js'
+import type { AuthError } from './errors.js'
 import type {
   Auth,
   Challenge,
@@ -119,7 +120,10 @@ export function createAuth<TSubject>(
         // callback to signal e.g. an expired token) is treated as an
         // authentication failure: the scheme gets to contribute a
         // challenge via `challenge(err)`, and iteration continues.
-        if (error instanceof AuthError && isClientError(error.status)) {
+        // Structural check on `.status` (not `instanceof`) so third-
+        // party schemes' own error classes participate seamlessly and
+        // dual-realm module copies don't misclassify.
+        if (isAuthError(error) && isClientError(error.status)) {
           const challenge = scheme.challenge?.(error)
           if (challenge) challenges.push(challenge)
           continue
@@ -150,7 +154,7 @@ export function createAuth<TSubject>(
           try {
             return await handler(req)
           } catch (err) {
-            if (err instanceof AuthError) {
+            if (isAuthError(err)) {
               return errorResponse(err, entry.scheme)
             }
             throw err

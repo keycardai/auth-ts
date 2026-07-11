@@ -35,7 +35,7 @@ export type AuthReason = {
  */
 export class AuthError extends Error {
   readonly status: number
-  readonly reason: AuthReason
+  readonly reason?: AuthReason
 
   constructor(status: number, reason: AuthReason = {}) {
     super(reason.message ?? `AuthError ${status}`)
@@ -43,6 +43,27 @@ export class AuthError extends Error {
     this.status = status
     this.reason = reason
   }
+}
+
+/**
+ * Structural type-guard for auth errors.
+ *
+ * Recognizes anything with a numeric `status` property as an
+ * `AuthError` — including `AuthError` instances thrown from a
+ * different module copy (which `instanceof` misses) and errors
+ * constructed by third-party schemes that don't subclass `AuthError`.
+ * The `reason` field is not required by the guard, so scheme code
+ * that reads `err.reason.<x>` should use optional chaining.
+ *
+ * Prefer this over `err instanceof AuthError` at boundaries where
+ * errors may cross a package or realm.
+ */
+export function isAuthError(err: unknown): err is AuthError {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    typeof (err as { status?: unknown }).status === 'number'
+  )
 }
 
 /**

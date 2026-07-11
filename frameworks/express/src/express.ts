@@ -1,4 +1,4 @@
-import { AuthError, composeChallenges } from '@keycardai/auth'
+import { composeChallenges, isAuthError } from '@keycardai/auth'
 import type { Auth, Scheme } from '@keycardai/auth'
 import type {
   ErrorRequestHandler,
@@ -39,7 +39,7 @@ export function authErrorHandler<TSubject>(
   auth: Auth<TSubject>,
 ): ErrorRequestHandler {
   return (err, _req, res, next) => {
-    if (!(err instanceof AuthError)) return next(err)
+    if (!isAuthError(err)) return next(err)
 
     let scheme: Scheme<TSubject, unknown> | undefined
     try {
