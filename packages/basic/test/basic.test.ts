@@ -1,3 +1,8 @@
+import {
+  AuthError,
+  ForbiddenError,
+  UnauthorizedError,
+} from '@keycardai/auth'
 import { describe, expect, it, vi } from 'vitest'
 import { basic } from '../src/basic.js'
 
@@ -17,83 +22,60 @@ function encode(userPass: string): string {
   return btoa(binary)
 }
 
+async function catchThrown<T>(promise: Promise<T>): Promise<unknown> {
+  try {
+    await promise
+    throw new Error('expected promise to throw')
+  } catch (err) {
+    return err
+  }
+}
+
 describe('basic — request parsing', () => {
-  it('fails with no-credentials when Authorization header is missing', async () => {
+  it('returns undefined (fast path) when Authorization header is missing', async () => {
     const scheme = basic<User>({
       realm: 'api',
       verify: async () => alice,
     })
     const result = await scheme.authenticate(basicReq())
-    expect(result).toEqual({
-      status: 'fail',
-      challenge: { scheme: 'Basic', params: { realm: 'api' } },
-      cause: 'no-credentials',
-    })
+    expect(result).toBeUndefined()
   })
 
-  it('fails with no-credentials when Authorization uses a different scheme', async () => {
+  it('returns undefined when Authorization uses a different scheme', async () => {
     const scheme = basic<User>({ verify: async () => alice })
     const result = await scheme.authenticate(basicReq('Bearer token'))
-    expect(result).toMatchObject({
-      status: 'fail',
-      cause: 'no-credentials',
-    })
+    expect(result).toBeUndefined()
   })
 
-  it('omits realm from default challenge when realm is not configured', async () => {
+  it('throws with invalid-credentials when encoded payload is empty', async () => {
     const scheme = basic<User>({ verify: async () => alice })
-    const result = await scheme.authenticate(basicReq())
-    expect(result).toEqual({
-      status: 'fail',
-      challenge: { scheme: 'Basic' },
-      cause: 'no-credentials',
-    })
-  })
-
-  it('surfaces charset param in challenge when configured', async () => {
-    const scheme = basic<User>({
-      realm: 'api',
-      charset: 'UTF-8',
-      verify: async () => alice,
-    })
-    const result = await scheme.authenticate(basicReq())
-    expect(result).toEqual({
-      status: 'fail',
-      challenge: {
-        scheme: 'Basic',
-        params: { realm: 'api', charset: 'UTF-8' },
-      },
-      cause: 'no-credentials',
-    })
-  })
-
-  it('fails with invalid-credentials when encoded payload is empty', async () => {
-    const scheme = basic<User>({ verify: async () => alice })
-    const result = await scheme.authenticate(basicReq('Basic '))
-    expect(result).toMatchObject({
-      status: 'fail',
-      cause: 'invalid-credentials',
-    })
-  })
-
-  it('fails with invalid-credentials when payload is not valid base64', async () => {
-    const scheme = basic<User>({ verify: async () => alice })
-    const result = await scheme.authenticate(basicReq('Basic !!!not-base64!!!'))
-    expect(result).toMatchObject({
-      status: 'fail',
-      cause: 'invalid-credentials',
-    })
-  })
-
-  it('fails with invalid-credentials when decoded payload has no colon', async () => {
-    const scheme = basic<User>({ verify: async () => alice })
-    const result = await scheme.authenticate(
-      basicReq(`Basic ${encode('nocolon')}`),
+    const err = await catchThrown(scheme.authenticate(basicReq('Basic ')))
+    expect(err).toBeInstanceOf(UnauthorizedError)
+    expect((err as UnauthorizedError).reason?.cause).toBe(
+      'invalid-credentials',
     )
-    expect(result).toMatchObject({
-      status: 'fail',
-      cause: 'invalid-credentials',
-    })
+  })
+
+  it('throws with invalid-credentials when payload is not valid base64', async () => {
+    const scheme = basic<User>({ verify: async () => alice })
+    const err = await catchThrown(
+      scheme.authenticate(basicReq('Basic !!!not-base64!!!')),
+    )
+    expect(err).toBeInstanceOf(UnauthorizedError)
+    expect((err as UnauthorizedError).reason?.cause).toBe(
+      'invalid-credentials',
+    )
+  })
+
+  it('throws with invalid-credentials when decoded payload has no colon', async () => {
+    const scheme = basic<User>({ verify: async () => alice })
+    const err = await catchThrown(
+      scheme.authenticate(basicReq(`Basic ${encode('nocolon')}`)),
+    )
+    expect(err).toBeInstanceOf(UnauthorizedError)
+    expect((err as UnauthorizedError).reason?.cause).toBe(
+      'invalid-credentials',
+    )
   })
 })
 
@@ -146,24 +128,37 @@ describe('basic — verify integration', () => {
     })
   })
 
-  it('fails with invalid-credentials when verify returns null', async () => {
+  it('throws with invalid-credentials when verify returns null', async () => {
     const scheme = basic<User>({
       realm: 'api',
       verify: async () => null,
     })
-    const result = await scheme.authenticate(
-      basicReq(`Basic ${encode('alice:wrong')}`),
+    const err = await catchThrown(
+      scheme.authenticate(basicReq(`Basic ${encode('alice:wrong')}`)),
     )
-    expect(result).toEqual({
-      status: 'fail',
-      challenge: { scheme: 'Basic', params: { realm: 'api' } },
-      cause: 'invalid-credentials',
+    expect(err).toBeInstanceOf(UnauthorizedError)
+    expect((err as UnauthorizedError).reason?.cause).toBe(
+      'invalid-credentials',
+    )
+  })
+
+  it('throws with invalid-credentials when verify returns undefined', async () => {
+    const scheme = basic<User>({
+      realm: 'api',
+      verify: async () => undefined,
     })
+    const err = await catchThrown(
+      scheme.authenticate(basicReq(`Basic ${encode('alice:pw')}`)),
+    )
+    expect(err).toBeInstanceOf(UnauthorizedError)
+    expect((err as UnauthorizedError).reason?.cause).toBe(
+      'invalid-credentials',
+    )
   })
 })
 
 describe('basic — verify throws', () => {
-  it('lets thrown errors propagate to the middleware', async () => {
+  it('lets unexpected thrown errors propagate to the middleware', async () => {
     const scheme = basic<User>({
       verify: async () => {
         throw new Error('db down')
@@ -173,25 +168,57 @@ describe('basic — verify throws', () => {
       scheme.authenticate(basicReq(`Basic ${encode('alice:pw')}`)),
     ).rejects.toThrow('db down')
   })
-
-  it('treats undefined return the same as null', async () => {
-    const scheme = basic<User>({
-      realm: 'api',
-      verify: async () => undefined,
-    })
-    const result = await scheme.authenticate(
-      basicReq(`Basic ${encode('alice:pw')}`),
-    )
-    expect(result).toMatchObject({
-      status: 'fail',
-      cause: 'invalid-credentials',
-    })
-  })
 })
 
-describe('basic — 403 translation', () => {
-  it('does not implement challenge', () => {
+describe('basic — challenge', () => {
+  it('emits the default Basic challenge for 401', () => {
+    const scheme = basic<User>({ realm: 'admin', verify: async () => alice })
+    const challenge = scheme.challenge!(new UnauthorizedError())
+    expect(challenge).toEqual({
+      scheme: 'Basic',
+      params: { realm: 'admin' },
+    })
+  })
+
+  it('emits the same challenge regardless of 401 cause', () => {
+    const scheme = basic<User>({ realm: 'admin', verify: async () => alice })
+    const withCause = scheme.challenge!(
+      new UnauthorizedError({ cause: 'invalid-credentials' }),
+    )
+    const noCause = scheme.challenge!(
+      new UnauthorizedError({ cause: 'no-credentials' }),
+    )
+    expect(withCause).toEqual(noCause)
+  })
+
+  it('includes charset when configured', () => {
+    const scheme = basic<User>({
+      realm: 'api',
+      charset: 'UTF-8',
+      verify: async () => alice,
+    })
+    const challenge = scheme.challenge!(new UnauthorizedError())
+    expect(challenge).toEqual({
+      scheme: 'Basic',
+      params: { realm: 'api', charset: 'UTF-8' },
+    })
+  })
+
+  it('emits a bare Basic challenge (no params) when realm is not configured', () => {
     const scheme = basic<User>({ verify: async () => alice })
-    expect(scheme.challenge).toBeUndefined()
+    const challenge = scheme.challenge!(new UnauthorizedError())
+    expect(challenge).toEqual({ scheme: 'Basic' })
+  })
+
+  it('returns undefined for 403 (no Basic-specific challenge on forbidden)', () => {
+    const scheme = basic<User>({ realm: 'api', verify: async () => alice })
+    const challenge = scheme.challenge!(new ForbiddenError())
+    expect(challenge).toBeUndefined()
+  })
+
+  it('returns undefined for other statuses', () => {
+    const scheme = basic<User>({ realm: 'api', verify: async () => alice })
+    const challenge = scheme.challenge!(new AuthError(402))
+    expect(challenge).toBeUndefined()
   })
 })
