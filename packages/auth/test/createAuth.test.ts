@@ -144,12 +144,12 @@ describe('createAuth — 401 emission', () => {
 })
 
 describe('createAuth — undefined-return fast path (no credentials)', () => {
-  it('treats undefined as equivalent to UnauthorizedError({cause: no-credentials})', async () => {
-    let receivedCause: unknown = null
+  it('passes a 401 AuthError with no code to scheme.challenge()', async () => {
+    let received: { status?: number; code?: unknown } = {}
     const scheme: Scheme<User, unknown> = {
       authenticate: async () => undefined,
       challenge: (err) => {
-        receivedCause = err.code
+        received = { status: err.status, code: err.code }
         return {
           scheme: 'Bearer',
           params: { realm: 'api' },
@@ -164,7 +164,10 @@ describe('createAuth — undefined-return fast path (no credentials)', () => {
     const res = await handler(req())
     expect(res.status).toBe(401)
     expect(res.headers.get('WWW-Authenticate')).toBe('Bearer realm="api"')
-    expect(receivedCause).toBe('no-credentials')
+    // The sentinel is a bare UnauthorizedError — status 401, no code.
+    // Schemes interpret the missing code as "no credentials attempted."
+    expect(received.status).toBe(401)
+    expect(received.code).toBeUndefined()
   })
 
   it('does not invoke onError for undefined return', async () => {

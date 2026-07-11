@@ -24,9 +24,12 @@ import type { AuthError } from './errors.js'
  * `undefined` from `authenticate()` (the fast-path "no credentials
  * attempted" signal). Reusing one instance avoids per-request Error
  * allocation and stack-capture cost. Nothing consults its stack — the
- * scheme's `challenge(err)` only reads `status` and `code`.
+ * scheme's `challenge(err)` only reads `status` and (optionally) `code`.
+ * `code` is deliberately unset: schemes interpret the absence as
+ * "no credentials attempted" (Bearer emits a bare challenge per
+ * RFC 6750 §3).
  */
-const NO_CREDS_ERROR = new UnauthorizedError({ code: 'no-credentials' })
+const NO_CREDS_ERROR = new UnauthorizedError()
 import type {
   Auth,
   Challenge,

@@ -109,32 +109,33 @@ export function bearer<TSubject, TContext = void>(
       // No Authorization header, or a different scheme's header. This
       // is the fast path for unauthenticated crawlers — return
       // `undefined` to signal "no credentials attempted" without
-      // paying the throw cost. The middleware handles this equivalently
-      // to a throw of UnauthorizedError({ code: 'no-credentials' }),
-      // asking `challenge(err)` below to emit the bare Bearer challenge
-      // (no `error` param per RFC 6750 §3).
+      // paying the throw cost. The middleware's shared sentinel has
+      // no `code`, so `challenge(err)` below emits the bare Bearer
+      // challenge (no `error` param per RFC 6750 §3).
       if (!match) {
         return undefined
       }
 
       // Header matched Bearer but the token portion is empty or
       // whitespace-only ("Bearer" alone, or "Bearer   "). The client
-      // DID attempt Bearer, so this is invalid-credentials — RFC 6750
-      // §3.1 says `error="invalid_token"` on the challenge.
+      // DID attempt Bearer, so per RFC 6750 §3.1 the challenge carries
+      // `error="invalid_token"`. We use the RFC value directly as the
+      // internal `code`.
       const token = (match[1] ?? '').trim()
       if (token.length === 0) {
-        throw new UnauthorizedError({ code: 'invalid-credentials' })
+        throw new UnauthorizedError({ code: 'invalid_token' })
       }
 
       // Hand the token to the user's verify. `null`/`undefined` mean
       // "credentials invalid." Users who want to carry additional
-      // failure context (a message, a specific reason) can throw
-      // `UnauthorizedError` themselves; the throw propagates up to
-      // the middleware's run loop, which calls `challenge(err)` on
-      // us to build the contribution.
+      // failure context can throw `UnauthorizedError` themselves; the
+      // throw propagates up to the middleware's run loop, which calls
+      // `challenge(err)` on us to build the contribution. If they set
+      // `code` on the throw, it must be an RFC 6750 error value
+      // (`invalid_token`, `invalid_request`, `insufficient_scope`).
       const verified = await options.verify(token, { req })
       if (verified == null) {
-        throw new UnauthorizedError({ code: 'invalid-credentials' })
+        throw new UnauthorizedError({ code: 'invalid_token' })
       }
 
       return toSuccess<TSubject, TContext>(verified)
@@ -145,19 +146,24 @@ export function bearer<TSubject, TContext = void>(
      * RFC 6750. Called by the middleware whenever `authenticate()` or a
      * downstream handler throws:
      *
-     * - **401 with `code: 'no-credentials'`** — emit the bare Bearer
-     *   challenge, omitting `error` (RFC 6750 §3: "the resource server
-     *   SHOULD NOT include an error code" when no auth info was sent).
-     * - **401 otherwise** — emit `error="invalid_token"` (§3.1). If the
-     *   error carries a `message`, we surface it as `error_description`.
-     * - **403** — emit `error="insufficient_scope"` (§3), plus `scope`
-     *   populated from `err.scope` if provided (see `ForbiddenError`).
+     * - **401 with no `code`** — emit the bare Bearer challenge,
+     *   omitting `error` (RFC 6750 §3: "the resource server SHOULD NOT
+     *   include an error code" when no auth info was sent). This is
+     *   the shape of the fast-path sentinel from the middleware.
+     * - **401 with a `code`** — emit `error="<code>"`. Bearer's own
+     *   throws use `invalid_token` (RFC 6750 §3.1); users can throw
+     *   with any RFC 6750 error value. `Error.message`, when present,
+     *   surfaces as `error_description`.
+     * - **403** — emit `error="insufficient_scope"` by default (RFC
+     *   6750 §3); overridable via `err.code`. Populates `scope` from
+     *   `err.scope` if provided (see `ForbiddenError`).
      * - **Other statuses** — return `undefined`; the caller falls back
      *   to emitting the response with no `WWW-Authenticate` header.
      */
     challenge(err) {
       if (err.status === 401) {
-        if (err.code === 'no-credentials') {
+        // No code → bare Bearer challenge (RFC 6750 §3).
+        if (!err.code) {
           return {
             scheme: 'Bearer',
             ...(Object.keys(baseParams).length > 0
@@ -167,7 +173,7 @@ export function bearer<TSubject, TContext = void>(
         }
         const params: Record<string, string> = {
           ...baseParams,
-          error: 'invalid_token',
+          error: err.code,
         }
         // Surface user-supplied `Error.message` as `error_description`
         // (RFC 6750 §3). Empty string (unset message) is falsy, so
@@ -178,9 +184,14 @@ export function bearer<TSubject, TContext = void>(
         return { scheme: 'Bearer', params }
       }
       if (err.status === 403) {
+        // Default 403 error code per RFC 6750 §3; caller can override
+        // by setting `code` on the ForbiddenError.
         const params: Record<string, string> = {
           ...baseParams,
-          error: 'insufficient_scope',
+          error: err.code ?? 'insufficient_scope',
+        }
+        if (err.message) {
+          params.error_description = err.message
         }
         // Read scope from a ForbiddenError-shaped error. Duck-typed
         // so third-party 403 errors that follow the same convention

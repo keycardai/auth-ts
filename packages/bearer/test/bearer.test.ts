@@ -45,7 +45,7 @@ describe('bearer — request parsing', () => {
     expect(result).toBeUndefined()
   })
 
-  it('throws with cause=invalid-credentials when token is empty', async () => {
+  it('throws with code=invalid_token when token is empty', async () => {
     const scheme = bearer<User>({
       realm: 'api',
       verify: async () => alice,
@@ -55,7 +55,7 @@ describe('bearer — request parsing', () => {
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
     expect((err as UnauthorizedError).code).toBe(
-      'invalid-credentials',
+      'invalid_token',
     )
   })
 })
@@ -97,7 +97,7 @@ describe('bearer — verify integration', () => {
     })
   })
 
-  it('throws with cause=invalid-credentials when verify returns null', async () => {
+  it('throws with code=invalid_token when verify returns null', async () => {
     const scheme = bearer<User>({
       realm: 'api',
       verify: async () => null,
@@ -107,11 +107,11 @@ describe('bearer — verify integration', () => {
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
     expect((err as UnauthorizedError).code).toBe(
-      'invalid-credentials',
+      'invalid_token',
     )
   })
 
-  it('throws with cause=invalid-credentials when verify returns undefined', async () => {
+  it('throws with code=invalid_token when verify returns undefined', async () => {
     const scheme = bearer<User>({
       realm: 'api',
       verify: async () => undefined,
@@ -121,7 +121,7 @@ describe('bearer — verify integration', () => {
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
     expect((err as UnauthorizedError).code).toBe(
-      'invalid-credentials',
+      'invalid_token',
     )
   })
 })
@@ -193,10 +193,10 @@ describe('bearer — challenge', () => {
     expect(challenge?.params).not.toHaveProperty('realm')
   })
 
-  it('emits bare Bearer challenge (no error param) for 401 + no-credentials', () => {
+  it('emits bare Bearer challenge (no error param) for 401 with no code', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError({ code: 'no-credentials' }),
+      new UnauthorizedError(),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -204,10 +204,10 @@ describe('bearer — challenge', () => {
     })
   })
 
-  it('emits invalid_token for 401 without a no-credentials cause', () => {
+  it('emits invalid_token for 401 with a code', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError({ code: 'invalid-credentials' }),
+      new UnauthorizedError({ code: 'invalid_token' }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -218,7 +218,7 @@ describe('bearer — challenge', () => {
   it('surfaces Error.message as error_description', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const challenge = scheme.challenge!(
-      new UnauthorizedError('token expired', { code: 'expired' }),
+      new UnauthorizedError('token expired', { code: 'invalid_token' }),
     )
     expect(challenge).toEqual({
       scheme: 'Bearer',
@@ -227,6 +227,19 @@ describe('bearer — challenge', () => {
         error: 'invalid_token',
         error_description: 'token expired',
       },
+    })
+  })
+
+  it('passes through any RFC 6750 error code the caller sets', () => {
+    // e.g. invalid_request would be legal in a 401 challenge though
+    // Bearer's own throws stick to invalid_token.
+    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
+    const challenge = scheme.challenge!(
+      new UnauthorizedError({ code: 'invalid_request' }),
+    )
+    expect(challenge).toEqual({
+      scheme: 'Bearer',
+      params: { realm: 'api', error: 'invalid_request' },
     })
   })
 
