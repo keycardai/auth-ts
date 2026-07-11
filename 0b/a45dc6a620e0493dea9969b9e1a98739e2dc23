@@ -1,0 +1,51 @@
+frameworks/hono/test/hono.test.ts
+  s_0e4ed8f334bce3::t_65d5e93ec4b7b2 1,95,100,109
+frameworks/express/src/express.ts
+  s_0e4ed8f334bce3::t_2422cb39d9d6b7 1
+  s_0e4ed8f334bce3::t_3bc72dc83a09cf 38,42,52
+packages/auth/src/createAuth.ts
+  s_0e4ed8f334bce3::t_63c44eb2ef02e2 19,26,34-36,61-62,96-104,118-129,146-148,153-154,214-217,219-220,239,241-247,249-250,258,262-266,268-271,273,286-287
+packages/bearer/test/bearer.test.ts
+  s_0e4ed8f334bce3::t_b31819143fa98f 159,174,185,193
+  s_0e4ed8f334bce3::t_1599de9928b55b 197-212
+  s_0e4ed8f334bce3::t_4911a1a133087d 2
+  s_0e4ed8f334bce3::t_5e692fd6134dc3 1,3-5
+packages/auth/test/createAuth.test.ts
+  s_0e4ed8f334bce3::t_d60c5ce933f6dc 319-320,325,332-343,349,366,379,386
+  s_0e4ed8f334bce3::t_1c729adfb92ab3 3-8
+  s_0e4ed8f334bce3::t_b5b845860b17fc 43-63
+  s_0e4ed8f334bce3::t_fc3c83174266cb 213-296
+frameworks/hono/src/hono.ts
+  s_0e4ed8f334bce3::t_9bbeaff2d95f42 1,12
+packages/auth/src/types.ts
+  s_0e4ed8f334bce3::t_bf95e7c437d71a 1,31,34,41
+frameworks/express/src/index.ts
+  s_0e4ed8f334bce3::t_37d22777015e7a 1
+frameworks/express/test/express.test.ts
+  s_0e4ed8f334bce3::t_65d5e93ec4b7b2 1,155,160,173,179,200,213
+  s_0e4ed8f334bce3::t_d809aeb3300e5a 7,71,162,181,202,220
+frameworks/h3/test/h3.test.ts
+  s_0e4ed8f334bce3::t_65d5e93ec4b7b2 1,96,101,110
+packages/auth/src/index.ts
+  s_0e4ed8f334bce3::t_4c435689e32567 9,14-20
+packages/bearer/src/bearer.ts
+  s_0e4ed8f334bce3::t_5778aaac53582b 159-160,162-171,174-178,180-189,191
+packages/auth/src/errors.ts
+  s_0e4ed8f334bce3::t_0522716a3a7dc7 1-9,12,15-38,40-43,47-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.11",
+  "base_commit_sha": "0ba45dc6a620e0493dea9969b9e1a98739e2dc23",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
