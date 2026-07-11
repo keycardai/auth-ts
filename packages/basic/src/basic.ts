@@ -108,12 +108,12 @@ export function basic<TSubject, TContext = void>(
 
       const encoded = (match[1] ?? '').trim()
       if (encoded.length === 0) {
-        throw new UnauthorizedError({ code: 'invalid-credentials' })
+        throw new UnauthorizedError()
       }
 
       const decoded = safeDecodeUtf8Base64(encoded)
       if (decoded === null) {
-        throw new UnauthorizedError({ code: 'invalid-credentials' })
+        throw new UnauthorizedError()
       }
 
       // Split on the first colon; per RFC 7617 the username cannot
@@ -121,7 +121,7 @@ export function basic<TSubject, TContext = void>(
       // means the base64 payload didn't carry the mandatory separator.
       const separatorIdx = decoded.indexOf(':')
       if (separatorIdx === -1) {
-        throw new UnauthorizedError({ code: 'invalid-credentials' })
+        throw new UnauthorizedError()
       }
 
       const username = decoded.slice(0, separatorIdx)
@@ -129,7 +129,7 @@ export function basic<TSubject, TContext = void>(
 
       const verified = await options.verify(username, password, { req })
       if (verified == null) {
-        throw new UnauthorizedError({ code: 'invalid-credentials' })
+        throw new UnauthorizedError()
       }
 
       return toSuccess<TSubject, TContext>(verified)
