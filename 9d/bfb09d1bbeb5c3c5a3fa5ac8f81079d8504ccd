@@ -1,0 +1,19 @@
+frameworks/express/src/express.ts
+  s_0e4ed8f334bce3::t_e4f52727f462b2 1-52,62-72,79-87,92-97,100-101,109-112,118-119,124-157,164-169,174,186-194,196-197,206-207,218-222,231-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.13",
+  "base_commit_sha": "9dbfb09d1bbeb5c3c5a3fa5ac8f81079d8504ccd",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
