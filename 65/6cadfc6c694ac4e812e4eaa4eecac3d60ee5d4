@@ -1,0 +1,55 @@
+frameworks/express/test/express.test.ts
+  s_0e4ed8f334bce3::t_c067a5b316e661 1-5
+  s_0e4ed8f334bce3::t_8950a0bc398e9f 27-28,37-49
+packages/auth/src/challenge.ts
+  s_0e4ed8f334bce3::t_9c21b525715ef5 23-49
+packages/bearer/test/bearer.test.ts
+  s_0e4ed8f334bce3::t_b3ed9275764a57 155-158,162,165-168,173-177,182,185,190,193,198-200,205,208-211,216,219-221,228,231-234,240-243
+frameworks/express/src/express.ts
+  s_0e4ed8f334bce3::t_aced78637c715a 53
+  s_0e4ed8f334bce3::t_8a32ab73e23c0e 177-184
+  s_0e4ed8f334bce3::t_bfb5021ee6b9a6 223-228,230,233,238-243
+packages/auth/src/index.ts
+  s_0e4ed8f334bce3::t_fab087611c921a 26
+frameworks/hono/test/hono.test.ts
+  s_0e4ed8f334bce3::t_e0cc2ebf788955 25-26,35-47
+  s_0e4ed8f334bce3::t_dac5ededbf658a 1-5
+packages/basic/test/basic.test.ts
+  s_0e4ed8f334bce3::t_afcf2931fb0095 157-160,164-166,171-174,176-179,181-183,192-193,198-199,204-205,210-213
+packages/bearer/src/bearer.ts
+  s_0e4ed8f334bce3::t_c20f1ac2be2e6d 19
+  s_0e4ed8f334bce3::t_b20bfe32d18a98 171-178,190,210-212
+packages/auth/src/types.ts
+  s_0e4ed8f334bce3::t_4361256152942c 49-63
+frameworks/h3/test/h3.test.ts
+  s_0e4ed8f334bce3::t_29de5051e00b27 1-5
+  s_0e4ed8f334bce3::t_706a851b54ff7e 25-26,35-47
+packages/auth/src/createAuth.ts
+  s_0e4ed8f334bce3::t_e0fa298944e4dd 250-251,253-265,267-269,271-272,274-288,290-294
+  s_0e4ed8f334bce3::t_d0ccb826b14e57 19-25
+  s_0e4ed8f334bce3::t_916223577d3be2 125,135,140-141,157-158,161-162,176,182-188,195-196
+packages/basic/src/basic.ts
+  s_0e4ed8f334bce3::t_1a2d82b75a3ff8 157
+  s_0e4ed8f334bce3::t_179dc65fa2348b 92-96,101
+  s_0e4ed8f334bce3::t_c58272f3be96dd 17
+packages/auth/test/createAuth.test.ts
+  s_0e4ed8f334bce3::t_6d9c6f5abef36f 367-372
+  s_0e4ed8f334bce3::t_8ca3b28ff46554 158-160
+  s_0e4ed8f334bce3::t_2ff942f0b605fb 2,27,30,47-49,53-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.13",
+  "base_commit_sha": "656cadfc6c694ac4e812e4eaa4eecac3d60ee5d4",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
