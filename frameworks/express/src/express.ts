@@ -50,7 +50,7 @@
  * the ALS scope hasn't torn down and the getters work.
  */
 
-import { composeChallenges, isAuthError } from '@keycardai/auth'
+import { isAuthError } from '@keycardai/auth'
 import type { Auth, Scheme } from '@keycardai/auth'
 import type {
   ErrorRequestHandler,
@@ -174,12 +174,15 @@ export function authErrorHandler<TSubject>(
       // ALS scope lost — no scheme available for challenge translation.
     }
 
-    const challenge = scheme?.challenge?.(err)
-    res.status(err.status)
-    if (challenge) {
-      res.setHeader('WWW-Authenticate', composeChallenges([challenge]))
+    // Scheme's challenge(err) returns a full Response (or undefined).
+    // Copy status/headers/body into the Express res. If no scheme or
+    // no contribution, emit a bare status-only response.
+    const response = scheme?.challenge?.(err)
+    if (response) {
+      writeResponseToExpress(response, res)
+    } else {
+      res.status(err.status).end()
     }
-    res.end()
   }
 }
 
@@ -217,18 +220,25 @@ function toWebRequest(req: ExpressRequest): Request {
 
 /**
  * Write a WHATWG `Response` to Express's Node-style `ServerResponse`.
- * Used only in the 401 short-circuit path; other paths write to `res`
- * directly (either via user handlers or via `authErrorHandler`).
+ * Used from the 401 short-circuit path and from `authErrorHandler`.
+ *
+ * Bodies are buffered (`arrayBuffer()`) before writing rather than
+ * streamed — auth-related responses are typically small (a few
+ * hundred bytes at most) and the buffered path keeps this function
+ * simple. If a scheme ever returns a large body, revisit.
  */
-function writeResponseToExpress(
+async function writeResponseToExpress(
   response: Response,
   res: ExpressResponse,
-): void {
+): Promise<void> {
   res.status(response.status)
   response.headers.forEach((value, key) => {
     res.setHeader(key, value)
   })
-  // No body streaming: our short-circuit responses are always
-  // null-bodied (401/403 with just headers).
-  res.end()
+  if (response.body === null) {
+    res.end()
+    return
+  }
+  const buf = await response.arrayBuffer()
+  res.end(Buffer.from(buf))
 }

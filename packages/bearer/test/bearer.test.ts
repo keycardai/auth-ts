@@ -152,101 +152,94 @@ describe('bearer — verify throws', () => {
   })
 })
 
+function wwwAuth(response: Response | undefined): string | null {
+  return response?.headers.get('WWW-Authenticate') ?? null
+}
+
 describe('bearer — challenge', () => {
   it('emits insufficient_scope with scope when scope is provided', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(
+    const response = scheme.challenge!(
       new ForbiddenError(undefined, { scope: ['admin', 'write'] }),
     )
-    expect(challenge).toEqual({
-      scheme: 'Bearer',
-      params: {
-        realm: 'api',
-        error: 'insufficient_scope',
-        scope: 'admin write',
-      },
-    })
+    expect(response?.status).toBe(403)
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error="insufficient_scope", scope="admin write"',
+    )
   })
 
   it('omits scope param when scope is missing', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(new ForbiddenError())
-    expect(challenge).toEqual({
-      scheme: 'Bearer',
-      params: { realm: 'api', error: 'insufficient_scope' },
-    })
+    const response = scheme.challenge!(new ForbiddenError())
+    expect(response?.status).toBe(403)
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error="insufficient_scope"',
+    )
   })
 
   it('omits scope param when scope is an empty array', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(
+    const response = scheme.challenge!(
       new ForbiddenError(undefined, { scope: [] }),
     )
-    expect(challenge?.params).not.toHaveProperty('scope')
+    expect(wwwAuth(response)).not.toContain('scope=')
   })
 
   it('omits realm param when realm is not configured', () => {
     const scheme = bearer<User>({ verify: async () => alice })
-    const challenge = scheme.challenge!(
+    const response = scheme.challenge!(
       new ForbiddenError(undefined, { scope: ['admin'] }),
     )
-    expect(challenge?.params).not.toHaveProperty('realm')
+    expect(wwwAuth(response)).not.toContain('realm=')
   })
 
   it('emits bare Bearer challenge (no error param) for 401 with no code', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(
-      new UnauthorizedError(),
-    )
-    expect(challenge).toEqual({
-      scheme: 'Bearer',
-      params: { realm: 'api' },
-    })
+    const response = scheme.challenge!(new UnauthorizedError())
+    expect(response?.status).toBe(401)
+    expect(wwwAuth(response)).toBe('Bearer realm="api"')
   })
 
   it('emits invalid_token for 401 with a code', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(
+    const response = scheme.challenge!(
       new UnauthorizedError(undefined, { code: 'invalid_token' }),
     )
-    expect(challenge).toEqual({
-      scheme: 'Bearer',
-      params: { realm: 'api', error: 'invalid_token' },
-    })
+    expect(response?.status).toBe(401)
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error="invalid_token"',
+    )
   })
 
   it('surfaces Error.message as error_description', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(
+    const response = scheme.challenge!(
       new UnauthorizedError('token expired', { code: 'invalid_token' }),
     )
-    expect(challenge).toEqual({
-      scheme: 'Bearer',
-      params: {
-        realm: 'api',
-        error: 'invalid_token',
-        error_description: 'token expired',
-      },
-    })
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error="invalid_token", error_description="token expired"',
+    )
   })
 
   it('passes through any RFC 6750 error code the caller sets', () => {
     // e.g. invalid_request would be legal in a 401 challenge though
     // Bearer's own throws stick to invalid_token.
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(
+    const response = scheme.challenge!(
       new UnauthorizedError(undefined, { code: 'invalid_request' }),
     )
-    expect(challenge).toEqual({
-      scheme: 'Bearer',
-      params: { realm: 'api', error: 'invalid_request' },
-    })
+    expect(response?.status).toBe(401)
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error="invalid_request"',
+    )
   })
 
   it('returns undefined for AuthError statuses it does not recognize', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     // 402 (Payment Required) — not a Bearer challenge status
-    const challenge = scheme.challenge!(new AuthError(undefined, { status: 402 }))
-    expect(challenge).toBeUndefined()
+    const response = scheme.challenge!(
+      new AuthError(undefined, { status: 402 }),
+    )
+    expect(response).toBeUndefined()
   })
 })

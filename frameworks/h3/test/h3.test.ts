@@ -1,4 +1,8 @@
-import { createAuth, ForbiddenError } from '@keycardai/auth'
+import {
+  challengeResponse,
+  createAuth,
+  ForbiddenError,
+} from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
 import { H3 } from 'h3'
 import { describe, expect, it } from 'vitest'
@@ -18,7 +22,8 @@ function schemeThatSucceeds(subject: User = alice): Scheme<User, unknown> {
 function schemeThatFails(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => undefined,
-    challenge: () => ({ scheme: 'Bearer', params: { realm } }),
+    challenge: () =>
+      challengeResponse([{ scheme: 'Bearer', params: { realm } }]),
   }
 }
 
@@ -27,14 +32,19 @@ function bearerLike(realm: string): Scheme<User, unknown> {
     authenticate: async () => ({ subject: alice }),
     challenge: (err) => {
       const scope = (err as { scope?: string[] }).scope
-      return {
-        scheme: 'Bearer',
-        params: {
-          realm,
-          error: 'insufficient_scope',
-          ...(scope ? { scope: scope.join(' ') } : {}),
-        },
-      }
+      return challengeResponse(
+        [
+          {
+            scheme: 'Bearer',
+            params: {
+              realm,
+              error: 'insufficient_scope',
+              ...(scope ? { scope: scope.join(' ') } : {}),
+            },
+          },
+        ],
+        { status: 403 },
+      )
     },
   }
 }

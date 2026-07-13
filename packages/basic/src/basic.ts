@@ -14,7 +14,7 @@
  * rejection with `null`/`undefined` or by throwing.
  */
 
-import { UnauthorizedError } from '@keycardai/auth'
+import { challengeResponse, UnauthorizedError } from '@keycardai/auth'
 import type {
   Challenge,
   Scheme,
@@ -89,10 +89,16 @@ export function basic<TSubject, TContext = void>(
   if (options.realm) baseParams.realm = options.realm
   if (options.charset) baseParams.charset = options.charset
 
+  // Basic's challenge is the same for every 401 (RFC 7617 defines no
+  // scheme-specific error codes), so we build one Response at factory
+  // time and reuse it. Note: Response bodies are single-use streams,
+  // but this one has a null body so re-emission from the middleware
+  // is safe.
   const defaultChallenge: Challenge = {
     scheme: 'Basic',
     ...(Object.keys(baseParams).length > 0 ? { params: baseParams } : {}),
   }
+  const default401 = challengeResponse([defaultChallenge])
 
   return {
     async authenticate(req) {
@@ -148,7 +154,7 @@ export function basic<TSubject, TContext = void>(
      * add there.
      */
     challenge(err) {
-      if (err.status === 401) return defaultChallenge
+      if (err.status === 401) return default401
       return undefined
     },
   }

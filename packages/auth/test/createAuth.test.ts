@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { challengeResponse } from '../src/challenge.js'
 import { createAuth } from '../src/createAuth.js'
 import {
   AuthError,
@@ -23,10 +24,10 @@ function schemeThatSucceeds(
 
 function schemeThatFails(challenge: Challenge): Scheme<User, unknown> {
   // Fast-path: return undefined (no credentials attempted) and let
-  // challenge() supply the challenge the test expects on the aggregate.
+  // challenge() supply the Response the test expects on the aggregate.
   return {
     authenticate: async () => undefined,
-    challenge: () => challenge,
+    challenge: () => challengeResponse([challenge]),
   }
 }
 
@@ -43,21 +44,25 @@ function bearerLike(realm: string): Scheme<User, unknown> {
     authenticate: async () => ({ subject: alice }),
     challenge: (err) => {
       if (err.status === 401) {
-        return {
-          scheme: 'Bearer',
-          params: { realm, error: 'invalid_token' },
-        }
+        return challengeResponse([
+          { scheme: 'Bearer', params: { realm, error: 'invalid_token' } },
+        ])
       }
       if (err.status === 403) {
         const scope = (err as { scope?: string[] }).scope
-        return {
-          scheme: 'Bearer',
-          params: {
-            realm,
-            error: 'insufficient_scope',
-            ...(scope ? { scope: scope.join(' ') } : {}),
-          },
-        }
+        return challengeResponse(
+          [
+            {
+              scheme: 'Bearer',
+              params: {
+                realm,
+                error: 'insufficient_scope',
+                ...(scope ? { scope: scope.join(' ') } : {}),
+              },
+            },
+          ],
+          { status: 403 },
+        )
       }
       return undefined
     },
@@ -150,10 +155,9 @@ describe('createAuth — undefined-return fast path (no credentials)', () => {
       authenticate: async () => undefined,
       challenge: (err) => {
         received = { status: err.status, code: err.code }
-        return {
-          scheme: 'Bearer',
-          params: { realm: 'api' },
-        }
+        return challengeResponse([
+          { scheme: 'Bearer', params: { realm: 'api' } },
+        ])
       },
     }
     const auth = createAuth<User>()
@@ -360,10 +364,12 @@ describe('createAuth — duck-typed AuthError interop', () => {
       },
       challenge: (err) =>
         err.status === 401
-          ? {
-              scheme: 'Bearer',
-              params: { realm: 'api', error: 'invalid_token' },
-            }
+          ? challengeResponse([
+              {
+                scheme: 'Bearer',
+                params: { realm: 'api', error: 'invalid_token' },
+              },
+            ])
           : undefined,
     }
     const handler = auth.authenticate(

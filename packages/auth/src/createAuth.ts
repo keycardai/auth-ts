@@ -15,9 +15,14 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { composeChallenges } from './challenge.js'
 import { isAuthError, UnauthorizedError } from './errors.js'
-import type { AuthError } from './errors.js'
+import type {
+  Auth,
+  CreateAuthOptions,
+  Handler,
+  Scheme,
+  SchemeErrorEvent,
+} from './types.js'
 
 /**
  * Shared, module-level sentinel error used when a scheme returns
@@ -30,14 +35,6 @@ import type { AuthError } from './errors.js'
  * RFC 6750 §3).
  */
 const NO_CREDS_ERROR = new UnauthorizedError()
-import type {
-  Auth,
-  Challenge,
-  CreateAuthOptions,
-  Handler,
-  Scheme,
-  SchemeErrorEvent,
-} from './types.js'
 
 /**
  * The value stashed in AsyncLocalStorage for the duration of a downstream
@@ -125,7 +122,7 @@ export function createAuth<TSubject>(
     req: Request,
     handler: Handler,
   ): Promise<Response> {
-    const challenges: Challenge[] = []
+    const contributions: Response[] = []
 
     for (const scheme of schemes) {
       let result
@@ -135,13 +132,13 @@ export function createAuth<TSubject>(
         // 4xx AuthError from a scheme (typically thrown by its verify
         // callback to signal e.g. an expired token) is treated as an
         // authentication failure: the scheme gets to contribute a
-        // challenge via `challenge(err)`, and iteration continues.
+        // Response via `challenge(err)`, and iteration continues.
         // Structural check on `.status` (not `instanceof`) so third-
         // party schemes' own error classes participate seamlessly and
         // dual-realm module copies don't misclassify.
         if (isAuthError(error) && isClientError(error.status)) {
-          const challenge = scheme.challenge?.(error)
-          if (challenge) challenges.push(challenge)
+          const contribution = scheme.challenge?.(error)
+          if (contribution) contributions.push(contribution)
           continue
         }
         // Anything else — unexpected. Fail-forward: log via the
@@ -157,12 +154,12 @@ export function createAuth<TSubject>(
 
       // Fast-path: scheme returned undefined to signal "no credentials
       // attempted." Treated as equivalent to a thrown UnauthorizedError
-      // with cause=no-credentials, but without the throw. We call the
-      // scheme's challenge translator with a shared sentinel so nothing
+      // with no code, but without the throw. We call the scheme's
+      // challenge translator with a shared sentinel so nothing
       // consumer-facing changes.
       if (result === undefined) {
-        const challenge = scheme.challenge?.(NO_CREDS_ERROR)
-        if (challenge) challenges.push(challenge)
+        const contribution = scheme.challenge?.(NO_CREDS_ERROR)
+        if (contribution) contributions.push(contribution)
         continue
       }
 
@@ -176,21 +173,27 @@ export function createAuth<TSubject>(
       // and friends work anywhere in its async subtree. The try/catch
       // is *inside* the store.run callback so an `AuthError` thrown
       // from downstream still sees the store — the successful scheme
-      // is what translates the error into a response challenge.
+      // is what translates the error into a response.
       return store.run(entry, async () => {
         try {
           return await handler(req)
         } catch (err) {
           if (isAuthError(err)) {
-            return errorResponse(err, entry.scheme)
+            // Downstream Response owner-ship: the scheme's Response
+            // (if any) is used directly. Otherwise fall back to a
+            // status-only response.
+            return (
+              entry.scheme.challenge?.(err) ??
+              new Response(null, { status: err.status })
+            )
           }
           throw err
         }
       })
     }
 
-    // No scheme succeeded. Emit a 401 with the aggregate challenges.
-    return unauthenticatedResponse(challenges)
+    // No scheme succeeded. Merge scheme contributions into one response.
+    return aggregateFailureResponse(contributions)
   }
 
   /**
@@ -244,46 +247,51 @@ function isClientError(status: number): boolean {
 }
 
 /**
- * Builds the 401 response emitted when no scheme in the iteration
- * succeeded.
+ * Aggregates scheme-authored Response contributions into the single
+ * response emitted when no scheme in the iteration succeeded.
  *
- * Per RFC 7235 §4.1 the response MUST carry a `WWW-Authenticate` header;
- * multiple challenges are legal and semantically equivalent whether split
- * across multiple headers or joined into one. We join into one for
- * broadest client compatibility. If no schemes were consulted (or every
- * scheme errored and was skipped), no header is set — this shouldn't
- * happen in practice because `authenticate()` requires at least one
- * scheme, but the defensive branch keeps us honest.
- */
-function unauthenticatedResponse(challenges: readonly Challenge[]): Response {
-  const headers = new Headers()
-  if (challenges.length > 0) {
-    headers.set('WWW-Authenticate', composeChallenges(challenges))
-  }
-  return new Response(null, { status: 401, headers })
-}
-
-/**
- * Builds the response when a downstream handler throws `AuthError`.
+ * Aggregation policy:
+ * - **Zero contributions** — default 401 with no body / no headers.
+ *   Shouldn't happen in practice (schemes usually contribute something)
+ *   but keeps us honest defensively.
+ * - **Any non-401 contribution** — first non-401 in caller order wins
+ *   entirely. Rationale: schemes needing bespoke responses (redirects
+ *   to an authorization server, JSON error bodies) are opting out of
+ *   the aggregate-challenge model, and merging arbitrary responses is
+ *   ambiguous. Caller controls precedence by listing preferred schemes
+ *   first.
+ * - **All 401** — merge WWW-Authenticate headers from all responses
+ *   (comma-joined per RFC 7235 §4.1's `#challenge` production), keeping
+ *   the first response's status/statusText/body and other headers.
  *
- * The response status is taken from the thrown error, and the successful
- * scheme is asked to translate the error into a scheme-appropriate
- * `WWW-Authenticate` challenge. Bearer, following RFC 6750 §3, produces
- * `Bearer error="insufficient_scope", scope="..."` for a `ForbiddenError`
- * carrying a `scope` list. Schemes with no natural translation return
- * `undefined` and the response goes out without a `WWW-Authenticate`
- * header — still valid per RFC 7235 (the header is only required on 401).
+ * The first-response-wins-for-body rule matters for schemes that
+ * include a body on their 401 (e.g. a JSON error object). Only one
+ * body can survive; caller ordering decides which.
  */
-function errorResponse(
-  err: AuthError,
-  scheme: Scheme<unknown, unknown>,
+function aggregateFailureResponse(
+  contributions: readonly Response[],
 ): Response {
-  const headers = new Headers()
-  const challenge = scheme.challenge?.(err)
-  if (challenge) {
-    headers.set('WWW-Authenticate', composeChallenges([challenge]))
+  if (contributions.length === 0) {
+    return new Response(null, { status: 401 })
   }
-  return new Response(null, { status: err.status, headers })
+  // Any non-401 → that response wins entirely (first in caller order).
+  const custom = contributions.find((r) => r.status !== 401)
+  if (custom) return custom
+  // Fast path for a single 401: return it directly.
+  const first = contributions[0]!
+  if (contributions.length === 1) return first
+  // All 401 — merge headers. Start from the first response's headers,
+  // then append every subsequent response's WWW-Authenticate value.
+  const headers = new Headers(first.headers)
+  for (let i = 1; i < contributions.length; i++) {
+    const value = contributions[i]!.headers.get('WWW-Authenticate')
+    if (value) headers.append('WWW-Authenticate', value)
+  }
+  return new Response(first.body, {
+    status: 401,
+    statusText: first.statusText,
+    headers,
+  })
 }
 
 /**

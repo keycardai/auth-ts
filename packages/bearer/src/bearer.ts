@@ -16,7 +16,7 @@
  * context payload).
  */
 
-import { UnauthorizedError } from '@keycardai/auth'
+import { challengeResponse, UnauthorizedError } from '@keycardai/auth'
 import type {
   Scheme,
   SchemeResult,
@@ -168,12 +168,14 @@ export function bearer<TSubject, TContext = void>(
       if (err.status === 401) {
         // No code → bare Bearer challenge (RFC 6750 §3).
         if (!err.code) {
-          return {
-            scheme: 'Bearer',
-            ...(Object.keys(baseParams).length > 0
-              ? { params: baseParams }
-              : {}),
-          }
+          return challengeResponse([
+            {
+              scheme: 'Bearer',
+              ...(Object.keys(baseParams).length > 0
+                ? { params: baseParams }
+                : {}),
+            },
+          ])
         }
         const params: Record<string, string> = {
           ...baseParams,
@@ -185,7 +187,7 @@ export function bearer<TSubject, TContext = void>(
         if (err.message) {
           params.error_description = err.message
         }
-        return { scheme: 'Bearer', params }
+        return challengeResponse([{ scheme: 'Bearer', params }])
       }
       if (err.status === 403) {
         // Default 403 error code per RFC 6750 §3; caller can override
@@ -205,7 +207,9 @@ export function bearer<TSubject, TContext = void>(
         if (Array.isArray(scope) && scope.length > 0) {
           params.scope = scope.join(' ')
         }
-        return { scheme: 'Bearer', params }
+        return challengeResponse([{ scheme: 'Bearer', params }], {
+          status: 403,
+        })
       }
       return undefined
     },

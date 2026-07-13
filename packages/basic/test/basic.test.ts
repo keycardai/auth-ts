@@ -154,27 +154,33 @@ describe('basic — verify throws', () => {
   })
 })
 
+function wwwAuth(response: Response | undefined): string | null {
+  return response?.headers.get('WWW-Authenticate') ?? null
+}
+
 describe('basic — challenge', () => {
   it('emits the default Basic challenge for 401', () => {
     const scheme = basic<User>({ realm: 'admin', verify: async () => alice })
-    const challenge = scheme.challenge!(new UnauthorizedError())
-    expect(challenge).toEqual({
-      scheme: 'Basic',
-      params: { realm: 'admin' },
-    })
+    const response = scheme.challenge!(new UnauthorizedError())
+    expect(response?.status).toBe(401)
+    expect(wwwAuth(response)).toBe('Basic realm="admin"')
   })
 
   it('emits the same challenge regardless of code (RFC 7617 has no error codes)', () => {
     const scheme = basic<User>({ realm: 'admin', verify: async () => alice })
-    const a = scheme.challenge!(
-      new UnauthorizedError(undefined, { code: 'invalid-credentials' }),
+    const a = wwwAuth(
+      scheme.challenge!(
+        new UnauthorizedError(undefined, { code: 'invalid-credentials' }),
+      ),
     )
-    const b = scheme.challenge!(
-      new UnauthorizedError(undefined, { code: 'no-credentials' }),
+    const b = wwwAuth(
+      scheme.challenge!(
+        new UnauthorizedError(undefined, { code: 'no-credentials' }),
+      ),
     )
-    const c = scheme.challenge!(new UnauthorizedError())
-    expect(a).toEqual(b)
-    expect(a).toEqual(c)
+    const c = wwwAuth(scheme.challenge!(new UnauthorizedError()))
+    expect(a).toBe(b)
+    expect(a).toBe(c)
   })
 
   it('includes charset when configured', () => {
@@ -183,28 +189,27 @@ describe('basic — challenge', () => {
       charset: 'UTF-8',
       verify: async () => alice,
     })
-    const challenge = scheme.challenge!(new UnauthorizedError())
-    expect(challenge).toEqual({
-      scheme: 'Basic',
-      params: { realm: 'api', charset: 'UTF-8' },
-    })
+    const response = scheme.challenge!(new UnauthorizedError())
+    expect(wwwAuth(response)).toBe('Basic realm="api", charset="UTF-8"')
   })
 
   it('emits a bare Basic challenge (no params) when realm is not configured', () => {
     const scheme = basic<User>({ verify: async () => alice })
-    const challenge = scheme.challenge!(new UnauthorizedError())
-    expect(challenge).toEqual({ scheme: 'Basic' })
+    const response = scheme.challenge!(new UnauthorizedError())
+    expect(wwwAuth(response)).toBe('Basic')
   })
 
   it('returns undefined for 403 (no Basic-specific challenge on forbidden)', () => {
     const scheme = basic<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(new ForbiddenError())
-    expect(challenge).toBeUndefined()
+    const response = scheme.challenge!(new ForbiddenError())
+    expect(response).toBeUndefined()
   })
 
   it('returns undefined for other statuses', () => {
     const scheme = basic<User>({ realm: 'api', verify: async () => alice })
-    const challenge = scheme.challenge!(new AuthError(undefined, { status: 402 }))
-    expect(challenge).toBeUndefined()
+    const response = scheme.challenge!(
+      new AuthError(undefined, { status: 402 }),
+    )
+    expect(response).toBeUndefined()
   })
 })
