@@ -19,7 +19,7 @@
  * The types this factory exposes — {@link Entity} and
  * {@link AuthContext} — are transport-agnostic. `Entity` describes
  * WHO is authenticated (a user or an application); `AuthContext`
- * describes what the authentication itself carries (scopes, issuer,
+ * describes what the authentication itself carries (scope, issuer,
  * expiration). Neither type leaks that the current implementation
  * happens to verify JWTs. `AuthContext.raw` is an `unknown` escape
  * hatch for callers who know their via is JWT-backed and want to
@@ -77,7 +77,9 @@ export class Entity {
  * transport-agnostic so that non-JWT via implementations can populate
  * the same shape.
  *
- * @property scopes - Granted scope tokens. Empty array if none.
+ * @property scope - Granted scope tokens. Empty array if none. Named
+ *   after the OAuth 2.0 `scope` parameter (RFC 6749 §3.3) but
+ *   normalized to a native array of individual tokens.
  * @property clientId - The client (application) associated with this
  *   authentication, when applicable.
  * @property issuer - The identity provider that vouches for this
@@ -93,7 +95,7 @@ export class Entity {
  *   any single transport.
  */
 export type AuthContext = {
-  scopes: readonly string[]
+  scope: readonly string[]
   clientId?: string
   issuer: string
   audience: string | readonly string[]
@@ -228,11 +230,11 @@ function toEntity(claims: JWTClaims): Entity {
  * callers who need scheme-specific access.
  */
 function toAuthContext(claims: JWTClaims): AuthContext {
-  const scope = typeof claims.scope === 'string' ? claims.scope : ''
-  const scopes = scope.split(' ').filter(Boolean)
+  const rawScope = typeof claims.scope === 'string' ? claims.scope : ''
+  const scope = rawScope.split(' ').filter(Boolean)
 
   const context: AuthContext = {
-    scopes,
+    scope,
     issuer: claims.iss ?? '',
     audience: claims.aud ?? '',
     raw: claims,
