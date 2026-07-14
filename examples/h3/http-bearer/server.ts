@@ -1,6 +1,6 @@
 import { H3, serve } from "h3";
 import { authenticate } from '@keycardai/h3-auth';
-import { createAuth } from '@keycardai/auth';
+import { createAuth } from '@keycardai/auth-core';
 import { bearer } from '@keycardai/auth-http-bearer';
 
 type User = { id: string; email: string; roles: string[] }

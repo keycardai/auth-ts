@@ -10,7 +10,7 @@
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {
-    "@keycardai/auth": "file:../../../packages/auth",
+    "@keycardai/auth-core": "file:../../../packages/auth-core",
     "@keycardai/auth-http-bearer": "file:../../../packages/auth-http-bearer",
     "@keycardai/h3-auth": "file:../../../frameworks/h3",
     "h3": "^2.0.1-rc.25"
