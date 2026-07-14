@@ -1,5 +1,5 @@
 /**
- * H3 (v2) framework adapter for `@keycardai/auth-core`.
+ * H3 (v2) framework adapter for `@keycardai/auth`.
  *
  * H3 v2 is fetch-native: middleware runs against an `H3Event` whose
  * `req` is a standard WHATWG `Request` (via srvx's `ServerRequest`),
@@ -20,14 +20,22 @@
  * `prepareResponse` emits for unhandled errors.
  */
 
-import type { Auth, Scheme } from "@keycardai/auth-core";
+import type { Auth } from "@keycardai/auth";
 import { toResponse } from "h3";
 import type { Middleware as H3Middleware } from "h3";
 
 /**
- * Adapts a `createAuth` instance and a scheme list into an H3
- * middleware. Mount it with `app.use(authenticate(auth, [...]))`
- * (app-wide) or in a route's `middleware: []` option (per-route).
+ * Adapts an `Auth` instance into an H3 middleware. Mount it with
+ * `app.use(authenticate(auth))` (app-wide) or in a route's
+ * `middleware: []` option (per-route).
+ *
+ * Schemes are already bound to the `Auth` instance by
+ * `@keycardai/auth`'s `createAuth` — the adapter just plumbs H3's
+ * event/next pipeline through the instance's curried
+ * `authenticate(handler)`. For a setup that composes core + schemes
+ * by hand, construct a curried `Auth` yourself (`authenticate: (h) =>
+ * coreAuth.authenticate(schemes, h)` + the three getter forwards)
+ * before passing it in.
  *
  * Inside authenticated handlers, use `auth.getSubject()`,
  * `auth.getScheme()`, and `auth.getContext()` to read the ALS-stored
@@ -38,16 +46,16 @@ import type { Middleware as H3Middleware } from "h3";
  * @example
  * ```ts
  * import { H3 } from 'h3'
- * import { createAuth, ForbiddenError } from '@keycardai/auth-core'
- * import { bearer } from '@keycardai/auth-http-bearer'
+ * import { createAuth, ForbiddenError } from '@keycardai/auth'
  * import { authenticate } from '@keycardai/h3-auth'
  *
- * const auth = createAuth<User>()
- * const app = new H3()
+ * const auth = createAuth({
+ *   issuer: 'https://accounts.google.com',
+ *   audience: 'my-client-id',
+ * })
  *
- * app.use(authenticate(auth, [
- *   bearer({ verify: async (token) => db.userByToken(token) })
- * ]))
+ * const app = new H3()
+ * app.use(authenticate(auth))
  *
  * app.on('GET', '/me', () => auth.getSubject())
  * app.on('GET', '/admin', () => {
@@ -60,14 +68,13 @@ import type { Middleware as H3Middleware } from "h3";
  */
 export function authenticate<TSubject>(
   auth: Auth<TSubject>,
-  schemes: readonly Scheme<TSubject, any>[],
 ): H3Middleware {
   return async (event, next) => {
     // Construct a per-request Handler by capturing H3's `next` in a
-    // closure. Our core primitive takes (schemes, handler) — the
-    // handler here is "whatever downstream returns, normalized to a
-    // Response so our middleware's return type matches."
-    const handler = auth.authenticate(schemes, async () =>
+    // closure. `auth.authenticate` is already curried on schemes —
+    // the handler here is "whatever downstream returns, normalized to
+    // a Response so our middleware's return type matches."
+    const handler = auth.authenticate(async () =>
       // H3's next() returns MaybePromise<unknown | undefined> — a raw
       // handler-return value (Response, JSON-serializable object,
       // string, undefined, …). `toResponse` is H3's public helper

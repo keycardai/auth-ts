@@ -1,5 +1,11 @@
+import type { Auth } from "@keycardai/auth";
 import { createAuth, ForbiddenError } from "@keycardai/auth-core";
-import type { Scheme, SchemeResult } from "@keycardai/auth-core";
+import type {
+  Auth as CoreAuth,
+  Handler,
+  Scheme,
+  SchemeResult,
+} from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import { H3 } from "h3";
 import { describe, expect, it } from "vitest";
@@ -7,6 +13,22 @@ import { authenticate } from "../src/h3.js";
 
 type User = { id: string; name: string };
 const alice: User = { id: "a1", name: "Alice" };
+
+// The h3 adapter now takes a bundle-shaped `Auth` — schemes pre-wired.
+// Tests still want to exercise the adapter with hand-rolled schemes,
+// so `bind()` curries a raw core `Auth` + schemes into the same shape
+// `@keycardai/auth`'s `createAuth` produces.
+function bind<T>(
+  raw: CoreAuth<T>,
+  schemes: readonly Scheme<T, any>[],
+): Auth<T> {
+  return {
+    authenticate: (handler: Handler) => raw.authenticate(schemes, handler),
+    getSubject: () => raw.getSubject(),
+    getScheme: () => raw.getScheme(),
+    getContext: <U,>() => raw.getContext<U>(),
+  };
+}
 
 function schemeThatSucceeds(subject: User = alice): Scheme<User, unknown> {
   return {
@@ -49,7 +71,7 @@ describe("h3 adapter — happy path", () => {
   it("runs downstream handlers when a scheme succeeds", async () => {
     const auth = createAuth<User>();
     const app = new H3();
-    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.on("GET", "/me", () => ({
       id: auth.getSubject().id,
       name: auth.getSubject().name,
@@ -62,7 +84,7 @@ describe("h3 adapter — happy path", () => {
   it("preserves ALS context across async in handlers", async () => {
     const auth = createAuth<User>();
     const app = new H3();
-    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.on("GET", "/me", async () => {
       await new Promise((r) => setTimeout(r, 5));
       return auth.getSubject().id;
@@ -77,7 +99,7 @@ describe("h3 adapter — 401 short-circuit", () => {
     const auth = createAuth<User>();
     const app = new H3();
     let ranHandler = false;
-    app.use(authenticate(auth, [schemeThatFails("api"), schemeThatFails("admin")]));
+    app.use(authenticate(bind(auth, [schemeThatFails("api"), schemeThatFails("admin")])));
     app.on("GET", "/me", () => {
       ranHandler = true;
       return "nope";
@@ -93,7 +115,7 @@ describe("h3 adapter — 403 translation", () => {
   it("translates ForbiddenError from a handler into 403 with challenge", async () => {
     const auth = createAuth<User>();
     const app = new H3();
-    app.use(authenticate(auth, [bearerLike("api")]));
+    app.use(authenticate(bind(auth, [bearerLike("api")])));
     app.on("GET", "/admin", () => {
       throw new ForbiddenError("admin scope required", { scope: ["admin"] });
     });
@@ -107,7 +129,7 @@ describe("h3 adapter — 403 translation", () => {
   it("lets non-AuthError throws propagate to H3 (500)", async () => {
     const auth = createAuth<User>({ onError: () => {} });
     const app = new H3({ silent: true });
-    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.on("GET", "/boom", () => {
       throw new Error("handler crashed");
     });
@@ -122,7 +144,7 @@ describe("h3 adapter — route-level middleware", () => {
     const app = new H3();
     app.on("GET", "/public", () => "public");
     app.on("GET", "/private", () => auth.getSubject().id, {
-      middleware: [authenticate(auth, [schemeThatSucceeds()])],
+      middleware: [authenticate(bind(auth, [schemeThatSucceeds()]))],
     });
     const pub = await app.request("/public");
     const priv = await app.request("/private");
@@ -135,7 +157,7 @@ describe("h3 adapter — route-level middleware", () => {
     const app = new H3();
     app.on("GET", "/public", () => "public");
     app.on("GET", "/private", () => "never", {
-      middleware: [authenticate(auth, [schemeThatFails("api")])],
+      middleware: [authenticate(bind(auth, [schemeThatFails("api")]))],
     });
     const pub = await app.request("/public");
     const priv = await app.request("/private");
