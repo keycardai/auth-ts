@@ -1,0 +1,23 @@
+packages/auth/src/index.ts
+  s_0e4ed8f334bce3::t_4e3de2bfe40028 36-37,54-59,83-87,89,93,98-99,101-104,106,110,114,124
+packages/via/src/via.ts
+  s_0e4ed8f334bce3::t_bcee969ff6f89d 3,8,19-27,29-34,41,46,48-52,54-101,134-136,138,147,149-150,153,169-171,174-175,183,190,192,202-203,208-247
+packages/via/src/index.ts
+  s_0e4ed8f334bce3::t_47da607963d55f 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.13",
+  "base_commit_sha": "556661f289f2e95958852f5b227d8e739b96bae2",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
