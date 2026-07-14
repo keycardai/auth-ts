@@ -21,17 +21,24 @@
  * `jwks_uri`), verifies the presented token's signature against the
  * JWKS, validates the standard RFC 7519 claims (`iss`, `aud`, `exp`,
  * `nbf`), and returns `{ subject, context }` where `context` is the
- * full claims payload.
+ * full claims payload. Discovery + JWKS both cached in-process by
+ * `JWKSOAuthKeyring` — no per-request round trip once the keys are
+ * warm.
  *
- * This module is currently a stub — the JWKS/JWT verification will
- * be plugged in from a separate dependency. Attempting to
- * authenticate a request through a scheme returned here throws
- * loudly so integration is caught early rather than silently 401ing.
+ * Verification currently targets RFC 9068 OAuth 2.0 access tokens:
+ * the token must carry `iss`, `sub`, `aud`, `exp`, `iat`, and
+ * `client_id`, and the JWT header must carry `kid`. Signatures are
+ * verified with RS256. This matches what Keycard-issued tokens
+ * present; ID tokens from providers that don't emit `client_id`
+ * (e.g. Google's OIDC ID tokens) will fail verification.
  */
 
+import { UnauthorizedError } from '@keycardai/auth-core'
 import type { Scheme } from '@keycardai/auth-core'
 import { bearer } from '@keycardai/auth-http-bearer'
-import { fetchAuthorizationServerMetadata } from '@keycardai/oauth/discovery'
+import { InvalidTokenError } from '@keycardai/oauth/errors'
+import { JWTVerifier } from '@keycardai/oauth/jwt/verifier'
+import { JWKSOAuthKeyring } from '@keycardai/oauth/keyring'
 
 /**
  * The standard RFC 7519 §4.1 registered JWT claims, plus an escape
@@ -120,33 +127,53 @@ export function via<TSubject = JwtClaims>(
 /**
  * Constructs the Bearer scheme with a JWKS-backed verify.
  *
- * **STUB** — the verify body is a placeholder that throws. The real
- * implementation will pull in a JWT/JWKS dependency (jose, or a
- * Keycard-side wrapper) and:
+ * The keyring and verifier are constructed once per factory call and
+ * closed over by the returned scheme, so all requests share the
+ * `JWKSOAuthKeyring`'s discovery + key caches.
  *
- * 1. Perform OIDC discovery on `options.issuer` (cached).
- * 2. Fetch and cache the JWKS from the discovery document's
- *    `jwks_uri`.
- * 3. Verify the token's signature against the JWKS, honoring `kid`.
- * 4. Validate `iss` (matches `options.issuer`), `aud` (matches
- *    `options.audience` if set), `exp`, and `nbf`.
- * 5. Return `{ subject, context }` — subject shaped per `TSubject`,
- *    context = the full claims.
- *
- * For now, calling this scheme's `verify` throws loudly so partial
- * integrations don't silently 401 every request.
+ * Verification maps to the Bearer verify contract as follows:
+ * - Success → `{ subject: claims, context: claims }`. The claims
+ *   payload doubles as both subject and context; a claims-mapper
+ *   option is TBD for callers who want a narrower `TSubject`.
+ * - `InvalidTokenError` (bad signature, wrong issuer, expired,
+ *   audience mismatch, malformed JWT, etc.) → throw
+ *   `UnauthorizedError` with the OAuth 6750 §3.1 `invalid_token`
+ *   code. The specific reason surfaces to the client as
+ *   `error_description=` on the `WWW-Authenticate` challenge.
+ * - Anything else (JWKS discovery failure, network timeout,
+ *   underlying keyring exception) — let it propagate. The core
+ *   middleware treats these as unexpected (fail-forward via
+ *   `onError`), so a downed IdP doesn't get papered over as an
+ *   authentication failure.
  */
 function buildBearer<TSubject>(
-  _options: ViaOptions,
+  options: ViaOptions,
 ): Scheme<TSubject, JwtClaims> {
-  return bearer<TSubject, JwtClaims>({
-    verify: async () => {
-      const metadata = await fetchAuthorizationServerMetadata("https://www.example.com");
-      console.log(metadata);
+  const keyring = new JWKSOAuthKeyring()
+  const verifier = new JWTVerifier(keyring, {
+    issuers: options.issuer,
+    ...(options.audience !== undefined ? { audiences: options.audience } : {}),
+  })
 
-      //throw new Error(
-      //  '@keycardai/auth-via: JWKS verification not yet integrated — the JWT verifier dependency is pending',
-      //)
+  return bearer<TSubject, JwtClaims>({
+    verify: async (token) => {
+      let claims
+      try {
+        claims = await verifier.verify(token)
+      } catch (err) {
+        if (err instanceof InvalidTokenError) {
+          throw new UnauthorizedError(err.message, { code: 'invalid_token' })
+        }
+        throw err
+      }
+      // Cast: without a claims-mapper the resolved TSubject can only
+      // safely be JwtClaims. Callers who narrow via the type
+      // parameter today are responsible for the shape mismatch until
+      // the mapper lands.
+      return {
+        subject: claims as unknown as TSubject,
+        context: claims,
+      }
     },
   })
 }
