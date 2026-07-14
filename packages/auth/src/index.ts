@@ -1,0 +1,118 @@
+/**
+ * `@keycardai/auth` — the batteries-included entry point.
+ *
+ * Composes `@keycardai/auth-core`, `@keycardai/auth-http-bearer`, and
+ * `@keycardai/auth-via` into a single factory: hand it an OIDC
+ * issuer, receive an `Auth` instance whose `authenticate(handler)`
+ * is pre-wired with a JWKS-backed Bearer scheme.
+ *
+ * If your setup needs anything beyond one issuer / one Bearer scheme
+ * (multiple issuers, custom scheme implementations, Basic alongside
+ * Bearer, non-OIDC JWKS URLs), drop down to `@keycardai/auth-core`
+ * + `@keycardai/auth-via` and call `auth.authenticate(schemes,
+ * handler)` yourself.
+ *
+ * @example
+ * ```ts
+ * import { createAuth } from '@keycardai/auth'
+ *
+ * const auth = createAuth({
+ *   issuer: 'https://accounts.google.com',
+ *   audience: 'my-client-id',
+ * })
+ *
+ * export default auth.authenticate(async (req) =>
+ *   Response.json(auth.getSubject()),
+ * )
+ * ```
+ */
+
+import { createAuth as coreCreateAuth } from '@keycardai/auth-core'
+import type {
+  CreateAuthOptions as CoreCreateAuthOptions,
+  Handler,
+  Scheme,
+} from '@keycardai/auth-core'
+import { via } from '@keycardai/auth-via'
+import type { JwtClaims } from '@keycardai/auth-via'
+
+// Errors and the structural type-guard travel with the bundle — these
+// are the pieces users interact with in their route handlers. Anyone
+// composing schemes or writing their own scheme should reach for
+// `@keycardai/auth-core` directly instead.
+export {
+  AuthError,
+  BadRequestError,
+  ForbiddenError,
+  UnauthorizedError,
+  isAuthError,
+} from '@keycardai/auth-core'
+export type {
+  AuthErrorInit,
+  ForbiddenErrorInit,
+} from '@keycardai/auth-core'
+export type { JwtClaims } from '@keycardai/auth-via'
+
+/**
+ * Options for the bundle's `createAuth`. Extends core's
+ * `CreateAuthOptions` (`onError`) with the OIDC issuer configuration
+ * that `via` needs to wire the Bearer scheme.
+ *
+ * @property issuer - OIDC issuer URL. JWKS is discovered via
+ *   `${issuer}/.well-known/openid-configuration`.
+ * @property audience - Expected `aud` claim value. Rejects tokens
+ *   whose audience doesn't match.
+ * @property onError - Inherited from core. Fires when a scheme
+ *   throws unexpectedly (5xx or non-`AuthError`). Defaults to
+ *   `console.error`.
+ */
+export type CreateAuthOptions = CoreCreateAuthOptions & {
+  issuer: string
+  audience?: string
+}
+
+/**
+ * The bundle's `Auth` shape. Same surface as core's `Auth`, but with
+ * `authenticate` curried — the schemes are wired at construction
+ * time so callers only supply the downstream handler.
+ */
+export type Auth<TSubject> = {
+  authenticate(handler: Handler): Handler
+  getSubject(): TSubject
+  getScheme(): Scheme<TSubject, unknown>
+  getContext<T = JwtClaims>(): T | undefined
+}
+
+/**
+ * Constructs an authentication instance pre-wired to an OIDC issuer.
+ * Under the hood this instantiates a core `Auth` and hands it a
+ * single JWKS-backed Bearer scheme built by `via`.
+ *
+ * `TSubject` defaults to `JwtClaims` — the resolved subject IS the
+ * verified claims payload. Supply an explicit type parameter if
+ * you're mapping claims into a narrower shape somewhere upstream
+ * (custom `verify`, downstream projection, etc.).
+ */
+export function createAuth<TSubject = JwtClaims>(
+  options: CreateAuthOptions,
+): Auth<TSubject> {
+  // exactOptionalPropertyTypes: only pass onError if the caller
+  // actually set one; passing `onError: undefined` would fail the
+  // type check against `CoreCreateAuthOptions`.
+  const auth = coreCreateAuth<TSubject>(
+    options.onError !== undefined ? { onError: options.onError } : {},
+  )
+
+  const schemes = via<TSubject>({
+    issuer: options.issuer,
+    ...(options.audience !== undefined ? { audience: options.audience } : {}),
+    schemes: ['bearer'] as const,
+  })
+
+  return {
+    authenticate: (handler) => auth.authenticate(schemes, handler),
+    getSubject: () => auth.getSubject(),
+    getScheme: () => auth.getScheme(),
+    getContext: <T = JwtClaims>() => auth.getContext<T>(),
+  }
+}
