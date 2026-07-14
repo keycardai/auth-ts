@@ -1,5 +1,5 @@
 /**
- * Express framework adapter for `@keycardai/auth-core`.
+ * Express framework adapter for `@keycardai/auth`.
  *
  * Express is fundamentally different from Hono and H3:
  * - `next()` is fire-and-forget, not a Promise. There's no natural
@@ -50,8 +50,8 @@
  * the ALS scope hasn't torn down and the getters work.
  */
 
-import { isAuthError } from "@keycardai/auth-core";
-import type { Auth, Scheme } from "@keycardai/auth-core";
+import { isAuthError, type Auth } from "@keycardai/auth";
+import type { Scheme } from "@keycardai/auth-core";
 import type {
   ErrorRequestHandler,
   Request as ExpressRequest,
@@ -68,11 +68,14 @@ import type {
  * to run the downstream chain — with the ALS scope kept alive across
  * that chain by awaiting `res.on('finish' | 'close')`.
  *
+ * Schemes are baked into the `Auth` instance from `@keycardai/auth`.
+ * For a hand-composed core+schemes setup, curry a bundle-shaped
+ * `Auth` yourself before passing it in.
+ *
  * @example See {@link authErrorHandler} for the full setup.
  */
 export function authenticate<TSubject>(
   auth: Auth<TSubject>,
-  schemes: readonly Scheme<TSubject, any>[],
 ): RequestHandler {
   return (expressReq, expressRes, expressNext) => {
     const webRequest = toWebRequest(expressReq);
@@ -87,7 +90,7 @@ export function authenticate<TSubject>(
     //   ourselves — Express won't do it for us.
     let didPassthrough = false;
 
-    const handler = auth.authenticate(schemes, () => {
+    const handler = auth.authenticate(() => {
       didPassthrough = true;
       // Convert Express's fire-and-forget next() into an awaitable.
       // The Promise stays pending until Express finishes writing the
@@ -135,16 +138,17 @@ export function authenticate<TSubject>(
  * @example
  * ```ts
  * import express from 'express'
- * import { createAuth, ForbiddenError } from '@keycardai/auth-core'
- * import { bearer } from '@keycardai/auth-http-bearer'
+ * import { createAuth, ForbiddenError } from '@keycardai/auth'
  * import { authenticate, authErrorHandler } from '@keycardai/express-auth'
  *
- * const auth = createAuth<User>()
+ * const auth = createAuth({
+ *   issuer: 'https://accounts.google.com',
+ *   audience: 'my-client-id',
+ * })
+ *
  * const app = express()
  *
- * app.use(authenticate(auth, [
- *   bearer({ verify: async (token) => db.userByToken(token) })
- * ]))
+ * app.use(authenticate(auth))
  *
  * app.get('/me', (_req, res) => res.json(auth.getSubject()))
  * app.get('/admin', () => {

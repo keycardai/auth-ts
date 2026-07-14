@@ -1,5 +1,11 @@
+import type { Auth } from "@keycardai/auth";
 import { createAuth, ForbiddenError } from "@keycardai/auth-core";
-import type { Scheme, SchemeResult } from "@keycardai/auth-core";
+import type {
+  Auth as CoreAuth,
+  Handler,
+  Scheme,
+  SchemeResult,
+} from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import express from "express";
 import type { Express } from "express";
@@ -9,6 +15,24 @@ import { authenticate, authErrorHandler } from "../src/express.js";
 
 type User = { id: string; name: string };
 const alice: User = { id: "a1", name: "Alice" };
+
+// The express adapter now takes a bundle-shaped `Auth` — schemes
+// pre-wired. Tests still want to exercise the adapter with hand-rolled
+// schemes, so `bind()` curries a raw core `Auth` + schemes into the
+// same shape `@keycardai/auth`'s `createAuth` produces. The returned
+// instance can be handed to BOTH `authenticate` and `authErrorHandler`
+// — they share the same underlying ALS-backed core `Auth`.
+function bind<T>(
+  raw: CoreAuth<T>,
+  schemes: readonly Scheme<T, any>[],
+): Auth<T> {
+  return {
+    authenticate: (handler: Handler) => raw.authenticate(schemes, handler),
+    getSubject: () => raw.getSubject(),
+    getScheme: () => raw.getScheme(),
+    getContext: <U,>() => raw.getContext<U>(),
+  };
+}
 
 function schemeThatSucceeds(subject: User = alice): Scheme<User, unknown> {
   return {
@@ -64,12 +88,13 @@ async function withServer<T>(app: Express, fn: (baseUrl: string) => Promise<T>):
 describe("express adapter — happy path", () => {
   it("runs downstream when a scheme succeeds and exposes subject via ALS", async () => {
     const auth = createAuth<User>();
+    const bound = bind(auth, [schemeThatSucceeds()]);
     const app = express();
-    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.use(authenticate(bound));
     app.get("/me", (_req, res) => {
       res.json(auth.getSubject());
     });
-    app.use(authErrorHandler(auth));
+    app.use(authErrorHandler(bound));
 
     await withServer(app, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/me`);
@@ -80,8 +105,9 @@ describe("express adapter — happy path", () => {
 
   it("preserves ALS context across async work inside handlers", async () => {
     const auth = createAuth<User>();
+    const bound = bind(auth, [schemeThatSucceeds()]);
     const app = express();
-    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.use(authenticate(bound));
     app.get("/me", async (_req, res) => {
       await new Promise((r) => setTimeout(r, 5));
       res.type("text/plain").send(auth.getSubject().id);
@@ -97,11 +123,11 @@ describe("express adapter — happy path", () => {
     const auth = createAuth<User>();
     const bob: User = { id: "b1", name: "Bob" };
     const app = express();
-    app.get("/alice", authenticate(auth, [schemeThatSucceeds(alice)]), async (_req, res) => {
+    app.get("/alice", authenticate(bind(auth, [schemeThatSucceeds(alice)])), async (_req, res) => {
       await new Promise((r) => setTimeout(r, 15));
       res.type("text/plain").send(auth.getSubject().id);
     });
-    app.get("/bob", authenticate(auth, [schemeThatSucceeds(bob)]), async (_req, res) => {
+    app.get("/bob", authenticate(bind(auth, [schemeThatSucceeds(bob)])), async (_req, res) => {
       await new Promise((r) => setTimeout(r, 5));
       res.type("text/plain").send(auth.getSubject().id);
     });
@@ -120,9 +146,10 @@ describe("express adapter — happy path", () => {
 describe("express adapter — 401 short-circuit", () => {
   it("returns 401 with WWW-Authenticate and does not invoke the handler", async () => {
     const auth = createAuth<User>();
+    const bound = bind(auth, [schemeThatFails("api"), schemeThatFails("admin")]);
     const app = express();
     let ranHandler = false;
-    app.use(authenticate(auth, [schemeThatFails("api"), schemeThatFails("admin")]));
+    app.use(authenticate(bound));
     app.get("/me", (_req, res) => {
       ranHandler = true;
       res.send("nope");
@@ -140,12 +167,13 @@ describe("express adapter — 401 short-circuit", () => {
 describe("express adapter — 403 translation", () => {
   it("translates ForbiddenError into 403 with insufficient_scope", async () => {
     const auth = createAuth<User>();
+    const bound = bind(auth, [bearerLike("api")]);
     const app = express();
-    app.use(authenticate(auth, [bearerLike("api")]));
+    app.use(authenticate(bound));
     app.get("/admin", () => {
       throw new ForbiddenError("admin scope required", { scope: ["admin"] });
     });
-    app.use(authErrorHandler(auth));
+    app.use(authErrorHandler(bound));
 
     await withServer(app, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/admin`);
@@ -158,15 +186,16 @@ describe("express adapter — 403 translation", () => {
 
   it("translates ForbiddenError thrown from an async handler", async () => {
     const auth = createAuth<User>();
+    const bound = bind(auth, [bearerLike("api")]);
     const app = express();
-    app.use(authenticate(auth, [bearerLike("api")]));
+    app.use(authenticate(bound));
     app.get("/admin", async () => {
       await new Promise((r) => setTimeout(r, 5));
       throw new ForbiddenError("admin/write scope required", {
         scope: ["admin", "write"],
       });
     });
-    app.use(authErrorHandler(auth));
+    app.use(authErrorHandler(bound));
 
     await withServer(app, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/admin`);
@@ -182,12 +211,13 @@ describe("express adapter — 403 translation", () => {
       authenticate: async () => ({ subject: alice }),
     };
     const auth = createAuth<User>();
+    const bound = bind(auth, [bare]);
     const app = express();
-    app.use(authenticate(auth, [bare]));
+    app.use(authenticate(bound));
     app.get("/x", () => {
       throw new ForbiddenError();
     });
-    app.use(authErrorHandler(auth));
+    app.use(authErrorHandler(bound));
 
     await withServer(app, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/x`);
@@ -200,12 +230,13 @@ describe("express adapter — 403 translation", () => {
 describe("express adapter — error handler passthrough", () => {
   it("lets non-AuthError errors flow to subsequent error middleware", async () => {
     const auth = createAuth<User>();
+    const bound = bind(auth, [schemeThatSucceeds()]);
     const app = express();
-    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.use(authenticate(bound));
     app.get("/boom", () => {
       throw new Error("handler crashed");
     });
-    app.use(authErrorHandler(auth));
+    app.use(authErrorHandler(bound));
     app.use(
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       (err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -228,7 +259,7 @@ describe("express adapter — route-level middleware", () => {
     app.get("/public", (_req, res) => {
       res.type("text/plain").send("public");
     });
-    app.get("/private", authenticate(auth, [schemeThatSucceeds()]), (_req, res) => {
+    app.get("/private", authenticate(bind(auth, [schemeThatSucceeds()])), (_req, res) => {
       res.type("text/plain").send(auth.getSubject().id);
     });
 
@@ -248,7 +279,7 @@ describe("express adapter — route-level middleware", () => {
     app.get("/public", (_req, res) => {
       res.type("text/plain").send("public");
     });
-    app.get("/private", authenticate(auth, [schemeThatFails("api")]), (_req, res) => {
+    app.get("/private", authenticate(bind(auth, [schemeThatFails("api")])), (_req, res) => {
       res.send("never");
     });
 
