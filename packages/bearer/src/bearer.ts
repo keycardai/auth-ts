@@ -16,8 +16,8 @@
  * context payload).
  */
 
-import { UnauthorizedError } from "@keycardai/auth";
-import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth";
+import { UnauthorizedError } from "@keycardai/auth-core";
+import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import type { Challenge } from "@keycardai/http-auth";
 
@@ -77,7 +77,7 @@ export type BearerOptions<TSubject, TContext = void> = {
  *
  * @example
  * ```ts
- * import { createAuth } from '@keycardai/auth'
+ * import { createAuth } from '@keycardai/auth-core'
  * import { bearer } from '@keycardai/auth-http-bearer'
  *
  * const auth = createAuth<User>()

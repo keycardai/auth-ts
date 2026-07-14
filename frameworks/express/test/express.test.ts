@@ -1,5 +1,5 @@
-import { createAuth, ForbiddenError } from "@keycardai/auth";
-import type { Scheme, SchemeResult } from "@keycardai/auth";
+import { createAuth, ForbiddenError } from "@keycardai/auth-core";
+import type { Scheme, SchemeResult } from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import express from "express";
 import type { Express } from "express";

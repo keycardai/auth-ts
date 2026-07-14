@@ -29,7 +29,7 @@
  * loudly so integration is caught early rather than silently 401ing.
  */
 
-import type { Scheme } from '@keycardai/auth'
+import type { Scheme } from '@keycardai/auth-core'
 import { bearer } from '@keycardai/auth-http-bearer'
 
 /**

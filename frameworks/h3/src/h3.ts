@@ -1,5 +1,5 @@
 /**
- * H3 (v2) framework adapter for `@keycardai/auth`.
+ * H3 (v2) framework adapter for `@keycardai/auth-core`.
  *
  * H3 v2 is fetch-native: middleware runs against an `H3Event` whose
  * `req` is a standard WHATWG `Request` (via srvx's `ServerRequest`),
@@ -20,7 +20,7 @@
  * `prepareResponse` emits for unhandled errors.
  */
 
-import type { Auth, Scheme } from "@keycardai/auth";
+import type { Auth, Scheme } from "@keycardai/auth-core";
 import { toResponse } from "h3";
 import type { Middleware as H3Middleware } from "h3";
 
@@ -38,7 +38,7 @@ import type { Middleware as H3Middleware } from "h3";
  * @example
  * ```ts
  * import { H3 } from 'h3'
- * import { createAuth, ForbiddenError } from '@keycardai/auth'
+ * import { createAuth, ForbiddenError } from '@keycardai/auth-core'
  * import { bearer } from '@keycardai/auth-http-bearer'
  * import { authenticate } from '@keycardai/h3-auth'
  *

@@ -1,5 +1,5 @@
 /**
- * Hono framework adapter for `@keycardai/auth`.
+ * Hono framework adapter for `@keycardai/auth-core`.
  *
  * Bridges Hono's `(c, next) => Response | void` middleware into our
  * `(req) => Response` primitive. Unlike H3, this adapter has to work
@@ -30,8 +30,8 @@
  * errors from handlers before assuming propagation.
  */
 
-import { isAuthError } from "@keycardai/auth";
-import type { Auth, Scheme } from "@keycardai/auth";
+import { isAuthError } from "@keycardai/auth-core";
+import type { Auth, Scheme } from "@keycardai/auth-core";
 import type { MiddlewareHandler } from "hono";
 
 /**
@@ -49,7 +49,7 @@ import type { MiddlewareHandler } from "hono";
  * @example
  * ```ts
  * import { Hono } from 'hono'
- * import { createAuth, ForbiddenError } from '@keycardai/auth'
+ * import { createAuth, ForbiddenError } from '@keycardai/auth-core'
  * import { bearer } from '@keycardai/auth-http-bearer'
  * import { authenticate } from '@keycardai/hono-auth'
  *

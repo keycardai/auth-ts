@@ -285,7 +285,7 @@ function aggregateFailureResponse(contributions: readonly Response[]): Response 
  * this hook.
  */
 function defaultOnError(event: SchemeErrorEvent): void {
-  console.error("[@keycardai/auth] scheme threw during authentication:", event.error);
+  console.error("[@keycardai/auth-core] scheme threw during authentication:", event.error);
 }
 
 /**
@@ -297,6 +297,6 @@ function safeInvokeOnError(hook: (event: SchemeErrorEvent) => void, event: Schem
   try {
     hook(event);
   } catch (err) {
-    console.warn("[@keycardai/auth] onError hook threw:", err);
+    console.warn("[@keycardai/auth-core] onError hook threw:", err);
   }
 }

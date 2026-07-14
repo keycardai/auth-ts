@@ -27,7 +27,7 @@
     "hono": "^4.12.0"
   },
   "peerDependencies": {
-    "@keycardai/auth": "*",
+    "@keycardai/auth-core": "*",
     "hono": "^4.0.0"
   }
 }

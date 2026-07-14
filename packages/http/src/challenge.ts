@@ -10,7 +10,7 @@
  *
  * These helpers are transport-specific (RFC 7235), so they live in
  * `@keycardai/http-auth` rather than the transport-agnostic core
- * `@keycardai/auth` package. Schemes that use `WWW-Authenticate` —
+ * `@keycardai/auth-core` package. Schemes that use `WWW-Authenticate` —
  * Bearer (RFC 6750), Basic (RFC 7617), Digest, etc. — import from
  * here; schemes with non-HTTP-standard challenge shapes (OAuth
  * authorization-code redirects, SAML, custom JSON bodies) don't need

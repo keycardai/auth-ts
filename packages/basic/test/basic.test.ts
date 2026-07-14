@@ -1,4 +1,4 @@
-import { AuthError, ForbiddenError, UnauthorizedError } from "@keycardai/auth";
+import { AuthError, ForbiddenError, UnauthorizedError } from "@keycardai/auth-core";
 import { describe, expect, it, vi } from "vitest";
 import { basic } from "../src/basic.js";
 

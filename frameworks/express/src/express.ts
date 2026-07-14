@@ -1,5 +1,5 @@
 /**
- * Express framework adapter for `@keycardai/auth`.
+ * Express framework adapter for `@keycardai/auth-core`.
  *
  * Express is fundamentally different from Hono and H3:
  * - `next()` is fire-and-forget, not a Promise. There's no natural
@@ -50,8 +50,8 @@
  * the ALS scope hasn't torn down and the getters work.
  */
 
-import { isAuthError } from "@keycardai/auth";
-import type { Auth, Scheme } from "@keycardai/auth";
+import { isAuthError } from "@keycardai/auth-core";
+import type { Auth, Scheme } from "@keycardai/auth-core";
 import type {
   ErrorRequestHandler,
   Request as ExpressRequest,
@@ -135,7 +135,7 @@ export function authenticate<TSubject>(
  * @example
  * ```ts
  * import express from 'express'
- * import { createAuth, ForbiddenError } from '@keycardai/auth'
+ * import { createAuth, ForbiddenError } from '@keycardai/auth-core'
  * import { bearer } from '@keycardai/auth-http-bearer'
  * import { authenticate, authErrorHandler } from '@keycardai/express-auth'
  *
