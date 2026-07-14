@@ -27,7 +27,7 @@
  * ```
  */
 
-import { createAuth as coreCreateAuth } from '@keycardai/auth-core'
+import { createAuth as coreCreateAuth, ForbiddenError } from '@keycardai/auth-core'
 import type {
   CreateAuthOptions as CoreCreateAuthOptions,
   Handler,
@@ -91,6 +91,21 @@ export type Auth<TSubject = Entity> = {
   getSubject(): TSubject
   getScheme(): Scheme<TSubject, unknown>
   getContext<T = AuthContext>(): T | undefined
+  /**
+   * Assert that every scope token in `required` is present on the
+   * current request's `AuthContext.scope`. Throws `ForbiddenError` if
+   * any are missing — the middleware translates that into a 403 with
+   * `error="insufficient_scope"` and `scope="<missing tokens>"` on
+   * the `WWW-Authenticate` header per RFC 6750 §3.
+   *
+   * ```ts
+   * app.on('POST', '/admin/users', async () => {
+   *   auth.requireScope(['admin:write'])
+   *   // ... proceed only if the granted scope covers admin:write
+   * })
+   * ```
+   */
+  requireScope(required: readonly string[]): void
 }
 
 /**
@@ -122,5 +137,32 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity> {
     getSubject: () => auth.getSubject(),
     getScheme: () => auth.getScheme(),
     getContext: <T = AuthContext>() => auth.getContext<T>(),
+    requireScope: (required) => {
+      assertScope(auth.getContext<AuthContext>(), required)
+    },
   }
+}
+
+/**
+ * Compare a set of required scope tokens against what the current
+ * `AuthContext` carries. Throws `ForbiddenError` with the *missing*
+ * tokens in the error's `scope` field so the Bearer challenge emits
+ * them (RFC 6750 §3 — "the scope necessary to access the protected
+ * resource").
+ *
+ * Missing context (no auth ran, or the winning scheme didn't populate
+ * a context) is treated as "no scope granted" — every requirement is
+ * reported missing.
+ */
+function assertScope(
+  context: AuthContext | undefined,
+  required: readonly string[],
+): void {
+  const granted = new Set(context?.scope ?? [])
+  const missing = required.filter((s) => !granted.has(s))
+  if (missing.length === 0) return
+  throw new ForbiddenError(
+    `insufficient scope: ${missing.join(' ')}`,
+    { code: 'insufficient_scope', scope: [...missing] },
+  )
 }

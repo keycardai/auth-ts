@@ -6,6 +6,7 @@ import type {
   Scheme,
   SchemeResult,
 } from "@keycardai/auth-core";
+import type { AuthContext } from "@keycardai/auth-via";
 import { challengeResponse } from "@keycardai/http-auth";
 import { H3 } from "h3";
 import { describe, expect, it } from "vitest";
@@ -27,6 +28,15 @@ function bind<T>(
     getSubject: () => raw.getSubject(),
     getScheme: () => raw.getScheme(),
     getContext: <U,>() => raw.getContext<U>(),
+    requireScope: (required) => {
+      const granted = new Set(raw.getContext<AuthContext>()?.scope ?? []);
+      const missing = required.filter((s) => !granted.has(s));
+      if (missing.length === 0) return;
+      throw new ForbiddenError(`insufficient scope: ${missing.join(" ")}`, {
+        code: "insufficient_scope",
+        scope: [...missing],
+      });
+    },
   };
 }
 
