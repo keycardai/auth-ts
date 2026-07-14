@@ -1,0 +1,20 @@
+packages/via/src/via.ts
+  s_0e4ed8f334bce3::t_972ce4e8bdd432 24-26,28-33,36,39-41
+  s_0e4ed8f334bce3::t_9b8a5ee778faf9 130-132,134-147,150,152-156,158-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.13",
+  "base_commit_sha": "837d9de33f28e5c93d4c51b645f5a7afa069e27a",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
