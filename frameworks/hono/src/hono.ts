@@ -30,9 +30,9 @@
  * errors from handlers before assuming propagation.
  */
 
-import { isAuthError } from '@keycardai/auth'
-import type { Auth, Scheme } from '@keycardai/auth'
-import type { MiddlewareHandler } from 'hono'
+import { isAuthError } from "@keycardai/auth";
+import type { Auth, Scheme } from "@keycardai/auth";
+import type { MiddlewareHandler } from "hono";
 
 /**
  * Adapts a `createAuth` instance and a scheme list into a Hono
@@ -80,7 +80,7 @@ export function authenticate<TSubject>(
     // Hono's next(), then return the resulting Response so our
     // middleware's return type matches."
     const handler = auth.authenticate(schemes, async () => {
-      await next()
+      await next();
 
       // Hono's compose already caught anything a downstream handler
       // threw (see module doc). If it was an AuthError, re-throw it
@@ -89,26 +89,26 @@ export function authenticate<TSubject>(
       // is dead. Non-AuthError catches (real errors from user code)
       // stay routed through Hono's own errorHandler.
       if (isAuthError(c.error)) {
-        throw c.error
+        throw c.error;
       }
 
       // Downstream produced a normal response. Hono has already
       // stored it on c.res; return it so our middleware can pass it
       // back up (and set c.res explicitly, per the outer assignment
       // below — belt and braces).
-      return c.res
-    })
+      return c.res;
+    });
 
     // c.req.raw is the underlying WHATWG Request; safe to hand to
     // our core middleware directly.
-    const response = await handler(c.req.raw)
+    const response = await handler(c.req.raw);
 
     // Force our response as c.res. Just returning it from this
     // middleware isn't enough for the "downstream threw and Hono
     // stored a 500 on c.res" case — Hono's compose won't override
     // an already-finalized c.res purely from a returned value.
     // Explicit assignment always wins.
-    c.res = response
-    return response
-  }
+    c.res = response;
+    return response;
+  };
 }

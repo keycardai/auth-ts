@@ -1,1 +1,1 @@
-export { authenticate } from './hono.js'
+export { authenticate } from "./hono.js";

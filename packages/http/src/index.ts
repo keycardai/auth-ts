@@ -4,4 +4,4 @@ export {
   formatChallenge,
   quoteString,
   type Challenge,
-} from './challenge.js'
+} from "./challenge.js";

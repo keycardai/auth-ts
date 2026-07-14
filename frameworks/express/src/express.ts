@@ -50,14 +50,14 @@
  * the ALS scope hasn't torn down and the getters work.
  */
 
-import { isAuthError } from '@keycardai/auth'
-import type { Auth, Scheme } from '@keycardai/auth'
+import { isAuthError } from "@keycardai/auth";
+import type { Auth, Scheme } from "@keycardai/auth";
 import type {
   ErrorRequestHandler,
   Request as ExpressRequest,
   RequestHandler,
   Response as ExpressResponse,
-} from 'express'
+} from "express";
 
 /**
  * Pre-flight authentication middleware. Install before routes.
@@ -75,7 +75,7 @@ export function authenticate<TSubject>(
   schemes: readonly Scheme<TSubject, any>[],
 ): RequestHandler {
   return (expressReq, expressRes, expressNext) => {
-    const webRequest = toWebRequest(expressReq)
+    const webRequest = toWebRequest(expressReq);
 
     // Flag set inside the closure once we've called Express's next().
     // Distinguishes two outcomes when `handler(webRequest)` resolves:
@@ -85,10 +85,10 @@ export function authenticate<TSubject>(
     // - didPassthrough=false → our middleware short-circuited (e.g.
     //   401 aggregate). We need to write that response to res
     //   ourselves — Express won't do it for us.
-    let didPassthrough = false
+    let didPassthrough = false;
 
     const handler = auth.authenticate(schemes, () => {
-      didPassthrough = true
+      didPassthrough = true;
       // Convert Express's fire-and-forget next() into an awaitable.
       // The Promise stays pending until Express finishes writing the
       // response (either normally or via error dispatch into
@@ -99,12 +99,12 @@ export function authenticate<TSubject>(
         const settle = () =>
           // The Response we return is a placeholder; nothing reads
           // its body. It exists to satisfy our handler's return type.
-          resolve(new Response(null, { status: expressRes.statusCode }))
-        expressRes.on('finish', settle)
-        expressRes.on('close', settle)
-        expressNext()
-      })
-    })
+          resolve(new Response(null, { status: expressRes.statusCode }));
+        expressRes.on("finish", settle);
+        expressRes.on("close", settle);
+        expressNext();
+      });
+    });
 
     // handler(webRequest) resolves with either the placeholder (when
     // didPassthrough) or our own short-circuit response (401 with
@@ -112,13 +112,13 @@ export function authenticate<TSubject>(
     // handler is typed to return `Response | Promise<Response>`.
     Promise.resolve(handler(webRequest))
       .then((response) => {
-        if (didPassthrough) return
-        writeResponseToExpress(response, expressRes)
+        if (didPassthrough) return;
+        writeResponseToExpress(response, expressRes);
       })
       // Anything that escapes handler (should be nothing under
       // normal flow) hands off to Express's error chain.
-      .catch((err) => expressNext(err))
-  }
+      .catch((err) => expressNext(err));
+  };
 }
 
 /**
@@ -158,11 +158,9 @@ export function authenticate<TSubject>(
  * app.use(authErrorHandler(auth))
  * ```
  */
-export function authErrorHandler<TSubject>(
-  auth: Auth<TSubject>,
-): ErrorRequestHandler {
+export function authErrorHandler<TSubject>(auth: Auth<TSubject>): ErrorRequestHandler {
   return (err, _req, res, next) => {
-    if (!isAuthError(err)) return next(err)
+    if (!isAuthError(err)) return next(err);
 
     // Read the successful scheme from ALS so we can ask it for a
     // challenge. The ALS scope is still active here because the
@@ -170,9 +168,9 @@ export function authErrorHandler<TSubject>(
     // its res.on('finish') Promise. If for some reason it isn't
     // (e.g. someone invoked authErrorHandler outside our chain),
     // getScheme throws — swallow and skip the challenge.
-    let scheme: Scheme<TSubject, unknown> | undefined
+    let scheme: Scheme<TSubject, unknown> | undefined;
     try {
-      scheme = auth.getScheme()
+      scheme = auth.getScheme();
     } catch {
       // ALS scope lost — no scheme available for challenge translation.
     }
@@ -186,17 +184,17 @@ export function authErrorHandler<TSubject>(
     // response so the request always terminates.
     void (async () => {
       try {
-        const response = await scheme?.challenge?.(err)
+        const response = await scheme?.challenge?.(err);
         if (response) {
-          await writeResponseToExpress(response, res)
+          await writeResponseToExpress(response, res);
         } else {
-          res.status(err.status).end()
+          res.status(err.status).end();
         }
       } catch {
-        if (!res.headersSent) res.status(err.status).end()
+        if (!res.headersSent) res.status(err.status).end();
       }
-    })()
-  }
+    })();
+  };
 }
 
 /**
@@ -211,24 +209,24 @@ export function authErrorHandler<TSubject>(
 function toWebRequest(req: ExpressRequest): Request {
   // req.protocol is set by Express based on the socket and
   // `trust proxy`. Fallback for edge cases where it's missing.
-  const protocol = req.protocol || 'http'
-  const host = req.get('host') || 'localhost'
-  const path = req.originalUrl || req.url || '/'
-  const url = `${protocol}://${host}${path}`
+  const protocol = req.protocol || "http";
+  const host = req.get("host") || "localhost";
+  const path = req.originalUrl || req.url || "/";
+  const url = `${protocol}://${host}${path}`;
 
-  const headers = new Headers()
+  const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
-    if (value === undefined) continue
+    if (value === undefined) continue;
     // Node parses set-cookie (and a handful of others) as string[];
     // WHATWG Headers handles them via repeated append().
     if (Array.isArray(value)) {
-      for (const v of value) headers.append(key, v)
+      for (const v of value) headers.append(key, v);
     } else {
-      headers.set(key, value)
+      headers.set(key, value);
     }
   }
 
-  return new Request(url, { method: req.method, headers })
+  return new Request(url, { method: req.method, headers });
 }
 
 /**
@@ -240,18 +238,15 @@ function toWebRequest(req: ExpressRequest): Request {
  * hundred bytes at most) and the buffered path keeps this function
  * simple. If a scheme ever returns a large body, revisit.
  */
-async function writeResponseToExpress(
-  response: Response,
-  res: ExpressResponse,
-): Promise<void> {
-  res.status(response.status)
+async function writeResponseToExpress(response: Response, res: ExpressResponse): Promise<void> {
+  res.status(response.status);
   response.headers.forEach((value, key) => {
-    res.setHeader(key, value)
-  })
+    res.setHeader(key, value);
+  });
   if (response.body === null) {
-    res.end()
-    return
+    res.end();
+    return;
   }
-  const buf = await response.arrayBuffer()
-  res.end(Buffer.from(buf))
+  const buf = await response.arrayBuffer();
+  res.end(Buffer.from(buf));
 }

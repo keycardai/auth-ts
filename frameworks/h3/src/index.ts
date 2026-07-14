@@ -1,1 +1,1 @@
-export { authenticate } from './h3.js'
+export { authenticate } from "./h3.js";

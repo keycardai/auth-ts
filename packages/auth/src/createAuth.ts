@@ -14,15 +14,9 @@
  * small — see `run` below. Everything else in this module is packaging.
  */
 
-import { AsyncLocalStorage } from 'node:async_hooks'
-import { isAuthError } from './errors.js'
-import type {
-  Auth,
-  CreateAuthOptions,
-  Handler,
-  Scheme,
-  SchemeErrorEvent,
-} from './types.js'
+import { AsyncLocalStorage } from "node:async_hooks";
+import { isAuthError } from "./errors.js";
+import type { Auth, CreateAuthOptions, Handler, Scheme, SchemeErrorEvent } from "./types.js";
 
 /**
  * The value stashed in AsyncLocalStorage for the duration of a downstream
@@ -35,10 +29,10 @@ import type {
  * `UnauthorizedError` or `ForbiddenError`).
  */
 type StoreEntry<TSubject> = {
-  subject: TSubject
-  scheme: Scheme<TSubject, unknown>
-  context: unknown
-}
+  subject: TSubject;
+  scheme: Scheme<TSubject, unknown>;
+  context: unknown;
+};
 
 /**
  * Constructs a scoped authentication instance.
@@ -72,11 +66,9 @@ type StoreEntry<TSubject> = {
  * ))
  * ```
  */
-export function createAuth<TSubject>(
-  options: CreateAuthOptions = {},
-): Auth<TSubject> {
-  const store = new AsyncLocalStorage<StoreEntry<TSubject>>()
-  const onError = options.onError ?? defaultOnError
+export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSubject> {
+  const store = new AsyncLocalStorage<StoreEntry<TSubject>>();
+  const onError = options.onError ?? defaultOnError;
 
   /**
    * The single, canonical implementation of scheme iteration. The
@@ -111,12 +103,12 @@ export function createAuth<TSubject>(
     req: Request,
     handler: Handler,
   ): Promise<Response> {
-    const contributions: Response[] = []
+    const contributions: Response[] = [];
 
     for (const scheme of schemes) {
-      let result
+      let result;
       try {
-        result = await scheme.authenticate(req)
+        result = await scheme.authenticate(req);
       } catch (error) {
         // 4xx AuthError from a scheme (typically thrown by its verify
         // callback to signal e.g. an expired token) is treated as an
@@ -126,9 +118,9 @@ export function createAuth<TSubject>(
         // party schemes' own error classes participate seamlessly and
         // dual-realm module copies don't misclassify.
         if (isAuthError(error) && isClientError(error.status)) {
-          const contribution = await scheme.challenge?.(error)
-          if (contribution) contributions.push(contribution)
-          continue
+          const contribution = await scheme.challenge?.(error);
+          if (contribution) contributions.push(contribution);
+          continue;
         }
         // Anything else — unexpected. Fail-forward: log via the
         // operator's hook (default console.error) and skip this
@@ -137,8 +129,8 @@ export function createAuth<TSubject>(
           scheme: scheme as Scheme<unknown, unknown>,
           error,
           request: req,
-        })
-        continue
+        });
+        continue;
       }
 
       // Fast-path: scheme returned undefined to signal "no credentials
@@ -146,9 +138,9 @@ export function createAuth<TSubject>(
       // — schemes handle that as the unauthenticated case (e.g. Bearer
       // emits a bare challenge per RFC 6750 §3).
       if (result === undefined) {
-        const contribution = await scheme.challenge?.(undefined)
-        if (contribution) contributions.push(contribution)
-        continue
+        const contribution = await scheme.challenge?.(undefined);
+        if (contribution) contributions.push(contribution);
+        continue;
       }
 
       // Success — stash the subject in ALS and run downstream.
@@ -156,7 +148,7 @@ export function createAuth<TSubject>(
         subject: result.subject,
         scheme: scheme as Scheme<TSubject, unknown>,
         context: result.context,
-      }
+      };
       // Wrap the downstream handler in an ALS scope so `getSubject()`
       // and friends work anywhere in its async subtree. The try/catch
       // is *inside* the store.run callback so an `AuthError` thrown
@@ -164,7 +156,7 @@ export function createAuth<TSubject>(
       // is what translates the error into a response.
       return store.run(entry, async () => {
         try {
-          return await handler(req)
+          return await handler(req);
         } catch (err) {
           if (isAuthError(err)) {
             // Downstream Response owner-ship: the scheme's Response
@@ -172,17 +164,16 @@ export function createAuth<TSubject>(
             // status-only response. `challenge` may be async (e.g.
             // OAuth needs to persist PKCE state before redirecting).
             return (
-              (await entry.scheme.challenge?.(err)) ??
-              new Response(null, { status: err.status })
-            )
+              (await entry.scheme.challenge?.(err)) ?? new Response(null, { status: err.status })
+            );
           }
-          throw err
+          throw err;
         }
-      })
+      });
     }
 
     // No scheme succeeded. Merge scheme contributions into one response.
-    return aggregateFailureResponse(contributions)
+    return aggregateFailureResponse(contributions);
   }
 
   /**
@@ -195,8 +186,8 @@ export function createAuth<TSubject>(
    * their own middleware locally by passing a per-request closure as
    * the `handler` argument — see the framework adapter packages.
    */
-  const authenticate: Auth<TSubject>['authenticate'] =
-    (schemes, handler) => (req) => run(schemes, req, handler)
+  const authenticate: Auth<TSubject>["authenticate"] = (schemes, handler) => (req) =>
+    run(schemes, req, handler);
 
   /**
    * Reads the current ALS entry, throwing if called outside a scope
@@ -205,13 +196,13 @@ export function createAuth<TSubject>(
    * authenticated handler."
    */
   function getEntry(): StoreEntry<TSubject> {
-    const entry = store.getStore()
+    const entry = store.getStore();
     if (entry === undefined) {
       throw new Error(
-        'no auth context — this getter must be called inside an authenticated handler',
-      )
+        "no auth context — this getter must be called inside an authenticated handler",
+      );
     }
-    return entry
+    return entry;
   }
 
   return {
@@ -228,11 +219,11 @@ export function createAuth<TSubject>(
      * Throws outside an auth scope.
      */
     getContext: <T = unknown>() => getEntry().context as T | undefined,
-  }
+  };
 }
 
 function isClientError(status: number): boolean {
-  return status >= 400 && status < 500
+  return status >= 400 && status < 500;
 }
 
 /**
@@ -257,30 +248,28 @@ function isClientError(status: number): boolean {
  * include a body on their 401 (e.g. a JSON error object). Only one
  * body can survive; caller ordering decides which.
  */
-function aggregateFailureResponse(
-  contributions: readonly Response[],
-): Response {
+function aggregateFailureResponse(contributions: readonly Response[]): Response {
   if (contributions.length === 0) {
-    return new Response(null, { status: 401 })
+    return new Response(null, { status: 401 });
   }
   // Any non-401 → that response wins entirely (first in caller order).
-  const custom = contributions.find((r) => r.status !== 401)
-  if (custom) return custom
+  const custom = contributions.find((r) => r.status !== 401);
+  if (custom) return custom;
   // Fast path for a single 401: return it directly.
-  const first = contributions[0]!
-  if (contributions.length === 1) return first
+  const first = contributions[0]!;
+  if (contributions.length === 1) return first;
   // All 401 — merge headers. Start from the first response's headers,
   // then append every subsequent response's WWW-Authenticate value.
-  const headers = new Headers(first.headers)
+  const headers = new Headers(first.headers);
   for (let i = 1; i < contributions.length; i++) {
-    const value = contributions[i]!.headers.get('WWW-Authenticate')
-    if (value) headers.append('WWW-Authenticate', value)
+    const value = contributions[i]!.headers.get("WWW-Authenticate");
+    if (value) headers.append("WWW-Authenticate", value);
   }
   return new Response(first.body, {
     status: 401,
     statusText: first.statusText,
     headers,
-  })
+  });
 }
 
 /**
@@ -296,10 +285,7 @@ function aggregateFailureResponse(
  * this hook.
  */
 function defaultOnError(event: SchemeErrorEvent): void {
-  console.error(
-    '[@keycardai/auth] scheme threw during authentication:',
-    event.error,
-  )
+  console.error("[@keycardai/auth] scheme threw during authentication:", event.error);
 }
 
 /**
@@ -307,13 +293,10 @@ function defaultOnError(event: SchemeErrorEvent): void {
  * semantics: a broken observability hook must not break auth. If the
  * user's hook itself throws, we log via `console.warn` and continue.
  */
-function safeInvokeOnError(
-  hook: (event: SchemeErrorEvent) => void,
-  event: SchemeErrorEvent,
-): void {
+function safeInvokeOnError(hook: (event: SchemeErrorEvent) => void, event: SchemeErrorEvent): void {
   try {
-    hook(event)
+    hook(event);
   } catch (err) {
-    console.warn('[@keycardai/auth] onError hook threw:', err)
+    console.warn("[@keycardai/auth] onError hook threw:", err);
   }
 }

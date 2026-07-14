@@ -22,13 +22,13 @@
     "typecheck": "tsc -b",
     "test": "vitest --passWithNoTests"
   },
-  "peerDependencies": {
-    "@keycardai/auth": "*",
-    "express": "^5.0.0"
-  },
   "devDependencies": {
     "@keycardai/http-auth": "*",
     "@types/express": "^5.0.0",
     "express": "^5.2.0"
+  },
+  "peerDependencies": {
+    "@keycardai/auth": "*",
+    "express": "^5.0.0"
   }
 }

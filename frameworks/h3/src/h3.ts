@@ -20,9 +20,9 @@
  * `prepareResponse` emits for unhandled errors.
  */
 
-import type { Auth, Scheme } from '@keycardai/auth'
-import { toResponse } from 'h3'
-import type { Middleware as H3Middleware } from 'h3'
+import type { Auth, Scheme } from "@keycardai/auth";
+import { toResponse } from "h3";
+import type { Middleware as H3Middleware } from "h3";
 
 /**
  * Adapts a `createAuth` instance and a scheme list into an H3
@@ -75,10 +75,10 @@ export function authenticate<TSubject>(
       // applies at the outermost level. We need that here because
       // our core middleware's `next` is typed `() => Promise<Response>`.
       toResponse(await next(), event),
-    )
+    );
     // event.req is a standard WHATWG Request (extended by srvx's
     // ServerRequest — the extra fields are additive, so it flows
     // into our core middleware's Request-typed parameter directly).
-    return handler(event.req)
-  }
+    return handler(event.req);
+  };
 }

@@ -1,289 +1,262 @@
-import { createAuth, ForbiddenError } from '@keycardai/auth'
-import type { Scheme, SchemeResult } from '@keycardai/auth'
-import { challengeResponse } from '@keycardai/http-auth'
-import express from 'express'
-import type { Express } from 'express'
-import type { AddressInfo } from 'node:net'
-import { describe, expect, it } from 'vitest'
-import { authenticate, authErrorHandler } from '../src/express.js'
+import { createAuth, ForbiddenError } from "@keycardai/auth";
+import type { Scheme, SchemeResult } from "@keycardai/auth";
+import { challengeResponse } from "@keycardai/http-auth";
+import express from "express";
+import type { Express } from "express";
+import type { AddressInfo } from "node:net";
+import { describe, expect, it } from "vitest";
+import { authenticate, authErrorHandler } from "../src/express.js";
 
-type User = { id: string; name: string }
-const alice: User = { id: 'a1', name: 'Alice' }
+type User = { id: string; name: string };
+const alice: User = { id: "a1", name: "Alice" };
 
 function schemeThatSucceeds(subject: User = alice): Scheme<User, unknown> {
   return {
     authenticate: async (): Promise<SchemeResult<User, unknown>> => ({
       subject,
     }),
-  }
+  };
 }
 
 function schemeThatFails(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => undefined,
-    challenge: () =>
-      challengeResponse([{ scheme: 'Bearer', params: { realm } }]),
-  }
+    challenge: () => challengeResponse([{ scheme: "Bearer", params: { realm } }]),
+  };
 }
 
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => ({ subject: alice }),
     challenge: (err) => {
-      const scope = (err as { scope?: string[] }).scope
+      const scope = (err as { scope?: string[] }).scope;
       return challengeResponse(
         [
           {
-            scheme: 'Bearer',
+            scheme: "Bearer",
             params: {
               realm,
-              error: 'insufficient_scope',
-              ...(scope ? { scope: scope.join(' ') } : {}),
+              error: "insufficient_scope",
+              ...(scope ? { scope: scope.join(" ") } : {}),
             },
           },
         ],
         { status: 403 },
-      )
+      );
     },
-  }
+  };
 }
 
-async function withServer<T>(
-  app: Express,
-  fn: (baseUrl: string) => Promise<T>,
-): Promise<T> {
-  const server = app.listen(0)
+async function withServer<T>(app: Express, fn: (baseUrl: string) => Promise<T>): Promise<T> {
+  const server = app.listen(0);
   await new Promise<void>((resolve, reject) => {
-    server.once('listening', resolve)
-    server.once('error', reject)
-  })
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
   try {
-    const { port } = server.address() as AddressInfo
-    return await fn(`http://127.0.0.1:${port}`)
+    const { port } = server.address() as AddressInfo;
+    return await fn(`http://127.0.0.1:${port}`);
   } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()))
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }
 
-describe('express adapter — happy path', () => {
-  it('runs downstream when a scheme succeeds and exposes subject via ALS', async () => {
-    const auth = createAuth<User>()
-    const app = express()
-    app.use(authenticate(auth, [schemeThatSucceeds()]))
-    app.get('/me', (_req, res) => {
-      res.json(auth.getSubject())
-    })
-    app.use(authErrorHandler(auth))
+describe("express adapter — happy path", () => {
+  it("runs downstream when a scheme succeeds and exposes subject via ALS", async () => {
+    const auth = createAuth<User>();
+    const app = express();
+    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.get("/me", (_req, res) => {
+      res.json(auth.getSubject());
+    });
+    app.use(authErrorHandler(auth));
 
     await withServer(app, async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/me`)
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual(alice)
-    })
-  })
+      const res = await fetch(`${baseUrl}/me`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(alice);
+    });
+  });
 
-  it('preserves ALS context across async work inside handlers', async () => {
-    const auth = createAuth<User>()
-    const app = express()
-    app.use(authenticate(auth, [schemeThatSucceeds()]))
-    app.get('/me', async (_req, res) => {
-      await new Promise((r) => setTimeout(r, 5))
-      res.type('text/plain').send(auth.getSubject().id)
-    })
+  it("preserves ALS context across async work inside handlers", async () => {
+    const auth = createAuth<User>();
+    const app = express();
+    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.get("/me", async (_req, res) => {
+      await new Promise((r) => setTimeout(r, 5));
+      res.type("text/plain").send(auth.getSubject().id);
+    });
 
     await withServer(app, async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/me`)
-      expect(await res.text()).toBe('a1')
-    })
-  })
+      const res = await fetch(`${baseUrl}/me`);
+      expect(await res.text()).toBe("a1");
+    });
+  });
 
-  it('isolates ALS contexts across concurrent requests', async () => {
-    const auth = createAuth<User>()
-    const bob: User = { id: 'b1', name: 'Bob' }
-    const app = express()
-    app.get(
-      '/alice',
-      authenticate(auth, [schemeThatSucceeds(alice)]),
-      async (_req, res) => {
-        await new Promise((r) => setTimeout(r, 15))
-        res.type('text/plain').send(auth.getSubject().id)
-      },
-    )
-    app.get(
-      '/bob',
-      authenticate(auth, [schemeThatSucceeds(bob)]),
-      async (_req, res) => {
-        await new Promise((r) => setTimeout(r, 5))
-        res.type('text/plain').send(auth.getSubject().id)
-      },
-    )
+  it("isolates ALS contexts across concurrent requests", async () => {
+    const auth = createAuth<User>();
+    const bob: User = { id: "b1", name: "Bob" };
+    const app = express();
+    app.get("/alice", authenticate(auth, [schemeThatSucceeds(alice)]), async (_req, res) => {
+      await new Promise((r) => setTimeout(r, 15));
+      res.type("text/plain").send(auth.getSubject().id);
+    });
+    app.get("/bob", authenticate(auth, [schemeThatSucceeds(bob)]), async (_req, res) => {
+      await new Promise((r) => setTimeout(r, 5));
+      res.type("text/plain").send(auth.getSubject().id);
+    });
 
     await withServer(app, async (baseUrl) => {
       const [a, b] = await Promise.all([
         fetch(`${baseUrl}/alice`).then((r) => r.text()),
         fetch(`${baseUrl}/bob`).then((r) => r.text()),
-      ])
-      expect(a).toBe('a1')
-      expect(b).toBe('b1')
-    })
-  })
-})
+      ]);
+      expect(a).toBe("a1");
+      expect(b).toBe("b1");
+    });
+  });
+});
 
-describe('express adapter — 401 short-circuit', () => {
-  it('returns 401 with WWW-Authenticate and does not invoke the handler', async () => {
-    const auth = createAuth<User>()
-    const app = express()
-    let ranHandler = false
-    app.use(
-      authenticate(auth, [
-        schemeThatFails('api'),
-        schemeThatFails('admin'),
-      ]),
-    )
-    app.get('/me', (_req, res) => {
-      ranHandler = true
-      res.send('nope')
-    })
+describe("express adapter — 401 short-circuit", () => {
+  it("returns 401 with WWW-Authenticate and does not invoke the handler", async () => {
+    const auth = createAuth<User>();
+    const app = express();
+    let ranHandler = false;
+    app.use(authenticate(auth, [schemeThatFails("api"), schemeThatFails("admin")]));
+    app.get("/me", (_req, res) => {
+      ranHandler = true;
+      res.send("nope");
+    });
 
     await withServer(app, async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/me`)
-      expect(res.status).toBe(401)
-      expect(res.headers.get('WWW-Authenticate')).toBe(
-        'Bearer realm="api", Bearer realm="admin"',
-      )
-    })
-    expect(ranHandler).toBe(false)
-  })
-})
+      const res = await fetch(`${baseUrl}/me`);
+      expect(res.status).toBe(401);
+      expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api", Bearer realm="admin"');
+    });
+    expect(ranHandler).toBe(false);
+  });
+});
 
-describe('express adapter — 403 translation', () => {
-  it('translates ForbiddenError into 403 with insufficient_scope', async () => {
-    const auth = createAuth<User>()
-    const app = express()
-    app.use(authenticate(auth, [bearerLike('api')]))
-    app.get('/admin', () => {
-      throw new ForbiddenError('admin scope required', { scope: ['admin'] })
-    })
-    app.use(authErrorHandler(auth))
+describe("express adapter — 403 translation", () => {
+  it("translates ForbiddenError into 403 with insufficient_scope", async () => {
+    const auth = createAuth<User>();
+    const app = express();
+    app.use(authenticate(auth, [bearerLike("api")]));
+    app.get("/admin", () => {
+      throw new ForbiddenError("admin scope required", { scope: ["admin"] });
+    });
+    app.use(authErrorHandler(auth));
 
     await withServer(app, async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/admin`)
-      expect(res.status).toBe(403)
-      expect(res.headers.get('WWW-Authenticate')).toBe(
+      const res = await fetch(`${baseUrl}/admin`);
+      expect(res.status).toBe(403);
+      expect(res.headers.get("WWW-Authenticate")).toBe(
         'Bearer realm="api", error="insufficient_scope", scope="admin"',
-      )
-    })
-  })
+      );
+    });
+  });
 
-  it('translates ForbiddenError thrown from an async handler', async () => {
-    const auth = createAuth<User>()
-    const app = express()
-    app.use(authenticate(auth, [bearerLike('api')]))
-    app.get('/admin', async () => {
-      await new Promise((r) => setTimeout(r, 5))
-      throw new ForbiddenError('admin/write scope required', {
-        scope: ['admin', 'write'],
-      })
-    })
-    app.use(authErrorHandler(auth))
+  it("translates ForbiddenError thrown from an async handler", async () => {
+    const auth = createAuth<User>();
+    const app = express();
+    app.use(authenticate(auth, [bearerLike("api")]));
+    app.get("/admin", async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      throw new ForbiddenError("admin/write scope required", {
+        scope: ["admin", "write"],
+      });
+    });
+    app.use(authErrorHandler(auth));
 
     await withServer(app, async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/admin`)
-      expect(res.status).toBe(403)
-      expect(res.headers.get('WWW-Authenticate')).toBe(
+      const res = await fetch(`${baseUrl}/admin`);
+      expect(res.status).toBe(403);
+      expect(res.headers.get("WWW-Authenticate")).toBe(
         'Bearer realm="api", error="insufficient_scope", scope="admin write"',
-      )
-    })
-  })
+      );
+    });
+  });
 
-  it('emits 403 without WWW-Authenticate when the scheme has no translator', async () => {
+  it("emits 403 without WWW-Authenticate when the scheme has no translator", async () => {
     const bare: Scheme<User, unknown> = {
       authenticate: async () => ({ subject: alice }),
-    }
-    const auth = createAuth<User>()
-    const app = express()
-    app.use(authenticate(auth, [bare]))
-    app.get('/x', () => {
-      throw new ForbiddenError()
-    })
-    app.use(authErrorHandler(auth))
+    };
+    const auth = createAuth<User>();
+    const app = express();
+    app.use(authenticate(auth, [bare]));
+    app.get("/x", () => {
+      throw new ForbiddenError();
+    });
+    app.use(authErrorHandler(auth));
 
     await withServer(app, async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/x`)
-      expect(res.status).toBe(403)
-      expect(res.headers.get('WWW-Authenticate')).toBe(null)
-    })
-  })
-})
+      const res = await fetch(`${baseUrl}/x`);
+      expect(res.status).toBe(403);
+      expect(res.headers.get("WWW-Authenticate")).toBe(null);
+    });
+  });
+});
 
-describe('express adapter — error handler passthrough', () => {
-  it('lets non-AuthError errors flow to subsequent error middleware', async () => {
-    const auth = createAuth<User>()
-    const app = express()
-    app.use(authenticate(auth, [schemeThatSucceeds()]))
-    app.get('/boom', () => {
-      throw new Error('handler crashed')
-    })
-    app.use(authErrorHandler(auth))
+describe("express adapter — error handler passthrough", () => {
+  it("lets non-AuthError errors flow to subsequent error middleware", async () => {
+    const auth = createAuth<User>();
+    const app = express();
+    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.get("/boom", () => {
+      throw new Error("handler crashed");
+    });
+    app.use(authErrorHandler(auth));
     app.use(
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       (err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-        res.status(500).type('text/plain').send(`caught: ${err.message}`)
+        res.status(500).type("text/plain").send(`caught: ${err.message}`);
       },
-    )
+    );
 
     await withServer(app, async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/boom`)
-      expect(res.status).toBe(500)
-      expect(await res.text()).toBe('caught: handler crashed')
-    })
-  })
-})
+      const res = await fetch(`${baseUrl}/boom`);
+      expect(res.status).toBe(500);
+      expect(await res.text()).toBe("caught: handler crashed");
+    });
+  });
+});
 
-describe('express adapter — route-level middleware', () => {
-  it('protects one route while leaving others public', async () => {
-    const auth = createAuth<User>()
-    const app = express()
-    app.get('/public', (_req, res) => {
-      res.type('text/plain').send('public')
-    })
-    app.get(
-      '/private',
-      authenticate(auth, [schemeThatSucceeds()]),
-      (_req, res) => {
-        res.type('text/plain').send(auth.getSubject().id)
-      },
-    )
+describe("express adapter — route-level middleware", () => {
+  it("protects one route while leaving others public", async () => {
+    const auth = createAuth<User>();
+    const app = express();
+    app.get("/public", (_req, res) => {
+      res.type("text/plain").send("public");
+    });
+    app.get("/private", authenticate(auth, [schemeThatSucceeds()]), (_req, res) => {
+      res.type("text/plain").send(auth.getSubject().id);
+    });
 
     await withServer(app, async (baseUrl) => {
       const [pub, priv] = await Promise.all([
         fetch(`${baseUrl}/public`).then((r) => r.text()),
         fetch(`${baseUrl}/private`).then((r) => r.text()),
-      ])
-      expect(pub).toBe('public')
-      expect(priv).toBe('a1')
-    })
-  })
+      ]);
+      expect(pub).toBe("public");
+      expect(priv).toBe("a1");
+    });
+  });
 
-  it('leaves public routes untouched when scheme fails on a protected one', async () => {
-    const auth = createAuth<User>()
-    const app = express()
-    app.get('/public', (_req, res) => {
-      res.type('text/plain').send('public')
-    })
-    app.get(
-      '/private',
-      authenticate(auth, [schemeThatFails('api')]),
-      (_req, res) => {
-        res.send('never')
-      },
-    )
+  it("leaves public routes untouched when scheme fails on a protected one", async () => {
+    const auth = createAuth<User>();
+    const app = express();
+    app.get("/public", (_req, res) => {
+      res.type("text/plain").send("public");
+    });
+    app.get("/private", authenticate(auth, [schemeThatFails("api")]), (_req, res) => {
+      res.send("never");
+    });
 
     await withServer(app, async (baseUrl) => {
-      const pub = await fetch(`${baseUrl}/public`)
-      const priv = await fetch(`${baseUrl}/private`)
-      expect(pub.status).toBe(200)
-      expect(priv.status).toBe(401)
-    })
-  })
-})
+      const pub = await fetch(`${baseUrl}/public`);
+      const priv = await fetch(`${baseUrl}/private`);
+      expect(pub.status).toBe(200);
+      expect(priv.status).toBe(401);
+    });
+  });
+});

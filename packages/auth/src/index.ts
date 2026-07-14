@@ -7,7 +7,7 @@ export type {
   SchemeErrorEvent,
   CreateAuthOptions,
   Auth,
-} from './types.js'
+} from "./types.js";
 
 export {
   AuthError,
@@ -17,6 +17,6 @@ export {
   isAuthError,
   type AuthErrorInit,
   type ForbiddenErrorInit,
-} from './errors.js'
+} from "./errors.js";
 
-export { createAuth } from './createAuth.js'
+export { createAuth } from "./createAuth.js";

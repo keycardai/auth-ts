@@ -1,6 +1,6 @@
-import type { AuthError } from './errors.js'
+import type { AuthError } from "./errors.js";
 
-export type Handler = (req: Request) => Response | Promise<Response>
+export type Handler = (req: Request) => Response | Promise<Response>;
 
 /**
  * A scheme's successful authentication result — a subject with optional
@@ -9,17 +9,17 @@ export type Handler = (req: Request) => Response | Promise<Response>
  * `AuthError`.
  */
 export type SchemeResult<TSubject, TContext = void> = {
-  subject: TSubject
-  context?: TContext
-}
+  subject: TSubject;
+  context?: TContext;
+};
 
-export type VerifyContext = { req: Request }
+export type VerifyContext = { req: Request };
 
 export type Verified<TSubject, TContext = void> =
   | TSubject
   | null
   | undefined
-  | { subject: TSubject; context?: TContext }
+  | { subject: TSubject; context?: TContext };
 
 export type Scheme<TSubject, TContext = void> = {
   /**
@@ -37,9 +37,7 @@ export type Scheme<TSubject, TContext = void> = {
    * Throw an `AuthError` (4xx) to signal richer failure — the middleware
    * catches, calls `challenge(err)`, and continues iteration.
    */
-  authenticate(
-    req: Request,
-  ): Promise<SchemeResult<TSubject, TContext> | undefined>
+  authenticate(req: Request): Promise<SchemeResult<TSubject, TContext> | undefined>;
   /**
    * Given an `AuthError` (or `undefined` for the fast-path "no
    * credentials attempted" case), return the Response that describes
@@ -63,27 +61,22 @@ export type Scheme<TSubject, TContext = void> = {
    * redirect-based schemes (OAuth, session), JSON error bodies, etc.
    * Return `undefined` to abstain from contributing.
    */
-  challenge?(
-    err: AuthError | undefined,
-  ): Response | undefined | Promise<Response | undefined>
-}
+  challenge?(err: AuthError | undefined): Response | undefined | Promise<Response | undefined>;
+};
 
 export type SchemeErrorEvent = {
-  scheme: Scheme<unknown, unknown>
-  error: unknown
-  request: Request
-}
+  scheme: Scheme<unknown, unknown>;
+  error: unknown;
+  request: Request;
+};
 
 export type CreateAuthOptions = {
-  onError?: (event: SchemeErrorEvent) => void
-}
+  onError?: (event: SchemeErrorEvent) => void;
+};
 
 export type Auth<TSubject> = {
-  authenticate(
-    schemes: readonly Scheme<TSubject, any>[],
-    handler: Handler,
-  ): Handler
-  getSubject(): TSubject
-  getScheme(): Scheme<TSubject, unknown>
-  getContext<T = unknown>(): T | undefined
-}
+  authenticate(schemes: readonly Scheme<TSubject, any>[], handler: Handler): Handler;
+  getSubject(): TSubject;
+  getScheme(): Scheme<TSubject, unknown>;
+  getContext<T = unknown>(): T | undefined;
+};

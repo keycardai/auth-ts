@@ -5,8 +5,8 @@
  * failure modes at the same HTTP status.
  */
 export type AuthErrorInit = ErrorOptions & {
-  code?: string
-}
+  code?: string;
+};
 
 /**
  * Base class for HTTP-shaped auth errors.
@@ -46,17 +46,14 @@ export type AuthErrorInit = ErrorOptions & {
  * cases; construct `AuthError` directly for other 4xx statuses.
  */
 export class AuthError extends Error {
-  readonly status: number
-  readonly code?: string
+  readonly status: number;
+  readonly code?: string;
 
-  constructor(
-    message: string | undefined,
-    options: AuthErrorInit & { status: number },
-  ) {
-    super(message, options)
-    this.name = 'AuthError'
-    this.status = options.status
-    if (options.code !== undefined) this.code = options.code
+  constructor(message: string | undefined, options: AuthErrorInit & { status: number }) {
+    super(message, options);
+    this.name = "AuthError";
+    this.status = options.status;
+    if (options.code !== undefined) this.code = options.code;
   }
 }
 
@@ -73,10 +70,10 @@ export class AuthError extends Error {
  */
 export function isAuthError(err: unknown): err is AuthError {
   return (
-    typeof err === 'object' &&
+    typeof err === "object" &&
     err !== null &&
-    typeof (err as { status?: unknown }).status === 'number'
-  )
+    typeof (err as { status?: unknown }).status === "number"
+  );
 }
 
 /**
@@ -86,8 +83,8 @@ export function isAuthError(err: unknown): err is AuthError {
  */
 export class BadRequestError extends AuthError {
   constructor(message?: string, options?: AuthErrorInit) {
-    super(message, { ...options, status: 400 })
-    this.name = 'BadRequestError'
+    super(message, { ...options, status: 400 });
+    this.name = "BadRequestError";
   }
 }
 
@@ -99,8 +96,8 @@ export class BadRequestError extends AuthError {
  */
 export class UnauthorizedError extends AuthError {
   constructor(message?: string, options?: AuthErrorInit) {
-    super(message, { ...options, status: 401 })
-    this.name = 'UnauthorizedError'
+    super(message, { ...options, status: 401 });
+    this.name = "UnauthorizedError";
   }
 }
 
@@ -112,8 +109,8 @@ export class UnauthorizedError extends AuthError {
  * `WWW-Authenticate` challenge.
  */
 export type ForbiddenErrorInit = AuthErrorInit & {
-  scope?: string[]
-}
+  scope?: string[];
+};
 
 /**
  * 403 Forbidden. Thrown from a downstream handler to signal that the
@@ -125,11 +122,11 @@ export type ForbiddenErrorInit = AuthErrorInit & {
  * bare `new ForbiddenError()` emits a 403 with no `error` param.
  */
 export class ForbiddenError extends AuthError {
-  readonly scope?: string[]
+  readonly scope?: string[];
 
   constructor(message?: string, options?: ForbiddenErrorInit) {
-    super(message, { ...options, status: 403 })
-    this.name = 'ForbiddenError'
-    if (options?.scope !== undefined) this.scope = options.scope
+    super(message, { ...options, status: 403 });
+    this.name = "ForbiddenError";
+    if (options?.scope !== undefined) this.scope = options.scope;
   }
 }

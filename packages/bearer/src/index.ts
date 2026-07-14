@@ -1,5 +1,1 @@
-export {
-  bearer,
-  type BearerOptions,
-  type BearerVerify,
-} from './bearer.js'
+export { bearer, type BearerOptions, type BearerVerify } from "./bearer.js";

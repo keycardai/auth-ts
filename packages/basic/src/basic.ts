@@ -14,21 +14,16 @@
  * rejection with `null`/`undefined` or by throwing.
  */
 
-import { UnauthorizedError } from '@keycardai/auth'
-import type {
-  Scheme,
-  SchemeResult,
-  Verified,
-  VerifyContext,
-} from '@keycardai/auth'
-import { challengeResponse } from '@keycardai/http-auth'
-import type { Challenge } from '@keycardai/http-auth'
+import { UnauthorizedError } from "@keycardai/auth";
+import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth";
+import { challengeResponse } from "@keycardai/http-auth";
+import type { Challenge } from "@keycardai/http-auth";
 
 /**
  * Matches the `Authorization` header value for the Basic scheme.
  * Case-insensitive per RFC 7235 §2.1.
  */
-const BASIC_PATTERN = /^Basic(?:\s+(.*))?$/i
+const BASIC_PATTERN = /^Basic(?:\s+(.*))?$/i;
 
 /**
  * User-supplied verify callback for Basic. Given the decoded username
@@ -45,7 +40,7 @@ export type BasicVerify<TSubject, TContext = void> = (
   username: string,
   password: string,
   ctx: VerifyContext,
-) => Promise<Verified<TSubject, TContext>>
+) => Promise<Verified<TSubject, TContext>>;
 
 /**
  * Options for constructing a Basic scheme instance.
@@ -59,10 +54,10 @@ export type BasicVerify<TSubject, TContext = void> = (
  * @property verify - The credential resolver. See {@link BasicVerify}.
  */
 export type BasicOptions<TSubject, TContext = void> = {
-  realm?: string
-  charset?: 'UTF-8'
-  verify: BasicVerify<TSubject, TContext>
-}
+  realm?: string;
+  charset?: "UTF-8";
+  verify: BasicVerify<TSubject, TContext>;
+};
 
 /**
  * Constructs a Basic authentication scheme instance.
@@ -86,9 +81,9 @@ export type BasicOptions<TSubject, TContext = void> = {
 export function basic<TSubject, TContext = void>(
   options: BasicOptions<TSubject, TContext>,
 ): Scheme<TSubject, TContext> {
-  const baseParams: Record<string, string> = {}
-  if (options.realm) baseParams.realm = options.realm
-  if (options.charset) baseParams.charset = options.charset
+  const baseParams: Record<string, string> = {};
+  if (options.realm) baseParams.realm = options.realm;
+  if (options.charset) baseParams.charset = options.charset;
 
   // Basic's challenge is the same for every 401 (RFC 7617 defines no
   // scheme-specific error codes), so we build one Response at factory
@@ -96,50 +91,50 @@ export function basic<TSubject, TContext = void>(
   // but this one has a null body so re-emission from the middleware
   // is safe.
   const defaultChallenge: Challenge = {
-    scheme: 'Basic',
+    scheme: "Basic",
     ...(Object.keys(baseParams).length > 0 ? { params: baseParams } : {}),
-  }
-  const default401 = challengeResponse([defaultChallenge])
+  };
+  const default401 = challengeResponse([defaultChallenge]);
 
   return {
     async authenticate(req) {
-      const header = req.headers.get('authorization')
-      const match = header ? BASIC_PATTERN.exec(header) : null
+      const header = req.headers.get("authorization");
+      const match = header ? BASIC_PATTERN.exec(header) : null;
 
       // No Authorization header, or a different scheme's header — fast
       // path for the unauthenticated majority. Middleware synthesizes
       // the equivalent no-credentials error and calls challenge() below.
       if (!match) {
-        return undefined
+        return undefined;
       }
 
-      const encoded = (match[1] ?? '').trim()
+      const encoded = (match[1] ?? "").trim();
       if (encoded.length === 0) {
-        throw new UnauthorizedError()
+        throw new UnauthorizedError();
       }
 
-      const decoded = safeDecodeUtf8Base64(encoded)
+      const decoded = safeDecodeUtf8Base64(encoded);
       if (decoded === null) {
-        throw new UnauthorizedError()
+        throw new UnauthorizedError();
       }
 
       // Split on the first colon; per RFC 7617 the username cannot
       // contain a colon but the password may. `indexOf(':') === -1`
       // means the base64 payload didn't carry the mandatory separator.
-      const separatorIdx = decoded.indexOf(':')
+      const separatorIdx = decoded.indexOf(":");
       if (separatorIdx === -1) {
-        throw new UnauthorizedError()
+        throw new UnauthorizedError();
       }
 
-      const username = decoded.slice(0, separatorIdx)
-      const password = decoded.slice(separatorIdx + 1)
+      const username = decoded.slice(0, separatorIdx);
+      const password = decoded.slice(separatorIdx + 1);
 
-      const verified = await options.verify(username, password, { req })
+      const verified = await options.verify(username, password, { req });
       if (verified == null) {
-        throw new UnauthorizedError()
+        throw new UnauthorizedError();
       }
 
-      return toSuccess<TSubject, TContext>(verified)
+      return toSuccess<TSubject, TContext>(verified);
     },
 
     /**
@@ -157,10 +152,10 @@ export function basic<TSubject, TContext = void>(
      * meaningful to add there.
      */
     challenge(err) {
-      if (!err || err.status === 401) return default401
-      return undefined
+      if (!err || err.status === 401) return default401;
+      return undefined;
     },
-  }
+  };
 }
 
 /**
@@ -171,14 +166,14 @@ export function basic<TSubject, TContext = void>(
  */
 function safeDecodeUtf8Base64(encoded: string): string | null {
   try {
-    const binary = atob(encoded)
-    const bytes = new Uint8Array(binary.length)
+    const binary = atob(encoded);
+    const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i)
+      bytes[i] = binary.charCodeAt(i);
     }
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    return null
+    return null;
   }
 }
 
@@ -193,13 +188,13 @@ function toSuccess<TSubject, TContext>(
   if (isRichVerified<TSubject, TContext>(verified)) {
     return verified.context === undefined
       ? { subject: verified.subject }
-      : { subject: verified.subject, context: verified.context }
+      : { subject: verified.subject, context: verified.context };
   }
-  return { subject: verified }
+  return { subject: verified };
 }
 
 function isRichVerified<TSubject, TContext>(
   v: TSubject | { subject: TSubject; context?: TContext },
 ): v is { subject: TSubject; context?: TContext } {
-  return typeof v === 'object' && v !== null && 'subject' in v
+  return typeof v === "object" && v !== null && "subject" in v;
 }

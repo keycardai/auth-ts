@@ -1,264 +1,232 @@
-import {
-  AuthError,
-  ForbiddenError,
-  UnauthorizedError,
-} from '@keycardai/auth'
-import { describe, expect, it, vi } from 'vitest'
-import { bearer } from '../src/bearer.js'
+import { AuthError, ForbiddenError, UnauthorizedError } from "@keycardai/auth";
+import { describe, expect, it, vi } from "vitest";
+import { bearer } from "../src/bearer.js";
 
-type User = { id: string; name: string }
-const alice: User = { id: '248289761001', name: 'Jane Doe' }
+type User = { id: string; name: string };
+const alice: User = { id: "248289761001", name: "Jane Doe" };
 
 function bearerReq(headerValue?: string): Request {
-  const headers: Record<string, string> = {}
-  if (headerValue !== undefined) headers.authorization = headerValue
-  return new Request('https://example.test/resource', { headers })
+  const headers: Record<string, string> = {};
+  if (headerValue !== undefined) headers.authorization = headerValue;
+  return new Request("https://example.test/resource", { headers });
 }
 
 async function catchThrown<T>(promise: Promise<T>): Promise<unknown> {
   try {
-    await promise
-    throw new Error('expected promise to throw')
+    await promise;
+    throw new Error("expected promise to throw");
   } catch (err) {
-    return err
+    return err;
   }
 }
 
-describe('bearer — request parsing', () => {
-  it('returns undefined (fast path) when Authorization header is missing', async () => {
+describe("bearer — request parsing", () => {
+  it("returns undefined (fast path) when Authorization header is missing", async () => {
     const scheme = bearer<User>({
-      realm: 'example',
+      realm: "example",
       verify: async () => alice,
-    })
-    const result = await scheme.authenticate(bearerReq())
-    expect(result).toBeUndefined()
-  })
+    });
+    const result = await scheme.authenticate(bearerReq());
+    expect(result).toBeUndefined();
+  });
 
-  it('returns undefined when Authorization uses a different scheme', async () => {
+  it("returns undefined when Authorization uses a different scheme", async () => {
     const scheme = bearer<User>({
-      realm: 'example',
+      realm: "example",
       verify: async () => alice,
-    })
-    const result = await scheme.authenticate(
-      bearerReq('Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=='),
-    )
-    expect(result).toBeUndefined()
-  })
+    });
+    const result = await scheme.authenticate(bearerReq("Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=="));
+    expect(result).toBeUndefined();
+  });
 
-  it('throws with code=invalid_token when token is empty', async () => {
+  it("throws with code=invalid_token when token is empty", async () => {
     const scheme = bearer<User>({
-      realm: 'example',
+      realm: "example",
       verify: async () => alice,
-    })
-    const err = await catchThrown(
-      scheme.authenticate(bearerReq('Bearer ')),
-    )
-    expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).code).toBe(
-      'invalid_request',
-    )
-  })
-})
+    });
+    const err = await catchThrown(scheme.authenticate(bearerReq("Bearer ")));
+    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect((err as UnauthorizedError).code).toBe("invalid_request");
+  });
+});
 
-describe('bearer — verify integration', () => {
-  it('invokes verify with the token and a VerifyContext containing the request', async () => {
-    const verify = vi.fn(async () => alice)
-    const scheme = bearer<User>({ verify })
-    const request = bearerReq('Bearer abc123')
-    await scheme.authenticate(request)
-    expect(verify).toHaveBeenCalledWith('abc123', { req: request })
-  })
+describe("bearer — verify integration", () => {
+  it("invokes verify with the token and a VerifyContext containing the request", async () => {
+    const verify = vi.fn(async () => alice);
+    const scheme = bearer<User>({ verify });
+    const request = bearerReq("Bearer abc123");
+    await scheme.authenticate(request);
+    expect(verify).toHaveBeenCalledWith("abc123", { req: request });
+  });
 
-  it('trims surrounding whitespace from the token before passing to verify', async () => {
-    const verify = vi.fn(async () => alice)
-    const scheme = bearer<User>({ verify })
-    await scheme.authenticate(bearerReq('Bearer   xyz  '))
-    expect(verify).toHaveBeenCalledWith('xyz', expect.anything())
-  })
+  it("trims surrounding whitespace from the token before passing to verify", async () => {
+    const verify = vi.fn(async () => alice);
+    const scheme = bearer<User>({ verify });
+    await scheme.authenticate(bearerReq("Bearer   xyz  "));
+    expect(verify).toHaveBeenCalledWith("xyz", expect.anything());
+  });
 
-  it('succeeds when verify returns a subject directly', async () => {
-    const scheme = bearer<User>({ verify: async () => alice })
-    const result = await scheme.authenticate(bearerReq('Bearer good'))
-    expect(result).toEqual({ subject: alice })
-  })
+  it("succeeds when verify returns a subject directly", async () => {
+    const scheme = bearer<User>({ verify: async () => alice });
+    const result = await scheme.authenticate(bearerReq("Bearer good"));
+    expect(result).toEqual({ subject: alice });
+  });
 
-  it('succeeds with context when verify returns the rich shape', async () => {
-    type Meta = { scope: string[] }
+  it("succeeds with context when verify returns the rich shape", async () => {
+    type Meta = { scope: string[] };
     const scheme = bearer<User, Meta>({
       verify: async () => ({
         subject: alice,
-        context: { scope: ['read'] },
+        context: { scope: ["read"] },
       }),
-    })
-    const result = await scheme.authenticate(bearerReq('Bearer good'))
+    });
+    const result = await scheme.authenticate(bearerReq("Bearer good"));
     expect(result).toEqual({
       subject: alice,
-      context: { scope: ['read'] },
-    })
-  })
+      context: { scope: ["read"] },
+    });
+  });
 
-  it('throws with code=invalid_token when verify returns null', async () => {
+  it("throws with code=invalid_token when verify returns null", async () => {
     const scheme = bearer<User>({
-      realm: 'api',
+      realm: "api",
       verify: async () => null,
-    })
-    const err = await catchThrown(
-      scheme.authenticate(bearerReq('Bearer bad')),
-    )
-    expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).code).toBe(
-      'invalid_token',
-    )
-  })
+    });
+    const err = await catchThrown(scheme.authenticate(bearerReq("Bearer bad")));
+    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect((err as UnauthorizedError).code).toBe("invalid_token");
+  });
 
-  it('throws with code=invalid_token when verify returns undefined', async () => {
+  it("throws with code=invalid_token when verify returns undefined", async () => {
     const scheme = bearer<User>({
-      realm: 'api',
+      realm: "api",
       verify: async () => undefined,
-    })
-    const err = await catchThrown(
-      scheme.authenticate(bearerReq('Bearer bad')),
-    )
-    expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).code).toBe(
-      'invalid_token',
-    )
-  })
-})
+    });
+    const err = await catchThrown(scheme.authenticate(bearerReq("Bearer bad")));
+    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect((err as UnauthorizedError).code).toBe("invalid_token");
+  });
+});
 
-describe('bearer — verify throws', () => {
-  it('lets unexpected thrown errors propagate to the middleware', async () => {
+describe("bearer — verify throws", () => {
+  it("lets unexpected thrown errors propagate to the middleware", async () => {
     const scheme = bearer<User>({
       verify: async () => {
-        throw new Error('db down')
+        throw new Error("db down");
       },
-    })
-    await expect(scheme.authenticate(bearerReq('Bearer x'))).rejects.toThrow(
-      'db down',
-    )
-  })
+    });
+    await expect(scheme.authenticate(bearerReq("Bearer x"))).rejects.toThrow("db down");
+  });
 
-  it('lets a user-thrown UnauthorizedError propagate to the middleware', async () => {
+  it("lets a user-thrown UnauthorizedError propagate to the middleware", async () => {
     const scheme = bearer<User>({
       verify: async () => {
-        throw new UnauthorizedError('token expired')
+        throw new UnauthorizedError("token expired");
       },
-    })
-    const err = await catchThrown(
-      scheme.authenticate(bearerReq('Bearer x')),
-    )
-    expect(err).toBeInstanceOf(UnauthorizedError)
-    expect((err as UnauthorizedError).message).toBe('token expired')
-  })
-})
+    });
+    const err = await catchThrown(scheme.authenticate(bearerReq("Bearer x")));
+    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect((err as UnauthorizedError).message).toBe("token expired");
+  });
+});
 
 function wwwAuth(response: Response | undefined): string | null {
-  return response?.headers.get('WWW-Authenticate') ?? null
+  return response?.headers.get("WWW-Authenticate") ?? null;
 }
 
-describe('bearer — challenge', () => {
-  it('emits insufficient_scope with scope when caller sets both', () => {
-    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
+describe("bearer — challenge", () => {
+  it("emits insufficient_scope with scope when caller sets both", () => {
+    const scheme = bearer<User>({ realm: "api", verify: async () => alice });
     const response = scheme.challenge!(
       new ForbiddenError(undefined, {
-        code: 'insufficient_scope',
-        scope: ['admin', 'write'],
+        code: "insufficient_scope",
+        scope: ["admin", "write"],
       }),
-    )
-    expect(response?.status).toBe(403)
+    );
+    expect(response?.status).toBe(403);
     expect(wwwAuth(response)).toBe(
       'Bearer realm="api", error="insufficient_scope", scope="admin write"',
-    )
-  })
+    );
+  });
 
-  it('emits bare Bearer challenge for 403 with no code (no default)', () => {
+  it("emits bare Bearer challenge for 403 with no code (no default)", () => {
     // 403 does NOT default to insufficient_scope — RFC 6750 §3 makes
     // the error param optional, and a Bearer 403 isn't always a scope
     // issue (IP/tenant restrictions, feature flags, etc.). Caller opts
     // in explicitly with `code: 'insufficient_scope'`.
-    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const response = scheme.challenge!(new ForbiddenError())
-    expect(response?.status).toBe(403)
-    expect(wwwAuth(response)).toBe('Bearer realm="api"')
-  })
+    const scheme = bearer<User>({ realm: "api", verify: async () => alice });
+    const response = scheme.challenge!(new ForbiddenError());
+    expect(response?.status).toBe(403);
+    expect(wwwAuth(response)).toBe('Bearer realm="api"');
+  });
 
-  it('emits scope on a 403 even when no code is set', () => {
-    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const response = scheme.challenge!(
-      new ForbiddenError(undefined, { scope: ['admin'] }),
-    )
-    expect(wwwAuth(response)).toBe('Bearer realm="api", scope="admin"')
-  })
+  it("emits scope on a 403 even when no code is set", () => {
+    const scheme = bearer<User>({ realm: "api", verify: async () => alice });
+    const response = scheme.challenge!(new ForbiddenError(undefined, { scope: ["admin"] }));
+    expect(wwwAuth(response)).toBe('Bearer realm="api", scope="admin"');
+  });
 
-  it('omits scope param when scope is an empty array', () => {
-    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
+  it("omits scope param when scope is an empty array", () => {
+    const scheme = bearer<User>({ realm: "api", verify: async () => alice });
     const response = scheme.challenge!(
       new ForbiddenError(undefined, {
-        code: 'insufficient_scope',
+        code: "insufficient_scope",
         scope: [],
       }),
-    )
-    expect(wwwAuth(response)).not.toContain('scope=')
-  })
+    );
+    expect(wwwAuth(response)).not.toContain("scope=");
+  });
 
-  it('omits realm param when realm is not configured', () => {
-    const scheme = bearer<User>({ verify: async () => alice })
+  it("omits realm param when realm is not configured", () => {
+    const scheme = bearer<User>({ verify: async () => alice });
     const response = scheme.challenge!(
       new ForbiddenError(undefined, {
-        code: 'insufficient_scope',
-        scope: ['admin'],
+        code: "insufficient_scope",
+        scope: ["admin"],
       }),
-    )
-    expect(wwwAuth(response)).not.toContain('realm=')
-  })
+    );
+    expect(wwwAuth(response)).not.toContain("realm=");
+  });
 
-  it('emits bare Bearer challenge (no error param) for 401 with no code', () => {
-    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const response = scheme.challenge!(new UnauthorizedError())
-    expect(response?.status).toBe(401)
-    expect(wwwAuth(response)).toBe('Bearer realm="api"')
-  })
+  it("emits bare Bearer challenge (no error param) for 401 with no code", () => {
+    const scheme = bearer<User>({ realm: "api", verify: async () => alice });
+    const response = scheme.challenge!(new UnauthorizedError());
+    expect(response?.status).toBe(401);
+    expect(wwwAuth(response)).toBe('Bearer realm="api"');
+  });
 
-  it('emits invalid_token for 401 with a code', () => {
-    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
+  it("emits invalid_token for 401 with a code", () => {
+    const scheme = bearer<User>({ realm: "api", verify: async () => alice });
+    const response = scheme.challenge!(new UnauthorizedError(undefined, { code: "invalid_token" }));
+    expect(response?.status).toBe(401);
+    expect(wwwAuth(response)).toBe('Bearer realm="api", error="invalid_token"');
+  });
+
+  it("surfaces Error.message as error_description", () => {
+    const scheme = bearer<User>({ realm: "api", verify: async () => alice });
     const response = scheme.challenge!(
-      new UnauthorizedError(undefined, { code: 'invalid_token' }),
-    )
-    expect(response?.status).toBe(401)
-    expect(wwwAuth(response)).toBe(
-      'Bearer realm="api", error="invalid_token"',
-    )
-  })
-
-  it('surfaces Error.message as error_description', () => {
-    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
-    const response = scheme.challenge!(
-      new UnauthorizedError('token expired', { code: 'invalid_token' }),
-    )
+      new UnauthorizedError("token expired", { code: "invalid_token" }),
+    );
     expect(wwwAuth(response)).toBe(
       'Bearer realm="api", error="invalid_token", error_description="token expired"',
-    )
-  })
+    );
+  });
 
-  it('passes through any RFC 6750 error code the caller sets', () => {
+  it("passes through any RFC 6750 error code the caller sets", () => {
     // e.g. invalid_request would be legal in a 401 challenge though
     // Bearer's own throws stick to invalid_token.
-    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
+    const scheme = bearer<User>({ realm: "api", verify: async () => alice });
     const response = scheme.challenge!(
-      new UnauthorizedError(undefined, { code: 'invalid_request' }),
-    )
-    expect(response?.status).toBe(401)
-    expect(wwwAuth(response)).toBe(
-      'Bearer realm="api", error="invalid_request"',
-    )
-  })
+      new UnauthorizedError(undefined, { code: "invalid_request" }),
+    );
+    expect(response?.status).toBe(401);
+    expect(wwwAuth(response)).toBe('Bearer realm="api", error="invalid_request"');
+  });
 
-  it('returns undefined for AuthError statuses it does not recognize', () => {
-    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
+  it("returns undefined for AuthError statuses it does not recognize", () => {
+    const scheme = bearer<User>({ realm: "api", verify: async () => alice });
     // 402 (Payment Required) — not a Bearer challenge status
-    const response = scheme.challenge!(
-      new AuthError(undefined, { status: 402 }),
-    )
-    expect(response).toBeUndefined()
-  })
-})
+    const response = scheme.challenge!(new AuthError(undefined, { status: 402 }));
+    expect(response).toBeUndefined();
+  });
+});

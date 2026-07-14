@@ -1,5 +1,1 @@
-export {
-  basic,
-  type BasicOptions,
-  type BasicVerify,
-} from './basic.js'
+export { basic, type BasicOptions, type BasicVerify } from "./basic.js";

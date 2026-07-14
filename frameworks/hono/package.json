@@ -22,12 +22,12 @@
     "typecheck": "tsc -b",
     "test": "vitest --passWithNoTests"
   },
-  "peerDependencies": {
-    "@keycardai/auth": "*",
-    "hono": "^4.0.0"
-  },
   "devDependencies": {
     "@keycardai/http-auth": "*",
     "hono": "^4.12.0"
+  },
+  "peerDependencies": {
+    "@keycardai/auth": "*",
+    "hono": "^4.0.0"
   }
 }

@@ -16,15 +16,10 @@
  * context payload).
  */
 
-import { UnauthorizedError } from '@keycardai/auth'
-import type {
-  Scheme,
-  SchemeResult,
-  Verified,
-  VerifyContext,
-} from '@keycardai/auth'
-import { challengeResponse } from '@keycardai/http-auth'
-import type { Challenge } from '@keycardai/http-auth'
+import { UnauthorizedError } from "@keycardai/auth";
+import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth";
+import { challengeResponse } from "@keycardai/http-auth";
+import type { Challenge } from "@keycardai/http-auth";
 
 /**
  * Matches the `Authorization` header value for the Bearer scheme.
@@ -36,7 +31,7 @@ import type { Challenge } from '@keycardai/http-auth'
  * as `invalid-credentials` rather than `no-credentials`, because the
  * client did announce Bearer but supplied nothing after it.
  */
-const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i
+const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i;
 
 /**
  * User-supplied verify callback: given the parsed bearer token, resolve
@@ -62,7 +57,7 @@ const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i
 export type BearerVerify<TSubject, TContext = void> = (
   token: string,
   ctx: VerifyContext,
-) => Promise<Verified<TSubject, TContext>>
+) => Promise<Verified<TSubject, TContext>>;
 
 /**
  * Options for constructing a Bearer scheme instance.
@@ -73,9 +68,9 @@ export type BearerVerify<TSubject, TContext = void> = (
  * @property verify - The credential resolver. See {@link BearerVerify}.
  */
 export type BearerOptions<TSubject, TContext = void> = {
-  realm?: string
-  verify: BearerVerify<TSubject, TContext>
-}
+  realm?: string;
+  verify: BearerVerify<TSubject, TContext>;
+};
 
 /**
  * Constructs a Bearer authentication scheme instance.
@@ -99,14 +94,12 @@ export type BearerOptions<TSubject, TContext = void> = {
 export function bearer<TSubject, TContext = void>(
   options: BearerOptions<TSubject, TContext>,
 ): Scheme<TSubject, TContext> {
-  const baseParams: Record<string, string> = options.realm
-    ? { realm: options.realm }
-    : {}
+  const baseParams: Record<string, string> = options.realm ? { realm: options.realm } : {};
 
   return {
     async authenticate(req) {
-      const header = req.headers.get('authorization')
-      const match = header ? BEARER_PATTERN.exec(header) : null
+      const header = req.headers.get("authorization");
+      const match = header ? BEARER_PATTERN.exec(header) : null;
 
       // No Authorization header, or a different scheme's header. This
       // is the fast path for unauthenticated crawlers — return
@@ -115,7 +108,7 @@ export function bearer<TSubject, TContext = void>(
       // no `code`, so `challenge(err)` below emits the bare Bearer
       // challenge (no `error` param per RFC 6750 §3).
       if (!match) {
-        return undefined
+        return undefined;
       }
 
       // Header matched Bearer but the token portion is empty or
@@ -123,11 +116,11 @@ export function bearer<TSubject, TContext = void>(
       // DID attempt Bearer, so per RFC 6750 §3.1 the challenge carries
       // `error="invalid_token"`. We use the RFC value directly as the
       // internal `code`.
-      const token = (match[1] ?? '').trim()
+      const token = (match[1] ?? "").trim();
       if (token.length === 0) {
-        throw new UnauthorizedError('Missing access token', {
-          code: 'invalid_request',
-        })
+        throw new UnauthorizedError("Missing access token", {
+          code: "invalid_request",
+        });
       }
 
       // Hand the token to the user's verify. `null`/`undefined` mean
@@ -137,14 +130,14 @@ export function bearer<TSubject, TContext = void>(
       // `challenge(err)` on us to build the contribution. If they set
       // `code` on the throw, it must be an RFC 6750 error value
       // (`invalid_token`, `invalid_request`, `insufficient_scope`).
-      const verified = await options.verify(token, { req })
+      const verified = await options.verify(token, { req });
       if (verified == null) {
-        throw new UnauthorizedError('Invalid access token', {
-          code: 'invalid_token',
-        })
+        throw new UnauthorizedError("Invalid access token", {
+          code: "invalid_token",
+        });
       }
 
-      return toSuccess<TSubject, TContext>(verified)
+      return toSuccess<TSubject, TContext>(verified);
     },
 
     /**
@@ -168,27 +161,27 @@ export function bearer<TSubject, TContext = void>(
      * - `err.scope` (duck-typed from `ForbiddenError`) → `scope=`.
      */
     challenge(err) {
-      const status = err?.status ?? 401
+      const status = err?.status ?? 401;
       if (status !== 401 && status !== 403) {
-        return undefined
+        return undefined;
       }
 
-      const params: Record<string, string> = { ...baseParams }
+      const params: Record<string, string> = { ...baseParams };
 
-      if (err?.code) params.error = err.code
-      if (err?.message) params.error_description = err.message
+      if (err?.code) params.error = err.code;
+      if (err?.message) params.error_description = err.message;
 
-      const scope = (err as { scope?: unknown } | undefined)?.scope
+      const scope = (err as { scope?: unknown } | undefined)?.scope;
       if (Array.isArray(scope) && scope.length > 0) {
-        params.scope = scope.join(' ')
+        params.scope = scope.join(" ");
       }
 
-      const challenge: Challenge = { scheme: 'Bearer' }
-      if (Object.keys(params).length > 0) challenge.params = params
+      const challenge: Challenge = { scheme: "Bearer" };
+      if (Object.keys(params).length > 0) challenge.params = params;
 
-      return challengeResponse([challenge], { status })
+      return challengeResponse([challenge], { status });
     },
-  }
+  };
 }
 
 /**
@@ -206,9 +199,9 @@ function toSuccess<TSubject, TContext>(
   if (isRichVerified<TSubject, TContext>(verified)) {
     return verified.context === undefined
       ? { subject: verified.subject }
-      : { subject: verified.subject, context: verified.context }
+      : { subject: verified.subject, context: verified.context };
   }
-  return { subject: verified }
+  return { subject: verified };
 }
 
 /**
@@ -221,5 +214,5 @@ function toSuccess<TSubject, TContext>(
 function isRichVerified<TSubject, TContext>(
   v: TSubject | { subject: TSubject; context?: TContext },
 ): v is { subject: TSubject; context?: TContext } {
-  return typeof v === 'object' && v !== null && 'subject' in v
+  return typeof v === "object" && v !== null && "subject" in v;
 }

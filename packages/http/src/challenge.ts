@@ -24,10 +24,10 @@
  * `params`.
  */
 export type Challenge = {
-  scheme: string
-  params?: Record<string, string>
-  token68?: string
-}
+  scheme: string;
+  params?: Record<string, string>;
+  token68?: string;
+};
 
 /**
  * Renders one or more `Challenge` objects into the comma-joined form
@@ -35,7 +35,7 @@ export type Challenge = {
  * (RFC 7235 §4.1's `#challenge` production). Preserves caller order.
  */
 export function composeChallenges(challenges: readonly Challenge[]): string {
-  return challenges.map(formatChallenge).join(', ')
+  return challenges.map(formatChallenge).join(", ");
 }
 
 /**
@@ -45,14 +45,12 @@ export function composeChallenges(challenges: readonly Challenge[]): string {
  */
 export function formatChallenge(challenge: Challenge): string {
   if (challenge.token68 !== undefined) {
-    return `${challenge.scheme} ${challenge.token68}`
+    return `${challenge.scheme} ${challenge.token68}`;
   }
-  const entries = challenge.params ? Object.entries(challenge.params) : []
-  if (entries.length === 0) return challenge.scheme
-  const params = entries
-    .map(([key, value]) => `${key}=${quoteString(value)}`)
-    .join(', ')
-  return `${challenge.scheme} ${params}`
+  const entries = challenge.params ? Object.entries(challenge.params) : [];
+  if (entries.length === 0) return challenge.scheme;
+  const params = entries.map(([key, value]) => `${key}=${quoteString(value)}`).join(", ");
+  return `${challenge.scheme} ${params}`;
 }
 
 /**
@@ -63,8 +61,8 @@ export function formatChallenge(challenge: Challenge): string {
  * cases.
  */
 export function quoteString(value: string): string {
-  const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-  return `"${escaped}"`
+  const escaped = value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return `"${escaped}"`;
 }
 
 /**
@@ -83,13 +81,10 @@ export function quoteString(value: string): string {
  * For custom bodies or non-standard responses (redirects, JSON error
  * bodies), construct a `Response` directly.
  */
-export function challengeResponse(
-  challenges: readonly Challenge[],
-  init?: ResponseInit,
-): Response {
-  const headers = new Headers(init?.headers)
+export function challengeResponse(challenges: readonly Challenge[], init?: ResponseInit): Response {
+  const headers = new Headers(init?.headers);
   if (challenges.length > 0) {
-    headers.set('WWW-Authenticate', composeChallenges(challenges))
+    headers.set("WWW-Authenticate", composeChallenges(challenges));
   }
-  return new Response(null, { status: 401, ...init, headers })
+  return new Response(null, { status: 401, ...init, headers });
 }
