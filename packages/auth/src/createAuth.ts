@@ -126,7 +126,7 @@ export function createAuth<TSubject>(
         // party schemes' own error classes participate seamlessly and
         // dual-realm module copies don't misclassify.
         if (isAuthError(error) && isClientError(error.status)) {
-          const contribution = scheme.challenge?.(error)
+          const contribution = await scheme.challenge?.(error)
           if (contribution) contributions.push(contribution)
           continue
         }
@@ -146,7 +146,7 @@ export function createAuth<TSubject>(
       // — schemes handle that as the unauthenticated case (e.g. Bearer
       // emits a bare challenge per RFC 6750 §3).
       if (result === undefined) {
-        const contribution = scheme.challenge?.(undefined)
+        const contribution = await scheme.challenge?.(undefined)
         if (contribution) contributions.push(contribution)
         continue
       }
@@ -169,9 +169,10 @@ export function createAuth<TSubject>(
           if (isAuthError(err)) {
             // Downstream Response owner-ship: the scheme's Response
             // (if any) is used directly. Otherwise fall back to a
-            // status-only response.
+            // status-only response. `challenge` may be async (e.g.
+            // OAuth needs to persist PKCE state before redirecting).
             return (
-              entry.scheme.challenge?.(err) ??
+              (await entry.scheme.challenge?.(err)) ??
               new Response(null, { status: err.status })
             )
           }

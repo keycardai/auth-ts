@@ -177,15 +177,25 @@ export function authErrorHandler<TSubject>(
       // ALS scope lost — no scheme available for challenge translation.
     }
 
-    // Scheme's challenge(err) returns a full Response (or undefined).
-    // Copy status/headers/body into the Express res. If no scheme or
-    // no contribution, emit a bare status-only response.
-    const response = scheme?.challenge?.(err)
-    if (response) {
-      writeResponseToExpress(response, res)
-    } else {
-      res.status(err.status).end()
-    }
+    // Scheme's challenge(err) may be async (e.g. OAuth persists PKCE
+    // state before returning the redirect Response). We can't `await`
+    // in an Express error middleware directly, but we can kick off
+    // an async IIFE — Express doesn't await our return, but the
+    // response stream write is what the client sees anyway. Errors
+    // from the challenge translator fall back to a bare status-only
+    // response so the request always terminates.
+    void (async () => {
+      try {
+        const response = await scheme?.challenge?.(err)
+        if (response) {
+          await writeResponseToExpress(response, res)
+        } else {
+          res.status(err.status).end()
+        }
+      } catch {
+        if (!res.headersSent) res.status(err.status).end()
+      }
+    })()
   }
 }
 

@@ -52,13 +52,20 @@ export type Scheme<TSubject, TContext = void> = {
    * - on a downstream throw of `AuthError` (called on the successful
    *   scheme; its Response is used directly) — `err` is that error.
    *
+   * May be sync or async. Redirect-based schemes (OAuth
+   * authorization-code, SAML) typically need I/O here — persisting a
+   * PKCE verifier, nonce, or request ID before emitting the redirect
+   * — so returning a `Promise<Response>` is a first-class case.
+   *
    * Use the exported `challengeResponse(challenges, init?)` helper for
    * the common HTTP-standard case (401 with a `WWW-Authenticate`
    * challenge). Construct a `Response` directly for anything else —
    * redirect-based schemes (OAuth, session), JSON error bodies, etc.
    * Return `undefined` to abstain from contributing.
    */
-  challenge?(err: AuthError | undefined): Response | undefined
+  challenge?(
+    err: AuthError | undefined,
+  ): Response | undefined | Promise<Response | undefined>
 }
 
 export type SchemeErrorEvent = {
