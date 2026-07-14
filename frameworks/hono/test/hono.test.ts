@@ -1,5 +1,11 @@
+import type { Auth } from "@keycardai/auth";
 import { createAuth, ForbiddenError } from "@keycardai/auth-core";
-import type { Scheme, SchemeResult } from "@keycardai/auth-core";
+import type {
+  Auth as CoreAuth,
+  Handler,
+  Scheme,
+  SchemeResult,
+} from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -7,6 +13,22 @@ import { authenticate } from "../src/hono.js";
 
 type User = { id: string; name: string };
 const alice: User = { id: "a1", name: "Alice" };
+
+// The hono adapter now takes a bundle-shaped `Auth` — schemes pre-wired.
+// Tests still want to exercise the adapter with hand-rolled schemes,
+// so `bind()` curries a raw core `Auth` + schemes into the same shape
+// `@keycardai/auth`'s `createAuth` produces.
+function bind<T>(
+  raw: CoreAuth<T>,
+  schemes: readonly Scheme<T, any>[],
+): Auth<T> {
+  return {
+    authenticate: (handler: Handler) => raw.authenticate(schemes, handler),
+    getSubject: () => raw.getSubject(),
+    getScheme: () => raw.getScheme(),
+    getContext: <U,>() => raw.getContext<U>(),
+  };
+}
 
 function schemeThatSucceeds(subject: User = alice): Scheme<User, unknown> {
   return {
@@ -49,7 +71,7 @@ describe("hono adapter — happy path", () => {
   it("runs downstream Hono handlers when a scheme succeeds", async () => {
     const auth = createAuth<User>();
     const app = new Hono();
-    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.get("/me", (c) => c.json({ id: auth.getSubject().id, name: auth.getSubject().name }));
     const res = await app.request("/me");
     expect(res.status).toBe(200);
@@ -59,7 +81,7 @@ describe("hono adapter — happy path", () => {
   it("preserves ALS context inside async Hono handlers", async () => {
     const auth = createAuth<User>();
     const app = new Hono();
-    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.get("/me", async (c) => {
       await new Promise((r) => setTimeout(r, 5));
       return c.text(auth.getSubject().id);
@@ -74,7 +96,7 @@ describe("hono adapter — 401 short-circuit", () => {
     const auth = createAuth<User>();
     const app = new Hono();
     let ranHandler = false;
-    app.use(authenticate(auth, [schemeThatFails("api"), schemeThatFails("admin")]));
+    app.use(authenticate(bind(auth, [schemeThatFails("api"), schemeThatFails("admin")])));
     app.get("/me", (c) => {
       ranHandler = true;
       return c.text("nope");
@@ -90,7 +112,7 @@ describe("hono adapter — 403 translation", () => {
   it("translates ForbiddenError from Hono handler into 403 with challenge", async () => {
     const auth = createAuth<User>();
     const app = new Hono();
-    app.use(authenticate(auth, [bearerLike("api")]));
+    app.use(authenticate(bind(auth, [bearerLike("api")])));
     app.get("/admin", () => {
       throw new ForbiddenError("admin scope required", { scope: ["admin"] });
     });
@@ -104,7 +126,7 @@ describe("hono adapter — 403 translation", () => {
   it("lets non-AuthError throws propagate to Hono", async () => {
     const auth = createAuth<User>();
     const app = new Hono();
-    app.use(authenticate(auth, [schemeThatSucceeds()]));
+    app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.onError((err, c) => c.text(`caught: ${err.message}`, 500));
     app.get("/boom", () => {
       throw new Error("handler crashed");
@@ -120,7 +142,7 @@ describe("hono adapter — route-level middleware", () => {
     const auth = createAuth<User>();
     const app = new Hono();
     app.get("/public", (c) => c.text("public"));
-    app.get("/private", authenticate(auth, [schemeThatSucceeds()]), (c) =>
+    app.get("/private", authenticate(bind(auth, [schemeThatSucceeds()])), (c) =>
       c.text(auth.getSubject().id),
     );
     const pub = await app.request("/public");
@@ -133,7 +155,9 @@ describe("hono adapter — route-level middleware", () => {
     const auth = createAuth<User>();
     const app = new Hono();
     app.get("/public", (c) => c.text("public"));
-    app.get("/private", authenticate(auth, [schemeThatFails("api")]), (c) => c.text("private"));
+    app.get("/private", authenticate(bind(auth, [schemeThatFails("api")])), (c) =>
+      c.text("private"),
+    );
     const pub = await app.request("/public");
     const priv = await app.request("/private");
     expect(pub.status).toBe(200);

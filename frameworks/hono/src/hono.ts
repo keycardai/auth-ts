@@ -1,5 +1,5 @@
 /**
- * Hono framework adapter for `@keycardai/auth-core`.
+ * Hono framework adapter for `@keycardai/auth`.
  *
  * Bridges Hono's `(c, next) => Response | void` middleware into our
  * `(req) => Response` primitive. Unlike H3, this adapter has to work
@@ -30,15 +30,21 @@
  * errors from handlers before assuming propagation.
  */
 
-import { isAuthError } from "@keycardai/auth-core";
-import type { Auth, Scheme } from "@keycardai/auth-core";
+import { isAuthError, type Auth } from "@keycardai/auth";
 import type { MiddlewareHandler } from "hono";
 
 /**
- * Adapts a `createAuth` instance and a scheme list into a Hono
- * middleware. Mount it with `app.use(authenticate(auth, [...]))`
- * (app-wide) or as a per-route middleware
- * (`app.get('/x', authenticate(auth, [...]), handler)`).
+ * Adapts an `Auth` instance into a Hono middleware. Mount it with
+ * `app.use(authenticate(auth))` (app-wide) or as a per-route
+ * middleware (`app.get('/x', authenticate(auth), handler)`).
+ *
+ * Schemes are already bound to the `Auth` instance by
+ * `@keycardai/auth`'s `createAuth` — the adapter just plumbs Hono's
+ * context/next pipeline through the instance's curried
+ * `authenticate(handler)`. For a setup that composes core + schemes
+ * by hand, construct a curried `Auth` yourself (`authenticate: (h) =>
+ * coreAuth.authenticate(schemes, h)` + the three getter forwards)
+ * before passing it in.
  *
  * Inside authenticated handlers, use `auth.getSubject()`,
  * `auth.getScheme()`, and `auth.getContext()` to read the ALS-stored
@@ -49,16 +55,16 @@ import type { MiddlewareHandler } from "hono";
  * @example
  * ```ts
  * import { Hono } from 'hono'
- * import { createAuth, ForbiddenError } from '@keycardai/auth-core'
- * import { bearer } from '@keycardai/auth-http-bearer'
+ * import { createAuth, ForbiddenError } from '@keycardai/auth'
  * import { authenticate } from '@keycardai/hono-auth'
  *
- * const auth = createAuth<User>()
- * const app = new Hono()
+ * const auth = createAuth({
+ *   issuer: 'https://accounts.google.com',
+ *   audience: 'my-client-id',
+ * })
  *
- * app.use(authenticate(auth, [
- *   bearer({ verify: async (token) => db.userByToken(token) })
- * ]))
+ * const app = new Hono()
+ * app.use(authenticate(auth))
  *
  * app.get('/me', (c) => c.json(auth.getSubject()))
  * app.get('/admin', () => {
@@ -71,15 +77,14 @@ import type { MiddlewareHandler } from "hono";
  */
 export function authenticate<TSubject>(
   auth: Auth<TSubject>,
-  schemes: readonly Scheme<TSubject, any>[],
 ): MiddlewareHandler {
   return async (c, next) => {
     // Construct a per-request Handler by capturing Hono's `c` and
-    // `next` in a closure. Our core primitive takes (schemes,
-    // handler) — the handler here is "run the downstream chain via
+    // `next` in a closure. `auth.authenticate` is already curried on
+    // schemes — the handler here is "run the downstream chain via
     // Hono's next(), then return the resulting Response so our
     // middleware's return type matches."
-    const handler = auth.authenticate(schemes, async () => {
+    const handler = auth.authenticate(async () => {
       await next();
 
       // Hono's compose already caught anything a downstream handler
