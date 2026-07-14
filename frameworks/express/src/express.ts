@@ -148,7 +148,10 @@ export function authenticate<TSubject>(
  *
  * app.get('/me', (_req, res) => res.json(auth.getSubject()))
  * app.get('/admin', () => {
- *   throw new ForbiddenError('admin scope required', { scope: ['admin'] })
+ *   throw new ForbiddenError('admin scope required', {
+ *     code: 'insufficient_scope',
+ *     scope: ['admin'],
+ *   })
  * })
  *
  * // must come after routes:

@@ -51,7 +51,10 @@ import type { Middleware as H3Middleware } from 'h3'
  *
  * app.on('GET', '/me', () => auth.getSubject())
  * app.on('GET', '/admin', () => {
- *   throw new ForbiddenError('admin scope required', { scope: ['admin'] })
+ *   throw new ForbiddenError('admin scope required', {
+ *     code: 'insufficient_scope',
+ *     scope: ['admin'],
+ *   })
  * })
  * ```
  */

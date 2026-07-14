@@ -30,8 +30,9 @@ import type {
  *
  * `scheme` is retained (not just its name) so that when downstream throws
  * `AuthError`, the middleware can ask the *same* scheme that authenticated
- * to translate the error into a scheme-appropriate challenge (e.g. Bearer's
- * `insufficient_scope` on a `ForbiddenError`).
+ * to translate the error into a scheme-appropriate challenge (e.g. Bearer
+ * building a `Bearer realm="...", error="..."` header from an
+ * `UnauthorizedError` or `ForbiddenError`).
  */
 type StoreEntry<TSubject> = {
   subject: TSubject

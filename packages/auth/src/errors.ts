@@ -108,8 +108,8 @@ export class UnauthorizedError extends AuthError {
  * Options for constructing a {@link ForbiddenError}. Adds `scope` to
  * the base `AuthErrorInit` — a list of scope tokens the request would
  * need to satisfy. Schemes that support scoped authorization (Bearer,
- * RFC 6750) use it to compose the `scope` parameter on their
- * `insufficient_scope` challenge.
+ * RFC 6750) surface it as the `scope` parameter on the
+ * `WWW-Authenticate` challenge.
  */
 export type ForbiddenErrorInit = AuthErrorInit & {
   scope?: string[]
@@ -119,8 +119,10 @@ export type ForbiddenErrorInit = AuthErrorInit & {
  * 403 Forbidden. Thrown from a downstream handler to signal that the
  * authenticated subject is not permitted to perform the requested
  * action. Carries an optional `scope` list — the tokens that would
- * satisfy the request. Bearer surfaces this as the `scope` parameter
- * on its `insufficient_scope` challenge (RFC 6750 §3).
+ * satisfy the request — and (via `AuthErrorInit`) an optional `code`.
+ * For a Bearer 403 that is specifically a scope issue, set
+ * `{ code: 'insufficient_scope', scope: [...] }` (RFC 6750 §3);
+ * bare `new ForbiddenError()` emits a 403 with no `error` param.
  */
 export class ForbiddenError extends AuthError {
   readonly scope?: string[]

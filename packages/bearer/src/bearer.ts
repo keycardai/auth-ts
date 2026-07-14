@@ -158,17 +158,14 @@ export function bearer<TSubject, TContext = void>(
      * return `undefined` and the caller emits the response without a
      * `WWW-Authenticate` header.
      *
-     * Every RFC 6750 §3 auth-param is populated uniformly regardless of
-     * status — the only status-dependent behavior is the default
-     * `error` code:
-     * - `err.code` (if set) wins.
-     * - Otherwise, 403 defaults to `insufficient_scope` (RFC 6750 §3).
-     * - 401 has no default: a bare 401 with no code emits just
-     *   `Bearer realm="..."`, matching RFC 6750 §3 ("SHOULD NOT include
-     *   an error code" when no auth info was sent).
-     *
-     * `err.message` surfaces as `error_description`, and `err.scope`
-     * (duck-typed from `ForbiddenError`) joins into the `scope` param.
+     * All RFC 6750 §3 auth-params are composed uniformly from the
+     * error, regardless of status — nothing is inferred:
+     * - `err.code` → `error=` (unset means no `error` param, matching
+     *   §3's "SHOULD NOT include an error code" guidance when no auth
+     *   info was sent, and giving 403 callers explicit control over
+     *   whether it's `insufficient_scope` vs some other cause).
+     * - `err.message` → `error_description=`.
+     * - `err.scope` (duck-typed from `ForbiddenError`) → `scope=`.
      */
     challenge(err) {
       const status = err?.status ?? 401
@@ -178,8 +175,7 @@ export function bearer<TSubject, TContext = void>(
 
       const params: Record<string, string> = { ...baseParams }
 
-      const code = err?.code ?? (status === 403 ? 'insufficient_scope' : undefined)
-      if (code) params.error = code
+      if (err?.code) params.error = err.code
       if (err?.message) params.error_description = err.message
 
       const scope = (err as { scope?: unknown } | undefined)?.scope

@@ -15,8 +15,8 @@
  * 1. **After `await next()`, inspect `c.error`.** If Hono caught an
  *    `AuthError`, we re-throw it from inside our closure so our core
  *    middleware's `AuthError` catch sees it and produces the right
- *    response (e.g. a 403 with the Bearer `insufficient_scope`
- *    challenge).
+ *    response (e.g. a 403 with a Bearer challenge on the
+ *    `WWW-Authenticate` header).
  *
  * 2. **Explicitly assign `c.res = response` at the end.** Just
  *    returning a Response from the outer middleware isn't enough:
@@ -62,7 +62,10 @@ import type { MiddlewareHandler } from 'hono'
  *
  * app.get('/me', (c) => c.json(auth.getSubject()))
  * app.get('/admin', () => {
- *   throw new ForbiddenError('admin scope required', { scope: ['admin'] })
+ *   throw new ForbiddenError('admin scope required', {
+ *     code: 'insufficient_scope',
+ *     scope: ['admin'],
+ *   })
  * })
  * ```
  */

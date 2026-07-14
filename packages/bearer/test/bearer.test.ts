@@ -157,10 +157,13 @@ function wwwAuth(response: Response | undefined): string | null {
 }
 
 describe('bearer — challenge', () => {
-  it('emits insufficient_scope with scope when scope is provided', () => {
+  it('emits insufficient_scope with scope when caller sets both', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const response = scheme.challenge!(
-      new ForbiddenError(undefined, { scope: ['admin', 'write'] }),
+      new ForbiddenError(undefined, {
+        code: 'insufficient_scope',
+        scope: ['admin', 'write'],
+      }),
     )
     expect(response?.status).toBe(403)
     expect(wwwAuth(response)).toBe(
@@ -168,19 +171,32 @@ describe('bearer — challenge', () => {
     )
   })
 
-  it('omits scope param when scope is missing', () => {
+  it('emits bare Bearer challenge for 403 with no code (no default)', () => {
+    // 403 does NOT default to insufficient_scope — RFC 6750 §3 makes
+    // the error param optional, and a Bearer 403 isn't always a scope
+    // issue (IP/tenant restrictions, feature flags, etc.). Caller opts
+    // in explicitly with `code: 'insufficient_scope'`.
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const response = scheme.challenge!(new ForbiddenError())
     expect(response?.status).toBe(403)
-    expect(wwwAuth(response)).toBe(
-      'Bearer realm="api", error="insufficient_scope"',
+    expect(wwwAuth(response)).toBe('Bearer realm="api"')
+  })
+
+  it('emits scope on a 403 even when no code is set', () => {
+    const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
+    const response = scheme.challenge!(
+      new ForbiddenError(undefined, { scope: ['admin'] }),
     )
+    expect(wwwAuth(response)).toBe('Bearer realm="api", scope="admin"')
   })
 
   it('omits scope param when scope is an empty array', () => {
     const scheme = bearer<User>({ realm: 'api', verify: async () => alice })
     const response = scheme.challenge!(
-      new ForbiddenError(undefined, { scope: [] }),
+      new ForbiddenError(undefined, {
+        code: 'insufficient_scope',
+        scope: [],
+      }),
     )
     expect(wwwAuth(response)).not.toContain('scope=')
   })
@@ -188,7 +204,10 @@ describe('bearer — challenge', () => {
   it('omits realm param when realm is not configured', () => {
     const scheme = bearer<User>({ verify: async () => alice })
     const response = scheme.challenge!(
-      new ForbiddenError(undefined, { scope: ['admin'] }),
+      new ForbiddenError(undefined, {
+        code: 'insufficient_scope',
+        scope: ['admin'],
+      }),
     )
     expect(wwwAuth(response)).not.toContain('realm=')
   })
