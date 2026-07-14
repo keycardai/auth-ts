@@ -31,6 +31,7 @@
 
 import type { Scheme } from '@keycardai/auth-core'
 import { bearer } from '@keycardai/auth-http-bearer'
+import { fetchAuthorizationServerMetadata } from '@keycardai/oauth/discovery'
 
 /**
  * The standard RFC 7519 §4.1 registered JWT claims, plus an escape
@@ -140,9 +141,12 @@ function buildBearer<TSubject>(
 ): Scheme<TSubject, JwtClaims> {
   return bearer<TSubject, JwtClaims>({
     verify: async () => {
-      throw new Error(
-        '@keycardai/auth-via: JWKS verification not yet integrated — the JWT verifier dependency is pending',
-      )
+      const metadata = await fetchAuthorizationServerMetadata("https://www.example.com");
+      console.log(metadata);
+
+      //throw new Error(
+      //  '@keycardai/auth-via: JWKS verification not yet integrated — the JWT verifier dependency is pending',
+      //)
     },
   })
 }

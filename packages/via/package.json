@@ -22,6 +22,9 @@
     "typecheck": "tsc -b",
     "test": "vitest --passWithNoTests"
   },
+  "dependencies": {
+    "@keycardai/oauth": "file:../../../sdk/packages/oauth"
+  },
   "peerDependencies": {
     "@keycardai/auth-core": "*",
     "@keycardai/auth-http-bearer": "*"
