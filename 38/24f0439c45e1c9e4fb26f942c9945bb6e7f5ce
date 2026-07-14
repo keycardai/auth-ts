@@ -1,0 +1,31 @@
+frameworks/hono/test/hono.test.ts
+  s_0e4ed8f334bce3::t_a6d14c2d7d16da 31-39
+  s_0e4ed8f334bce3::t_1bc6c7654d37b1 9
+frameworks/h3/test/h3.test.ts
+  s_0e4ed8f334bce3::t_699dd09936ab09 31-39
+  s_0e4ed8f334bce3::t_489f412ec6d9bc 9
+packages/auth/src/index.ts
+  s_0e4ed8f334bce3::t_6209f1fab350b6 30
+  s_0e4ed8f334bce3::t_3cb89cded04de3 140-142,145-167
+  s_0e4ed8f334bce3::t_39ea1f46b03eac 94-108
+  s_0e4ed8f334bce3::t_831ee877ce5100 168
+frameworks/express/test/express.test.ts
+  s_0e4ed8f334bce3::t_cc058e685fa8e9 35-43
+  s_0e4ed8f334bce3::t_11355ae6834b97 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.13",
+  "base_commit_sha": "3824f0439c45e1c9e4fb26f942c9945bb6e7f5ce",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
