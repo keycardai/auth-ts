@@ -124,8 +124,8 @@ export function bearer<TSubject, TContext = void>(
       // internal `code`.
       const token = (match[1] ?? '').trim()
       if (token.length === 0) {
-        throw new UnauthorizedError('empty bearer token', {
-          code: 'invalid_token',
+        throw new UnauthorizedError('Missing bearer token', {
+          code: 'invalid_request',
         })
       }
 

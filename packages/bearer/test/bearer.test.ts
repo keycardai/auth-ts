@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { bearer } from '../src/bearer.js'
 
 type User = { id: string; name: string }
-const alice: User = { id: 'a1', name: 'Alice' }
+const alice: User = { id: '248289761001', name: 'Jane Doe' }
 
 function bearerReq(headerValue?: string): Request {
   const headers: Record<string, string> = {}
@@ -27,7 +27,7 @@ async function catchThrown<T>(promise: Promise<T>): Promise<unknown> {
 describe('bearer — request parsing', () => {
   it('returns undefined (fast path) when Authorization header is missing', async () => {
     const scheme = bearer<User>({
-      realm: 'api',
+      realm: 'example',
       verify: async () => alice,
     })
     const result = await scheme.authenticate(bearerReq())
@@ -36,18 +36,18 @@ describe('bearer — request parsing', () => {
 
   it('returns undefined when Authorization uses a different scheme', async () => {
     const scheme = bearer<User>({
-      realm: 'api',
+      realm: 'example',
       verify: async () => alice,
     })
     const result = await scheme.authenticate(
-      bearerReq('Basic dXNlcjpwYXNz'),
+      bearerReq('Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=='),
     )
     expect(result).toBeUndefined()
   })
 
   it('throws with code=invalid_token when token is empty', async () => {
     const scheme = bearer<User>({
-      realm: 'api',
+      realm: 'example',
       verify: async () => alice,
     })
     const err = await catchThrown(
@@ -55,7 +55,7 @@ describe('bearer — request parsing', () => {
     )
     expect(err).toBeInstanceOf(UnauthorizedError)
     expect((err as UnauthorizedError).code).toBe(
-      'invalid_token',
+      'invalid_request',
     )
   })
 })
