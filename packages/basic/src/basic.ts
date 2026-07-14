@@ -14,14 +14,15 @@
  * rejection with `null`/`undefined` or by throwing.
  */
 
-import { challengeResponse, UnauthorizedError } from '@keycardai/auth'
+import { UnauthorizedError } from '@keycardai/auth'
 import type {
-  Challenge,
   Scheme,
   SchemeResult,
   Verified,
   VerifyContext,
 } from '@keycardai/auth'
+import { challengeResponse } from '@keycardai/http-auth'
+import type { Challenge } from '@keycardai/http-auth'
 
 /**
  * Matches the `Authorization` header value for the Basic scheme.

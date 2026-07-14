@@ -2,12 +2,6 @@ import type { AuthError } from './errors.js'
 
 export type Handler = (req: Request) => Response | Promise<Response>
 
-export type Challenge = {
-  scheme: string
-  params?: Record<string, string>
-  token68?: string
-}
-
 /**
  * A scheme's successful authentication result — a subject with optional
  * scheme-specific context. Failure paths do NOT return this shape; they

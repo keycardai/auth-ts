@@ -16,13 +16,14 @@
  * context payload).
  */
 
-import { challengeResponse, UnauthorizedError } from '@keycardai/auth'
+import { UnauthorizedError } from '@keycardai/auth'
 import type {
   Scheme,
   SchemeResult,
   Verified,
   VerifyContext,
 } from '@keycardai/auth'
+import { challengeResponse } from '@keycardai/http-auth'
 
 /**
  * Matches the `Authorization` header value for the Bearer scheme.

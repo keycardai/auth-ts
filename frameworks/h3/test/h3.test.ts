@@ -1,9 +1,6 @@
-import {
-  challengeResponse,
-  createAuth,
-  ForbiddenError,
-} from '@keycardai/auth'
+import { createAuth, ForbiddenError } from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
+import { challengeResponse } from '@keycardai/http-auth'
 import { H3 } from 'h3'
 import { describe, expect, it } from 'vitest'
 import { authenticate } from '../src/h3.js'

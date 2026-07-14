@@ -23,6 +23,7 @@
     "test": "vitest --passWithNoTests"
   },
   "peerDependencies": {
-    "@keycardai/auth": "*"
+    "@keycardai/auth": "*",
+    "@keycardai/http-auth": "*"
   }
 }

@@ -1,9 +1,6 @@
-import {
-  challengeResponse,
-  createAuth,
-  ForbiddenError,
-} from '@keycardai/auth'
+import { createAuth, ForbiddenError } from '@keycardai/auth'
 import type { Scheme, SchemeResult } from '@keycardai/auth'
+import { challengeResponse } from '@keycardai/http-auth'
 import express from 'express'
 import type { Express } from 'express'
 import type { AddressInfo } from 'node:net'

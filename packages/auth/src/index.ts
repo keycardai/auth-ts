@@ -1,6 +1,5 @@
 export type {
   Handler,
-  Challenge,
   SchemeResult,
   VerifyContext,
   Verified,
@@ -21,10 +20,3 @@ export {
 } from './errors.js'
 
 export { createAuth } from './createAuth.js'
-
-export {
-  challengeResponse,
-  composeChallenges,
-  formatChallenge,
-  quoteString,
-} from './challenge.js'

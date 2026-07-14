@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { challengeResponse } from '../src/challenge.js'
 import { createAuth } from '../src/createAuth.js'
 import {
   AuthError,
@@ -7,10 +6,26 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from '../src/errors.js'
-import type { Challenge, Scheme, SchemeResult } from '../src/types.js'
+import type { Scheme, SchemeResult } from '../src/types.js'
 
 type User = { id: string; name: string }
 const alice: User = { id: 'a1', name: 'Alice' }
+
+// Core's own tests avoid depending on @keycardai/http-auth (that would
+// make the runtime graph http-auth → auth *and* the test graph
+// auth-tests → http-auth). We build the WWW-Authenticate challenges
+// manually here — the values are trivial enough that we don't need
+// the composer's quoting logic.
+function authChallenge(wwwAuthenticate: string, init?: ResponseInit): Response {
+  return new Response(null, {
+    status: 401,
+    ...init,
+    headers: {
+      ...(init?.headers ?? {}),
+      'WWW-Authenticate': wwwAuthenticate,
+    },
+  })
+}
 
 function schemeThatSucceeds(
   subject: User = alice,
@@ -22,12 +37,12 @@ function schemeThatSucceeds(
   }
 }
 
-function schemeThatFails(challenge: Challenge): Scheme<User, unknown> {
+function schemeThatFails(wwwAuthenticate: string): Scheme<User, unknown> {
   // Fast-path: return undefined (no credentials attempted) and let
   // challenge() supply the Response the test expects on the aggregate.
   return {
     authenticate: async () => undefined,
-    challenge: () => challengeResponse([challenge]),
+    challenge: () => authChallenge(wwwAuthenticate),
   }
 }
 
@@ -43,24 +58,16 @@ function bearerLike(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => ({ subject: alice }),
     challenge: (err) => {
-      if (err.status === 401) {
-        return challengeResponse([
-          { scheme: 'Bearer', params: { realm, error: 'invalid_token' } },
-        ])
+      if (err?.status === 401) {
+        return authChallenge(
+          `Bearer realm="${realm}", error="invalid_token"`,
+        )
       }
-      if (err.status === 403) {
+      if (err?.status === 403) {
         const scope = (err as { scope?: string[] }).scope
-        return challengeResponse(
-          [
-            {
-              scheme: 'Bearer',
-              params: {
-                realm,
-                error: 'insufficient_scope',
-                ...(scope ? { scope: scope.join(' ') } : {}),
-              },
-            },
-          ],
+        const scopePart = scope?.length ? `, scope="${scope.join(' ')}"` : ''
+        return authChallenge(
+          `Bearer realm="${realm}", error="insufficient_scope"${scopePart}`,
           { status: 403 },
         )
       }
@@ -103,8 +110,8 @@ describe('createAuth — 401 emission', () => {
     const auth = createAuth<User>()
     const handler = auth.authenticate(
       [
-        schemeThatFails({ scheme: 'Bearer', params: { realm: 'api' } }),
-        schemeThatFails({ scheme: 'Basic', params: { realm: 'admin' } }),
+        schemeThatFails('Bearer realm="api"'),
+        schemeThatFails('Basic realm="admin"'),
       ],
       async () => new Response('should not reach'),
     )
@@ -119,8 +126,8 @@ describe('createAuth — 401 emission', () => {
     const auth = createAuth<User>()
     const handler = auth.authenticate(
       [
-        schemeThatFails({ scheme: 'Basic', params: { realm: 'a' } }),
-        schemeThatFails({ scheme: 'Bearer', params: { realm: 'b' } }),
+        schemeThatFails('Basic realm="a"'),
+        schemeThatFails('Bearer realm="b"'),
       ],
       async () => new Response('x'),
     )
@@ -134,8 +141,8 @@ describe('createAuth — 401 emission', () => {
     const auth = createAuth<User>()
     const handler = auth.authenticate(
       [
-        schemeThatFails({ scheme: 'Bearer' }),
-        schemeThatFails({ scheme: 'Basic' }),
+        schemeThatFails('Bearer'),
+        schemeThatFails('Basic'),
       ],
       async () => new Response('x'),
     )
@@ -155,9 +162,7 @@ describe('createAuth — undefined-return fast path (no credentials)', () => {
       authenticate: async () => undefined,
       challenge: (err) => {
         receivedErr = err
-        return challengeResponse([
-          { scheme: 'Bearer', params: { realm: 'api' } },
-        ])
+        return authChallenge('Bearer realm="api"')
       },
     }
     const auth = createAuth<User>()
@@ -221,7 +226,7 @@ describe('createAuth — fail-forward on scheme throw', () => {
     const handler = auth.authenticate(
       [
         schemeThatThrows(new Error('boom')),
-        schemeThatFails({ scheme: 'Basic', params: { realm: 'a' } }),
+        schemeThatFails('Basic realm="a"'),
       ],
       async () => new Response('x'),
     )
@@ -323,7 +328,7 @@ describe('createAuth — AuthError thrown from scheme.authenticate()', () => {
     const handler = auth.authenticate(
       [
         throwing,
-        schemeThatFails({ scheme: 'Basic', params: { realm: 'basic' } }),
+        schemeThatFails('Basic realm="basic"'),
       ],
       async () => new Response('never'),
     )
@@ -362,13 +367,8 @@ describe('createAuth — duck-typed AuthError interop', () => {
         throw new ThirdPartyError('nope')
       },
       challenge: (err) =>
-        err.status === 401
-          ? challengeResponse([
-              {
-                scheme: 'Bearer',
-                params: { realm: 'api', error: 'invalid_token' },
-              },
-            ])
+        err?.status === 401
+          ? authChallenge('Bearer realm="api", error="invalid_token"')
           : undefined,
     }
     const handler = auth.authenticate(
