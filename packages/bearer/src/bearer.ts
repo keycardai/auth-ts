@@ -124,7 +124,7 @@ export function bearer<TSubject, TContext = void>(
       // internal `code`.
       const token = (match[1] ?? '').trim()
       if (token.length === 0) {
-        throw new UnauthorizedError('Missing bearer token', {
+        throw new UnauthorizedError('Missing access token', {
           code: 'invalid_request',
         })
       }
@@ -138,7 +138,7 @@ export function bearer<TSubject, TContext = void>(
       // (`invalid_token`, `invalid_request`, `insufficient_scope`).
       const verified = await options.verify(token, { req })
       if (verified == null) {
-        throw new UnauthorizedError('invalid bearer token', {
+        throw new UnauthorizedError('Invalid access token', {
           code: 'invalid_token',
         })
       }
