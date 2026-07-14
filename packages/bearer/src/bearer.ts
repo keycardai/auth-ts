@@ -24,6 +24,7 @@ import type {
   VerifyContext,
 } from '@keycardai/auth'
 import { challengeResponse } from '@keycardai/http-auth'
+import type { Challenge } from '@keycardai/http-auth'
 
 /**
  * Matches the `Authorization` header value for the Bearer scheme.
@@ -147,77 +148,49 @@ export function bearer<TSubject, TContext = void>(
     },
 
     /**
-     * Translates an `AuthError` (or `undefined` for the "no
-     * credentials attempted" fast-path) into a Bearer-specific
-     * challenge per RFC 6750. Called by the middleware whenever
-     * `authenticate()` returned `undefined`, or `authenticate()` or a
-     * downstream handler threw an `AuthError`:
+     * Builds the Bearer challenge for an outgoing failure Response.
+     * Called by the middleware whenever `authenticate()` returned
+     * `undefined` (no credentials attempted) or an `AuthError` reached
+     * the response boundary.
      *
-     * - **`undefined` or 401 with no `code`** — emit the bare Bearer
-     *   challenge, omitting `error` (RFC 6750 §3: "the resource server
-     *   SHOULD NOT include an error code" when no auth info was sent).
-     * - **401 with a `code`** — emit `error="<code>"`. Bearer's own
-     *   throws use `invalid_token` (RFC 6750 §3.1); users can throw
-     *   with any RFC 6750 error value. `Error.message`, when present,
-     *   surfaces as `error_description`.
-     * - **403** — emit `error="insufficient_scope"` by default (RFC
-     *   6750 §3); overridable via `err.code`. Populates `scope` from
-     *   `err.scope` if provided (see `ForbiddenError`).
-     * - **Other statuses** — return `undefined`; the caller falls back
-     *   to emitting the response with no `WWW-Authenticate` header.
+     * Bearer speaks 401 (invalid/absent credentials) and 403
+     * (authenticated but under-privileged). For any other status, we
+     * return `undefined` and the caller emits the response without a
+     * `WWW-Authenticate` header.
+     *
+     * Every RFC 6750 §3 auth-param is populated uniformly regardless of
+     * status — the only status-dependent behavior is the default
+     * `error` code:
+     * - `err.code` (if set) wins.
+     * - Otherwise, 403 defaults to `insufficient_scope` (RFC 6750 §3).
+     * - 401 has no default: a bare 401 with no code emits just
+     *   `Bearer realm="..."`, matching RFC 6750 §3 ("SHOULD NOT include
+     *   an error code" when no auth info was sent).
+     *
+     * `err.message` surfaces as `error_description`, and `err.scope`
+     * (duck-typed from `ForbiddenError`) joins into the `scope` param.
      */
     challenge(err) {
-      // Bare Bearer challenge: middleware handed us `undefined` (no
-      // credentials attempted), or the caller threw a 401 without a
-      // code. Both mean "no error code in the challenge" per RFC 6750
-      // §3.
-      if (!err || (err.status === 401 && !err.code)) {
-        return challengeResponse([
-          {
-            scheme: 'Bearer',
-            ...(Object.keys(baseParams).length > 0
-              ? { params: baseParams }
-              : {}),
-          },
-        ])
+      const status = err?.status ?? 401
+      if (status !== 401 && status !== 403) {
+        return undefined
       }
-      if (err.status === 401) {
-        // err.code is set (would have taken the bare branch otherwise).
-        const params: Record<string, string> = {
-          ...baseParams,
-          error: err.code as string,
-        }
-        // Surface user-supplied `Error.message` as `error_description`
-        // (RFC 6750 §3). Empty string (unset message) is falsy, so
-        // this naturally skips when no message was provided.
-        if (err.message) {
-          params.error_description = err.message
-        }
-        return challengeResponse([{ scheme: 'Bearer', params }])
+
+      const params: Record<string, string> = { ...baseParams }
+
+      const code = err?.code ?? (status === 403 ? 'insufficient_scope' : undefined)
+      if (code) params.error = code
+      if (err?.message) params.error_description = err.message
+
+      const scope = (err as { scope?: unknown } | undefined)?.scope
+      if (Array.isArray(scope) && scope.length > 0) {
+        params.scope = scope.join(' ')
       }
-      if (err.status === 403) {
-        // Default 403 error code per RFC 6750 §3; caller can override
-        // by setting `code` on the ForbiddenError.
-        const params: Record<string, string> = {
-          ...baseParams,
-          error: err.code ?? 'insufficient_scope',
-        }
-        if (err.message) {
-          params.error_description = err.message
-        }
-        // Read scope from a ForbiddenError-shaped error. Duck-typed
-        // so third-party 403 errors that follow the same convention
-        // (a `scope` array on the error) participate without needing
-        // to subclass ForbiddenError.
-        const scope = (err as { scope?: unknown }).scope
-        if (Array.isArray(scope) && scope.length > 0) {
-          params.scope = scope.join(' ')
-        }
-        return challengeResponse([{ scheme: 'Bearer', params }], {
-          status: 403,
-        })
-      }
-      return undefined
+
+      const challenge: Challenge = { scheme: 'Bearer' }
+      if (Object.keys(params).length > 0) challenge.params = params
+
+      return challengeResponse([challenge], { status })
     },
   }
 }
