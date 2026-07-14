@@ -1,0 +1,81 @@
+packages/via/src/via.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 32
+packages/http/src/challenge.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 13
+packages/basic/src/basic.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 17-18,67
+frameworks/h3/package.json
+  s_0e4ed8f334bce3::t_064af6570f4425 30
+packages/bearer/package.json
+  s_0e4ed8f334bce3::t_064af6570f4425 26
+packages/core/src/errors.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1-132
+packages/bearer/tsconfig.json
+  s_0e4ed8f334bce3::t_75116f576287f2 9
+frameworks/h3/src/h3.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 2,23,41
+frameworks/h3/test/h3.test.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1-2
+frameworks/h3/tsconfig.json
+  s_0e4ed8f334bce3::t_75116f576287f2 9
+packages/via/package.json
+  s_0e4ed8f334bce3::t_064af6570f4425 26
+packages/core/src/index.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1-22
+packages/core/test/createAuth.test.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1-500
+packages/bearer/test/bearer.test.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1
+packages/core/tsconfig.json
+  s_0e4ed8f334bce3::t_064af6570f4425 1-9
+frameworks/hono/tsconfig.json
+  s_0e4ed8f334bce3::t_75116f576287f2 9
+packages/basic/tsconfig.json
+  s_0e4ed8f334bce3::t_75116f576287f2 9
+packages/core/src/types.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1-82
+frameworks/hono/src/hono.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 2,33-34,52
+frameworks/express/src/express.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 2,53-54,138
+packages/basic/test/basic.test.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1
+frameworks/hono/test/hono.test.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1-2
+packages/basic/package.json
+  s_0e4ed8f334bce3::t_064af6570f4425 26
+packages/bearer/src/bearer.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 19-20,80
+frameworks/express/package.json
+  s_0e4ed8f334bce3::t_064af6570f4425 31
+packages/core/package.json
+  s_0e4ed8f334bce3::t_064af6570f4425 1-25
+packages/core/src/createAuth.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1-302
+frameworks/hono/package.json
+  s_0e4ed8f334bce3::t_064af6570f4425 30
+frameworks/express/test/express.test.ts
+  s_0e4ed8f334bce3::t_064af6570f4425 1-2
+packages/via/tsconfig.json
+  s_0e4ed8f334bce3::t_75116f576287f2 9
+frameworks/express/tsconfig.json
+  s_0e4ed8f334bce3::t_75116f576287f2 9
+package-lock.json
+  s_0e4ed8f334bce3::t_bbdc9297399933 31,44,57,183-184,3508,3516,3525,3529-3533,3544
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.13",
+  "base_commit_sha": "809d14e047983427ca6cad47b107bc67209ffea2",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
