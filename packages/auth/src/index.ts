@@ -33,8 +33,8 @@ import type {
   Handler,
   Scheme,
 } from '@keycardai/auth-core'
-import { via } from '@keycardai/auth-via'
-import type { JwtClaims } from '@keycardai/auth-via'
+import { Entity, via } from '@keycardai/auth-via'
+import type { AuthContext } from '@keycardai/auth-via'
 
 // Errors and the structural type-guard travel with the bundle — these
 // are the pieces users interact with in their route handlers. Anyone
@@ -51,7 +51,12 @@ export type {
   AuthErrorInit,
   ForbiddenErrorInit,
 } from '@keycardai/auth-core'
-export type { JwtClaims } from '@keycardai/auth-via'
+// `Entity` (subject) and `AuthContext` (authentication artifact)
+// come from `@keycardai/auth-via` — via owns the identity-provider
+// abstraction. Re-exported here so a typical bundle-only app has a
+// single import surface.
+export { Entity } from '@keycardai/auth-via'
+export type { AuthContext, EntityType } from '@keycardai/auth-via'
 
 /**
  * Options for the bundle's `createAuth`. Extends core's
@@ -75,35 +80,38 @@ export type CreateAuthOptions = CoreCreateAuthOptions & {
  * The bundle's `Auth` shape. Same surface as core's `Auth`, but with
  * `authenticate` curried — the schemes are wired at construction
  * time so callers only supply the downstream handler.
+ *
+ * Defaults `TSubject` to `Entity` (via's identity abstraction) and
+ * `getContext<T>()` to `AuthContext`. The generic on `TSubject` is
+ * kept so adapters and hand-rolled Auth wrappers can carry a
+ * different subject shape structurally.
  */
-export type Auth<TSubject> = {
+export type Auth<TSubject = Entity> = {
   authenticate(handler: Handler): Handler
   getSubject(): TSubject
   getScheme(): Scheme<TSubject, unknown>
-  getContext<T = JwtClaims>(): T | undefined
+  getContext<T = AuthContext>(): T | undefined
 }
 
 /**
  * Constructs an authentication instance pre-wired to an OIDC issuer.
- * Under the hood this instantiates a core `Auth` and hands it a
- * single JWKS-backed Bearer scheme built by `via`.
+ * Under the hood this instantiates a core `Auth<Entity>` and hands
+ * it the single JWKS-backed Bearer scheme built by `via`.
  *
- * `TSubject` defaults to `JwtClaims` — the resolved subject IS the
- * verified claims payload. Supply an explicit type parameter if
- * you're mapping claims into a narrower shape somewhere upstream
- * (custom `verify`, downstream projection, etc.).
+ * The resolved subject is always an `Entity` — via's normalized
+ * "user or application" identity. Raw JWT claims (when the caller
+ * needs scheme-specific data) live on `AuthContext.raw` and can be
+ * cast to `JWTClaims` from `@keycardai/oauth/jwt/signer`.
  */
-export function createAuth<TSubject = JwtClaims>(
-  options: CreateAuthOptions,
-): Auth<TSubject> {
+export function createAuth(options: CreateAuthOptions): Auth<Entity> {
   // exactOptionalPropertyTypes: only pass onError if the caller
   // actually set one; passing `onError: undefined` would fail the
   // type check against `CoreCreateAuthOptions`.
-  const auth = coreCreateAuth<TSubject>(
+  const auth = coreCreateAuth<Entity>(
     options.onError !== undefined ? { onError: options.onError } : {},
   )
 
-  const schemes = via<TSubject>({
+  const schemes = via({
     issuer: options.issuer,
     ...(options.audience !== undefined ? { audience: options.audience } : {}),
     schemes: ['bearer'] as const,
@@ -113,6 +121,6 @@ export function createAuth<TSubject = JwtClaims>(
     authenticate: (handler) => auth.authenticate(schemes, handler),
     getSubject: () => auth.getSubject(),
     getScheme: () => auth.getScheme(),
-    getContext: <T = JwtClaims>() => auth.getContext<T>(),
+    getContext: <T = AuthContext>() => auth.getContext<T>(),
   }
 }
