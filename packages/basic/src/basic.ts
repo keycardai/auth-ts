@@ -142,19 +142,21 @@ export function basic<TSubject, TContext = void>(
     },
 
     /**
-     * Emits the Basic challenge for 401 responses. RFC 7617 doesn't
-     * define scheme-specific error codes (unlike Bearer's
-     * `invalid_token` / `insufficient_scope`), so we emit the same
-     * plain challenge regardless of failure cause — realm, optional
-     * charset, and nothing else.
+     * Emits the Basic challenge for 401 responses (or the "no
+     * credentials attempted" fast-path, when the middleware calls
+     * with `err === undefined`). RFC 7617 doesn't define scheme-
+     * specific error codes (unlike Bearer's `invalid_token` /
+     * `insufficient_scope`), so we emit the same plain challenge
+     * regardless of failure cause — realm, optional charset, and
+     * nothing else.
      *
-     * Returns `undefined` for non-401 statuses (e.g. a downstream
-     * handler throws `ForbiddenError`): RFC 7235 doesn't require
-     * `WWW-Authenticate` on 403 and Basic has nothing meaningful to
-     * add there.
+     * Returns `undefined` for non-401 AuthError statuses (e.g. a
+     * downstream handler throws `ForbiddenError`): RFC 7235 doesn't
+     * require `WWW-Authenticate` on 403 and Basic has nothing
+     * meaningful to add there.
      */
     challenge(err) {
-      if (err.status === 401) return default401
+      if (!err || err.status === 401) return default401
       return undefined
     },
   }

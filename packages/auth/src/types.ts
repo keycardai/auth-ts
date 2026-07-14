@@ -47,12 +47,16 @@ export type Scheme<TSubject, TContext = void> = {
     req: Request,
   ): Promise<SchemeResult<TSubject, TContext> | undefined>
   /**
-   * Given an `AuthError`, return the Response that describes the
-   * failure. Called by the middleware in two situations:
-   * - during scheme iteration, once per failing scheme (the returned
-   *   responses are aggregated — see the middleware's `run`);
+   * Given an `AuthError` (or `undefined` for the fast-path "no
+   * credentials attempted" case), return the Response that describes
+   * the failure. Called by the middleware in three situations:
+   * - during scheme iteration when the scheme returned `undefined`
+   *   from `authenticate()` — `err` is `undefined`. Treat as
+   *   "unauthenticated, no credentials were sent."
+   * - during scheme iteration when the scheme threw a 4xx
+   *   `AuthError` — `err` is that error.
    * - on a downstream throw of `AuthError` (called on the successful
-   *   scheme; its Response is used directly).
+   *   scheme; its Response is used directly) — `err` is that error.
    *
    * Use the exported `challengeResponse(challenges, init?)` helper for
    * the common HTTP-standard case (401 with a `WWW-Authenticate`
@@ -60,7 +64,7 @@ export type Scheme<TSubject, TContext = void> = {
    * redirect-based schemes (OAuth, session), JSON error bodies, etc.
    * Return `undefined` to abstain from contributing.
    */
-  challenge?(err: AuthError): Response | undefined
+  challenge?(err: AuthError | undefined): Response | undefined
 }
 
 export type SchemeErrorEvent = {

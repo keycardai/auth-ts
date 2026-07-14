@@ -146,14 +146,15 @@ export function bearer<TSubject, TContext = void>(
     },
 
     /**
-     * Translates an `AuthError` into a Bearer-specific challenge per
-     * RFC 6750. Called by the middleware whenever `authenticate()` or a
-     * downstream handler throws:
+     * Translates an `AuthError` (or `undefined` for the "no
+     * credentials attempted" fast-path) into a Bearer-specific
+     * challenge per RFC 6750. Called by the middleware whenever
+     * `authenticate()` returned `undefined`, or `authenticate()` or a
+     * downstream handler threw an `AuthError`:
      *
-     * - **401 with no `code`** — emit the bare Bearer challenge,
-     *   omitting `error` (RFC 6750 §3: "the resource server SHOULD NOT
-     *   include an error code" when no auth info was sent). This is
-     *   the shape of the fast-path sentinel from the middleware.
+     * - **`undefined` or 401 with no `code`** — emit the bare Bearer
+     *   challenge, omitting `error` (RFC 6750 §3: "the resource server
+     *   SHOULD NOT include an error code" when no auth info was sent).
      * - **401 with a `code`** — emit `error="<code>"`. Bearer's own
      *   throws use `invalid_token` (RFC 6750 §3.1); users can throw
      *   with any RFC 6750 error value. `Error.message`, when present,
@@ -165,21 +166,25 @@ export function bearer<TSubject, TContext = void>(
      *   to emitting the response with no `WWW-Authenticate` header.
      */
     challenge(err) {
+      // Bare Bearer challenge: middleware handed us `undefined` (no
+      // credentials attempted), or the caller threw a 401 without a
+      // code. Both mean "no error code in the challenge" per RFC 6750
+      // §3.
+      if (!err || (err.status === 401 && !err.code)) {
+        return challengeResponse([
+          {
+            scheme: 'Bearer',
+            ...(Object.keys(baseParams).length > 0
+              ? { params: baseParams }
+              : {}),
+          },
+        ])
+      }
       if (err.status === 401) {
-        // No code → bare Bearer challenge (RFC 6750 §3).
-        if (!err.code) {
-          return challengeResponse([
-            {
-              scheme: 'Bearer',
-              ...(Object.keys(baseParams).length > 0
-                ? { params: baseParams }
-                : {}),
-            },
-          ])
-        }
+        // err.code is set (would have taken the bare branch otherwise).
         const params: Record<string, string> = {
           ...baseParams,
-          error: err.code,
+          error: err.code as string,
         }
         // Surface user-supplied `Error.message` as `error_description`
         // (RFC 6750 §3). Empty string (unset message) is falsy, so

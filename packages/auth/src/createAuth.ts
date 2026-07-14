@@ -15,7 +15,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { isAuthError, UnauthorizedError } from './errors.js'
+import { isAuthError } from './errors.js'
 import type {
   Auth,
   CreateAuthOptions,
@@ -23,18 +23,6 @@ import type {
   Scheme,
   SchemeErrorEvent,
 } from './types.js'
-
-/**
- * Shared, module-level sentinel error used when a scheme returns
- * `undefined` from `authenticate()` (the fast-path "no credentials
- * attempted" signal). Reusing one instance avoids per-request Error
- * allocation and stack-capture cost. Nothing consults its stack — the
- * scheme's `challenge(err)` only reads `status` and (optionally) `code`.
- * `code` is deliberately unset: schemes interpret the absence as
- * "no credentials attempted" (Bearer emits a bare challenge per
- * RFC 6750 §3).
- */
-const NO_CREDS_ERROR = new UnauthorizedError()
 
 /**
  * The value stashed in AsyncLocalStorage for the duration of a downstream
@@ -153,12 +141,11 @@ export function createAuth<TSubject>(
       }
 
       // Fast-path: scheme returned undefined to signal "no credentials
-      // attempted." Treated as equivalent to a thrown UnauthorizedError
-      // with no code, but without the throw. We call the scheme's
-      // challenge translator with a shared sentinel so nothing
-      // consumer-facing changes.
+      // attempted." Ask the scheme for a challenge with `err: undefined`
+      // — schemes handle that as the unauthenticated case (e.g. Bearer
+      // emits a bare challenge per RFC 6750 §3).
       if (result === undefined) {
-        const contribution = scheme.challenge?.(NO_CREDS_ERROR)
+        const contribution = scheme.challenge?.(undefined)
         if (contribution) contributions.push(contribution)
         continue
       }
