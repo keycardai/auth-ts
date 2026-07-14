@@ -1,0 +1,27 @@
+packages/via/src/index.ts
+  s_0e4ed8f334bce3::t_2c9df18f839665 1
+packages/via/src/via.ts
+  s_0e4ed8f334bce3::t_fe0f9ea67ae747 1-148
+packages/via/package.json
+  s_0e4ed8f334bce3::t_ff57b0f0d060a3 1-29
+packages/via/tsconfig.json
+  s_0e4ed8f334bce3::t_a8b9485ab5540b 1-10
+package-lock.json
+  s_0e4ed8f334bce3::t_dbdcdb0a1ddbf4 195-198,3532-3540
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.13",
+  "base_commit_sha": "48a7b330390933b59063ff5eef304e1435b6297d",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
