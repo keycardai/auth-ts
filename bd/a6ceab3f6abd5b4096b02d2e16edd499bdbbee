@@ -1,0 +1,25 @@
+packages/auth/src/index.ts
+  s_0e4ed8f334bce3::t_4b8417d052aa37 1-118
+packages/auth/package.json
+  s_0e4ed8f334bce3::t_71c4a7ad273b48 1-30
+packages/auth/tsconfig.json
+  s_0e4ed8f334bce3::t_f5598e1af6742d 1-14
+package-lock.json
+  s_0e4ed8f334bce3::t_81aa05717c25f0 183-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.13",
+  "base_commit_sha": "bda6ceab3f6abd5b4096b02d2e16edd499bdbbee",
+  "prompts": {},
+  "sessions": {
+    "s_0e4ed8f334bce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60daa862-68f3-4f88-b98e-31a802794507",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
