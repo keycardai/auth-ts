@@ -13,9 +13,21 @@ const app = new H3();
 
 app.use(authenticate(auth));
 
+const PLATONIC = [4, 6, 8, 12, 20];
+
+// curl -v http://localhost:3080
 // curl -v -H "Authorization: Bearer YOUR_TOKEN" http://localhost:3080
-app.get("/", (event) => {
-  return { message: "⚡️ Tadaa!" };
+app.get("/roll/:sides", (event) => {
+  const subject = auth.getSubject();
+  const context = auth.getContext();
+
+  const sides = parseInt(event.context.params.sides);
+  if (!PLATONIC.includes(sides) && !context.scope.includes('roll:non-platonic')) {
+    auth.requireScope(['roll:non-platonic']);
+  }
+
+  const result = 1 + Math.floor(Math.random() * sides);
+  return `Hello ${subject.name || subject.id}, 🎲 you rolled a ${result}!`;
 });
 
 serve(app, { port: 3080 });
