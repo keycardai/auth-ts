@@ -30,4 +30,4 @@ app.get("/roll/:sides", (event) => {
   return `Hello ${subject.name || subject.id}, 🎲 you rolled a ${result}!`;
 });
 
-serve(app, { port: 3080 });
+serve(app, { port: 3000 });
