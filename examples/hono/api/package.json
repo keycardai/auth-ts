@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.0.9",
+    "@keycardai/auth": "file:../../../packages/auth",
+    "@keycardai/hono-auth": "file:../../../frameworks/hono",
     "hono": "^4.12.30"
   }
 }
