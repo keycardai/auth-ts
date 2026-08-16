@@ -129,6 +129,68 @@ describe("createAuth — 401 emission", () => {
   });
 });
 
+describe("createAuth — merging non-WWW-Authenticate challenge headers", () => {
+  // A scheme whose challenge lives in its own header rather than in
+  // WWW-Authenticate. AAuth is the motivating case: it never conveys
+  // requirements via WWW-Authenticate, and its spec states that the
+  // two fields are independent and may both appear on one response.
+  function aauthLike(requirement: string): Scheme<User, unknown> {
+    return {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 401,
+          headers: {
+            "AAuth-Requirement": `requirement=${requirement}`,
+            "Signature-Error": "error=invalid_request",
+          },
+        }),
+    };
+  }
+
+  it("carries AAuth-Requirement from a scheme that is not listed first", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [schemeThatFails('Bearer realm="api"'), aauthLike("agent-token")],
+      async () => new Response("x"),
+    );
+    const res = await handler(req());
+    expect(res.status).toBe(401);
+    // Both challenges survive — neither scheme's is dropped because of
+    // where the caller listed it.
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api"');
+    expect(res.headers.get("AAuth-Requirement")).toBe("requirement=agent-token");
+    expect(res.headers.get("Signature-Error")).toBe("error=invalid_request");
+  });
+
+  it("carries WWW-Authenticate from a scheme listed after an AAuth-style one", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [aauthLike("auth-token"), schemeThatFails('Bearer realm="api"')],
+      async () => new Response("x"),
+    );
+    const res = await handler(req());
+    expect(res.headers.get("AAuth-Requirement")).toBe("requirement=auth-token");
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api"');
+  });
+
+  it("does not merge headers outside the challenge allowlist", async () => {
+    // Only list-valued challenge fields may be appended; comma-joining
+    // a singleton field like Content-Type would produce nonsense.
+    const auth = createAuth<User>();
+    const withBody = (type: string): Scheme<User, unknown> => ({
+      authenticate: async () => undefined,
+      challenge: () => new Response("{}", { status: 401, headers: { "Content-Type": type } }),
+    });
+    const handler = auth.authenticate(
+      [withBody("application/json"), withBody("application/problem+json")],
+      async () => new Response("x"),
+    );
+    const res = await handler(req());
+    expect(res.headers.get("Content-Type")).toBe("application/json");
+  });
+});
+
 describe("createAuth — undefined-return fast path (no credentials)", () => {
   it("passes undefined to scheme.challenge() for the fast-path signal", async () => {
     let receivedErr: unknown = "not-called";

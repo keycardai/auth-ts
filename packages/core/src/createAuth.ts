@@ -240,9 +240,9 @@ function isClientError(status: number): boolean {
  *   the aggregate-challenge model, and merging arbitrary responses is
  *   ambiguous. Caller controls precedence by listing preferred schemes
  *   first.
- * - **All 401** — merge WWW-Authenticate headers from all responses
- *   (comma-joined per RFC 7235 §4.1's `#challenge` production), keeping
- *   the first response's status/statusText/body and other headers.
+ * - **All 401** — merge each scheme's challenge headers (see
+ *   {@link MERGEABLE_CHALLENGE_HEADERS}), keeping the first response's
+ *   status/statusText/body and other headers.
  *
  * The first-response-wins-for-body rule matters for schemes that
  * include a body on their 401 (e.g. a JSON error object). Only one
@@ -259,11 +259,13 @@ function aggregateFailureResponse(contributions: readonly Response[]): Response 
   const first = contributions[0]!;
   if (contributions.length === 1) return first;
   // All 401 — merge headers. Start from the first response's headers,
-  // then append every subsequent response's WWW-Authenticate value.
+  // then append every subsequent response's challenge headers.
   const headers = new Headers(first.headers);
   for (let i = 1; i < contributions.length; i++) {
-    const value = contributions[i]!.headers.get("WWW-Authenticate");
-    if (value) headers.append("WWW-Authenticate", value);
+    for (const name of MERGEABLE_CHALLENGE_HEADERS) {
+      const value = contributions[i]!.headers.get(name);
+      if (value) headers.append(name, value);
+    }
   }
   return new Response(first.body, {
     status: 401,
@@ -271,6 +273,41 @@ function aggregateFailureResponse(contributions: readonly Response[]): Response 
     headers,
   });
 }
+
+/**
+ * Response headers carried across from every 401 contribution when
+ * several schemes fail, rather than only from the first.
+ *
+ * Merging is opt-in by name because it is only correct for fields
+ * that are lists: appending produces a comma-joined value, which is
+ * meaningful for a `#challenge` production and nonsense for a
+ * singleton field like `Content-Type`. Everything not named here comes
+ * from the first contribution alone.
+ *
+ * - `WWW-Authenticate` — RFC 7235 §4.1's `#challenge` list. This is
+ *   the original reason the merge exists: `[basic(), bearer()]` must
+ *   offer both challenges, not just the first.
+ * - `AAuth-Requirement` — AAuth's own challenge field. AAuth never
+ *   conveys requirements via `WWW-Authenticate`, and the specification
+ *   states the two are independent fields that a response MAY carry
+ *   together, so an AAuth scheme composed with Bearer has to
+ *   contribute alongside it rather than instead of it.
+ * - `Signature-Error`, `Accept-Signature-Scheme`, `Accept-Signature-Alg`
+ *   — the HTTP Message Signature companions to that challenge. They
+ *   say what went wrong and what would work instead, and are useless
+ *   if dropped because the signature scheme happened to be listed
+ *   second.
+ *
+ * A scheme emitting a header not on this list still has it honored
+ * when it is the only contributor, or the first.
+ */
+const MERGEABLE_CHALLENGE_HEADERS = [
+  "WWW-Authenticate",
+  "AAuth-Requirement",
+  "Signature-Error",
+  "Accept-Signature-Scheme",
+  "Accept-Signature-Alg",
+] as const;
 
 /**
  * The default `onError` hook. Fires when a scheme throws an unexpected
