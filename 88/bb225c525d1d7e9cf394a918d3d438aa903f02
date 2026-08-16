@@ -1,0 +1,14 @@
+examples/h3/http-bearer/server.ts
+  h_e96400b5b9f79e 14-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "88bb225c525d1d7e9cf394a918d3d438aa903f02",
+  "prompts": {},
+  "humans": {
+    "h_e96400b5b9f79e": {
+      "author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
