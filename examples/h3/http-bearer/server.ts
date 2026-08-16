@@ -11,6 +11,12 @@ const auth = createAuth({
 
 const app = new H3();
 
+app.use("/.well-known/oauth-protected-resource/**", (event) => {
+  return {
+    resource: "http://localhost:3000/"
+  }
+});
+
 app.use(authenticate(auth));
 
 const PLATONIC = [4, 6, 8, 12, 20];
