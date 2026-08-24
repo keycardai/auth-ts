@@ -1,0 +1,30 @@
+examples/h3/aauth/env.ts
+  s_e4d56563899cf5::t_2a9f9f4de09b5f 1-41
+examples/h3/aauth/agent.ts
+  s_e4d56563899cf5::t_79c13b7162b32e 22,25-31
+  s_e4d56563899cf5::t_02c2e8ce20aa1f 20
+examples/h3/aauth/server.ts
+  s_e4d56563899cf5::t_02c2e8ce20aa1f 18
+  s_e4d56563899cf5::t_d35f3e8a1268e2 43-48,50-51
+  s_e4d56563899cf5::t_e81fec3a1fdd37 69-71
+examples/h3/aauth/demo-ap.ts
+  s_e4d56563899cf5::t_11648e5c37ac62 28-32,55-56
+examples/h3/aauth/README.md
+  s_e4d56563899cf5::t_57e49f9fe50c9b 10-15,19-20,23-36,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9a50c18a7be776d09c2974e9cfd637be4cbccd50",
+  "prompts": {},
+  "sessions": {
+    "s_e4d56563899cf5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58c21e1c-37d6-4266-ba80-08a74d3e560e",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
