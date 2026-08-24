@@ -78,7 +78,7 @@ const scheme = aauth<Agent, AAuthCredential>({
     // only meaningful relative to the agent provider that issued it,
     // and any provider can mint any `sub` in its own namespace.
     if (credential.claims.iss !== AP_ISSUER) return null;
-    if (!ALLOWED.has(credential.claims.sub)) return null;
+    //if (!ALLOWED.has(credential.claims.sub)) return null;
 
     return {
       subject: { id: credential.claims.sub, provider: credential.claims.iss },
