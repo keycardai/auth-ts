@@ -1,20 +1,23 @@
 /**
- * A stand-in agent provider, so the example runs with no external
- * dependencies.
+ * Agent-side configuration for the example.
  *
- * In a real deployment the agent provider is a separate service: the
- * agent enrolls with it, proves itself by some platform-specific
- * mechanism, and receives an agent token binding its signing key to an
- * `aauth:local@domain` identifier. The resource never talks to the
- * agent directly about keys — it discovers them at
- * `{iss}/.well-known/aauth-agent.json`.
+ * The agent provider is a separate service: the agent enrolls with it,
+ * proves itself by some platform-specific mechanism, and receives an
+ * agent token binding its signing key to an `aauth:local@domain`
+ * identifier. The resource never asks the agent about keys — it
+ * discovers them at `{iss}/.well-known/aauth-agent.json` over HTTPS.
  *
- * Here both halves live in this file: the resource serves the AP's
- * metadata from memory (see `apFetch`), and the agent mints its own
- * token with the AP's private key. That is a demo shortcut and nothing
- * else — an agent that can sign its own agent tokens is its own agent
- * provider, which is a real AAuth deployment shape (see the
- * bootstrapping draft) but not the one being illustrated.
+ * That discovery is now a real network fetch. This file used to export
+ * an `apFetch` that answered it from memory, which made the example
+ * self-contained at the cost of a nasty failure mode: any URL the stub
+ * did not recognize came back as a synthetic `404`, indistinguishable
+ * from a real one and pointing at a URL that was perfectly correct. It
+ * is gone.
+ *
+ * What remains is the self-hosted-agent-provider case: an agent that
+ * signs its own agent tokens, which is a legitimate AAuth deployment
+ * shape (see the bootstrapping draft). {@link mintAgentToken} does that
+ * signing, and it only verifies if `AP_ISSUER` publishes the key below.
  *
  * ⚠️ The key pair below is a fixed, published, throwaway demo key,
  * committed so the server and the agent script agree without a
@@ -42,49 +45,39 @@ const AP_PRIVATE_JWK = {
 /**
  * The agent provider's identifier.
  *
+ * This is fetched for real: the resource resolves
+ * `{AP_ISSUER}/.well-known/aauth-agent.json` over HTTPS and follows its
+ * `jwks_uri`. So it has to be a host that actually answers — point it
+ * at your agent provider with `AP_ISSUER=https://ap.yourdomain`.
+ *
+ * The default is the reserved `ap.example`, which resolves nowhere. The
+ * example therefore does not run out of the box; that is the cost of
+ * dropping the in-process stub, and the failure is a DNS error naming
+ * the host rather than a misleading 404.
+ *
  * AAuth server identifiers must be a bare https origin — no port, no
- * path, no trailing slash — so `http://localhost:3000` could not be
- * one even if we wanted to host the AP alongside the resource. That
- * constraint is why this example serves the AP's documents through an
- * in-process `fetch` rather than over the wire.
+ * path, no trailing slash — so `http://localhost:3000` cannot be one.
+ * A locally-hosted AP needs real DNS and a certificate the resource
+ * trusts.
  */
-export const AP_ISSUER = "https://ap.example";
+export const AP_ISSUER = process.env["AP_ISSUER"] ?? "https://ap.example";
 
 /** The resource's own identifier, as it would appear in a token's `aud`. */
 export const RESOURCE = "https://api.example";
 
 /**
- * A `fetch` that answers for the demo agent provider and refuses
- * everything else.
- *
- * Pass it to `JwksKeyResolver` in place of the global. A real resource
- * omits this entirely and lets the resolver make ordinary HTTPS
- * requests — though supplying a `fetch` remains the hook for enforcing
- * an egress policy, which is the other reason the option exists.
- */
-export const apFetch: typeof globalThis.fetch = async (input) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-
-  if (url === `${AP_ISSUER}/.well-known/aauth-agent.json`) {
-    // `issuer` is REQUIRED and must match the URL the document was
-    // fetched from. The resolver rejects a document without it, which
-    // is what stops an attacker serving metadata for a domain they do
-    // not control.
-    return json({ issuer: AP_ISSUER, jwks_uri: `${AP_ISSUER}/jwks.json` });
-  }
-  if (url === `${AP_ISSUER}/jwks.json`) {
-    return json({ keys: [AP_PUBLIC_JWK] });
-  }
-  return new Response(null, { status: 404 });
-};
-
-/**
  * Mint an agent token binding `agentKey` to `subject`.
  *
- * This is the agent provider's job, reproduced here so the example is
- * self-contained. Note `cnf.jwk`: it is what ties the token to the
- * agent's signing key, and it is why a stolen token is useless — the
- * resource verifies the request's HTTP signature against this key.
+ * This is the agent provider's job. It is reproduced here for the
+ * self-hosted case — an agent that signs its own agent tokens is its
+ * own agent provider, which is a real AAuth deployment shape — and it
+ * only works if `AP_ISSUER` actually publishes `demo-ap-1` in its JWKS.
+ * Against someone else's agent provider, you enroll and receive a token
+ * from them instead, and this function is not the path.
+ *
+ * Note `cnf.jwk`: it is what ties the token to the agent's signing key,
+ * and it is why a stolen token is useless — the resource verifies the
+ * request's HTTP signature against this key.
  */
 export async function mintAgentToken(
   subject: string,
@@ -113,11 +106,6 @@ export async function mintAgentToken(
   return `${signingInput}.${b64uBytes(signature)}`;
 }
 
-function json(value: unknown): Response {
-  return new Response(JSON.stringify(value), {
-    headers: { "content-type": "application/json" },
-  });
-}
 
 function b64u(text: string): string {
   return b64uBytes(new TextEncoder().encode(text));

@@ -6,11 +6,21 @@ The agent holds a signing key its agent provider vouched for, and signs every re
 
 ## Run it
 
+This example resolves the agent provider's keys over the real network,
+so it needs an agent provider that actually answers. Point it at one:
+
 ```sh
 npm install
-npm start        # resource on :3000 (override with PORT)
-npm run agent    # a signed request
+AP_ISSUER=https://ap.yourdomain npm start   # resource on :3000 (override with PORT)
+AP_ISSUER=https://ap.yourdomain npm run agent
 ```
+
+The default `AP_ISSUER` is the reserved `https://ap.example`, which
+resolves nowhere — you will get `ENOTFOUND ap.example` in the server log
+and a bare `401` on the wire. See [Pointing it at an agent
+provider](#pointing-it-at-an-agent-provider) below.
+
+With a reachable provider:
 
 ```
 agent:  aauth:dice-roller@ap.example
@@ -61,18 +71,53 @@ Capturing that token buys an attacker nothing — without the private key they c
 
 **The four covered components are mandatory.** `@method`, `@authority`, `@path`, and `signature-key` must all be signed over. Each closes a substitution attack: replaying a captured signature with a different method, host, path, or key material all fail.
 
-## About the demo agent provider
+## Pointing it at an agent provider
 
-In a real deployment the agent provider is a separate service. The agent enrolls with it, and the resource discovers its keys over HTTPS at `{iss}/.well-known/aauth-agent.json`.
+The resource discovers the agent provider's keys over HTTPS at
+`{iss}/.well-known/aauth-agent.json`, follows the document's `jwks_uri`,
+and verifies the agent token's signature against the key matching its
+`kid`. `JwksKeyResolver` is constructed with no `fetch` override, so
+that is an ordinary network request.
 
-This example collapses that into [`demo-ap.ts`](./demo-ap.ts) so it runs with no external dependencies: the resource serves the AP's metadata from memory through a `fetch` passed to `JwksKeyResolver`, and the agent mints its own token with the AP's private key.
+There are two ways to give it something to talk to.
 
-Two things about that shortcut are worth knowing:
+**Use your own agent provider.** Set `AP_ISSUER` and obtain an agent
+token from it the way it wants you to — enrollment is platform-specific.
+`mintAgentToken` in [`demo-ap.ts`](./demo-ap.ts) is *not* that path; it
+signs with a key your provider almost certainly does not publish, and
+verification will fail with `unknown-key`.
 
-- **The key pair in `demo-ap.ts` is a published throwaway.** It is committed so the two processes agree without a key-exchange step. Never use it for anything.
-- **AAuth server identifiers must be a bare `https` origin** — no port, no path, no trailing slash. `http://localhost:3000` cannot be one, which is why the AP is `https://ap.example` and is served in-process rather than over the wire.
+**Be your own agent provider.** An agent that signs its own agent tokens
+is a legitimate AAuth shape (see the bootstrapping draft), and it is
+what `mintAgentToken` does. Publish the demo public key at
+`{AP_ISSUER}/.well-known/aauth-agent.json` → `jwks_uri`, under
+`kid: demo-ap-1`, and the bundled agent script works unchanged.
 
-A production resource drops the `fetch` override entirely and lets the resolver make ordinary HTTPS requests. Supplying one remains the hook for enforcing an egress policy.
+Two constraints to know before trying to host that locally:
+
+- **AAuth server identifiers must be a bare `https` origin** — no port,
+  no path, no trailing slash, at least two labels. `http://localhost:3000`
+  cannot be one. A local agent provider therefore needs real DNS and a
+  certificate the resource trusts, not just a spare port.
+- **The key pair in `demo-ap.ts` is a published throwaway**, committed so
+  the server and agent agree without a key-exchange step. It is public in
+  this repository. Never use it for anything.
+
+### Why there is no in-process stub
+
+An earlier version of this example shipped an `apFetch` that answered
+discovery from memory, so it ran with no external dependencies. It was
+removed. Any URL the stub did not recognize — a person token's
+`aauth-person.json`, an auth token's `aauth-access.json`, a real
+provider's `iss` — came back as a synthetic `404` that was
+indistinguishable from a real one, while naming a URL that was perfectly
+correct. Debugging that means suspecting the network, the URL builder,
+and the spec long before suspecting the fixture.
+
+A resource that genuinely needs to control discovery still can:
+`JwksKeyResolver` takes a `fetch`, which is the right hook for enforcing
+an egress policy. That matters in production, because `iss` arrives from
+an unverified token and steers where the resource connects.
 
 ## Beyond agent identity
 

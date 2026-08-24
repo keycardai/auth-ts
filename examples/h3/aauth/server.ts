@@ -16,12 +16,13 @@
  */
 
 import { aauth } from "@keycardai/auth-aauth";
+import type { AAuthCredential } from "@keycardai/auth-aauth";
 import { JwksKeyResolver } from "@keycardai/aauth";
 import { createAuth } from "@keycardai/auth-core";
 import { ForbiddenError } from "@keycardai/auth-core";
 import { authenticate } from "@keycardai/h3-auth";
 import { H3, serve } from "h3";
-import { AP_ISSUER, apFetch, RESOURCE } from "./demo-ap.ts";
+import { AP_ISSUER, RESOURCE } from "./demo-ap.ts";
 
 /** What this resource knows about a caller: its AAuth agent identity. */
 type Agent = {
@@ -44,12 +45,16 @@ const ALLOWED = new Map<string, { nonPlatonic: boolean }>([
 ]);
 
 // One resolver for the process. It caches issuer metadata and JWKS, so
-// verifying a token is normally zero outbound requests; constructing
-// one per request would defeat that. `fetch` is overridden only because
-// this example hosts its agent provider in-process — see demo-ap.ts.
-const resolver = new JwksKeyResolver({ fetch: apFetch });
+// verifying a token is normally zero outbound requests after the first;
+// constructing one per request would defeat that.
+//
+// No `fetch` override: discovery goes over the real network to
+// `{iss}/.well-known/aauth-agent.json`. Supplying one remains the hook
+// for enforcing an egress policy, which is worth doing in production —
+// `iss` comes from an unverified token, so it steers where we connect.
+const resolver = new JwksKeyResolver();
 
-const scheme = aauth<Agent>({
+const scheme = aauth<Agent, AAuthCredential>({
   resource: RESOURCE,
   accept: ["agent-token"],
   resolver,
@@ -83,6 +88,23 @@ const auth = {
   getSubject: () => core.getSubject(),
   getScheme: () => core.getScheme(),
   getContext: <T,>() => core.getContext<T>(),
+  // The adapter's `Auth` includes `requireScope`, so a hand-composed
+  // one has to supply it too. Only an auth token carries `scope` — an
+  // agent token conveys identity and nothing else — so under
+  // agent-identity access every scope requirement is unmet, and saying
+  // so beats silently passing.
+  requireScope: (required: readonly string[]) => {
+    const credential = core.getContext<AAuthCredential>();
+    const granted =
+      credential?.type === "auth" ? (credential.claims.scope?.split(" ") ?? []) : [];
+    const missing = required.filter((s) => !granted.includes(s));
+    if (missing.length > 0) {
+      throw new ForbiddenError(`missing scope: ${missing.join(" ")}`, {
+        code: "insufficient_scope",
+        scope: missing,
+      });
+    }
+  },
 };
 
 const app = new H3();
