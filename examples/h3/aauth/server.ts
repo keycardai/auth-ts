@@ -15,6 +15,7 @@
  *     curl -v localhost:3000/roll/20   # unsigned — 401 + AAuth-Requirement
  */
 
+import "./env.ts";
 import { aauth } from "@keycardai/auth-aauth";
 import type { AAuthCredential } from "@keycardai/auth-aauth";
 import { JwksKeyResolver } from "@keycardai/aauth";
@@ -39,9 +40,15 @@ type Agent = {
  * rotate, and the identity is per-agent-instance rather than
  * per-integration.
  */
+// Keyed on the agent provider's domain, which is the `domain` half of
+// every `aauth:local@domain` it issues. Following AP_ISSUER keeps the
+// allowlist in step with whichever provider the example is pointed at;
+// a hardcoded `@ap.example` would match nothing once that moves.
+const AP_DOMAIN = new URL(AP_ISSUER).host;
+
 const ALLOWED = new Map<string, { nonPlatonic: boolean }>([
-  ["aauth:dice-roller@ap.example", { nonPlatonic: false }],
-  ["aauth:dice-roller.admin@ap.example", { nonPlatonic: true }],
+  [`aauth:dice-roller@${AP_DOMAIN}`, { nonPlatonic: false }],
+  [`aauth:dice-roller.admin@${AP_DOMAIN}`, { nonPlatonic: true }],
 ]);
 
 // One resolver for the process. It caches issuer metadata and JWKS, so
@@ -59,6 +66,9 @@ const scheme = aauth<Agent, AAuthCredential>({
   accept: ["agent-token"],
   resolver,
   verify: async (credential) => {
+    console.log("verifying...");
+    console.log(credential);
+
     // `accept` restricts this to agent tokens, but the credential is a
     // discriminated union — narrowing is how you get typed claims, and
     // it keeps the callback honest if `accept` widens later.

@@ -7,13 +7,32 @@ The agent holds a signing key its agent provider vouched for, and signs every re
 ## Run it
 
 This example resolves the agent provider's keys over the real network,
-so it needs an agent provider that actually answers. Point it at one:
+so it needs an agent provider that actually answers. Configure one in
+`.env`:
+
+```sh
+AP_ISSUER=https://ap.yourdomain
+```
 
 ```sh
 npm install
-AP_ISSUER=https://ap.yourdomain npm start   # resource on :3000 (override with PORT)
-AP_ISSUER=https://ap.yourdomain npm run agent
+npm start        # resource on :3000
+npm run agent    # a signed request
 ```
+
+`.env` is loaded by [`env.ts`](./env.ts), which is imported from
+`demo-ap.ts` rather than from `server.ts` — `AP_ISSUER` is read into a
+top-level `const`, and a dependency evaluates before its importer's
+body, so loading it from the entrypoint would be too late to matter. A
+missing `.env` is fine; the process environment works just as well and
+overrides the file.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AP_ISSUER` | `https://ap.example` | The agent provider. Discovery fetches `{AP_ISSUER}/.well-known/aauth-agent.json` over HTTPS. |
+| `PORT` | `3000` | Port the resource listens on. |
+| `RESOURCE_URL` | `http://localhost:3000` | Where `agent.ts` sends its requests. |
+| `AGENT_ID` | `aauth:dice-roller@{AP_ISSUER host}` | The agent identifier. Its domain half must be the provider's domain, so it follows `AP_ISSUER`. |
 
 The default `AP_ISSUER` is the reserved `https://ap.example`, which
 resolves nowhere — you will get `ENOTFOUND ap.example` in the server log
@@ -49,7 +68,7 @@ aauth-requirement: requirement=agent-token
 The `admin` agent is allowed non-platonic dice:
 
 ```sh
-AGENT_ID="aauth:dice-roller.admin@ap.example" npm run agent
+AGENT_ID="aauth:dice-roller.admin@ap.yourdomain" npm run agent
 ```
 
 ## What to notice

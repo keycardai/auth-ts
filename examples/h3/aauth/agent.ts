@@ -17,11 +17,18 @@
  * material.
  */
 
+import "./env.ts";
 import { fetch as sigFetch, generateKeyPair } from "@hellocoop/httpsig";
-import { mintAgentToken } from "./demo-ap.ts";
+import { AP_ISSUER, mintAgentToken } from "./demo-ap.ts";
 
 const BASE = process.env["RESOURCE_URL"] ?? "http://localhost:3000";
-const AGENT = process.env["AGENT_ID"] ?? "aauth:dice-roller@ap.example";
+
+// An agent identifier is `aauth:local@domain`, where `domain` is the
+// agent provider's domain — so the default has to follow AP_ISSUER
+// rather than being pinned to `ap.example`. Hardcoding it would emit an
+// identifier naming a provider that did not issue the token, which the
+// resource is right to distrust.
+const AGENT = process.env["AGENT_ID"] ?? `aauth:dice-roller@${new URL(AP_ISSUER).host}`;
 
 const { privateKey, publicKey } = await generateKeyPair({ algorithm: "Ed25519" });
 const agentToken = await mintAgentToken(AGENT, publicKey);

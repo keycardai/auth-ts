@@ -25,6 +25,11 @@
  * anything.
  */
 
+// Side-effect import: loads `.env` before `AP_ISSUER` below is read.
+// It lives here, not in `server.ts`, because a dependency is evaluated
+// before its importer's body — see env.ts.
+import "./env.ts";
+
 const AP_PUBLIC_JWK = {
   kty: "OKP",
   crv: "Ed25519",
@@ -47,8 +52,8 @@ const AP_PRIVATE_JWK = {
  *
  * This is fetched for real: the resource resolves
  * `{AP_ISSUER}/.well-known/aauth-agent.json` over HTTPS and follows its
- * `jwks_uri`. So it has to be a host that actually answers — point it
- * at your agent provider with `AP_ISSUER=https://ap.yourdomain`.
+ * `jwks_uri`. So it has to be a host that actually answers — set
+ * `AP_ISSUER` in `.env`, or in the environment to override the file.
  *
  * The default is the reserved `ap.example`, which resolves nowhere. The
  * example therefore does not run out of the box; that is the cost of
