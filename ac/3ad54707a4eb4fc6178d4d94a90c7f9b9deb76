@@ -1,0 +1,14 @@
+examples/h3/aauth/server.ts
+  h_e96400b5b9f79e 81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ac3ad54707a4eb4fc6178d4d94a90c7f9b9deb76",
+  "prompts": {},
+  "humans": {
+    "h_e96400b5b9f79e": {
+      "author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
