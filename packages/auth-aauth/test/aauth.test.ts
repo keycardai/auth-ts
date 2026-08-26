@@ -541,3 +541,164 @@ describe("configuration", () => {
     expect(() => scheme({ accept: [] })).toThrow(/at least one token type/);
   });
 });
+
+describe("resource token issuance", () => {
+  let signer: Awaited<ReturnType<typeof makeSigner>>;
+
+  async function makeSigner() {
+    const { generateKeyPair } = await import("@hellocoop/httpsig");
+    const { createResourceSigner } = await import("@keycardai/aauth");
+    const kp = await generateKeyPair({ algorithm: "Ed25519" });
+    return createResourceSigner({
+      kid: "resource-1",
+      privateKey: kp.privateKey,
+      publicJwk: kp.publicKey,
+    });
+  }
+
+  beforeEach(async () => {
+    signer = await makeSigner();
+  });
+
+  const issuing = (overrides: Record<string, unknown> = {}) =>
+    scheme({
+      accept: ["auth-token"],
+      require: "auth-token",
+      resourceToken: { signer, scope: ["data.read"], ...overrides },
+    } as never);
+
+  function resourceTokenFrom(res: Response): Record<string, unknown> {
+    const requirement = parseRequirement(res.headers.get("aauth-requirement"));
+    expect(requirement?.requirement).toBe("auth-token");
+    const raw = requirement?.params?.["resource-token"];
+    expect(typeof raw).toBe("string");
+    const payload = (raw as string).split(".")[1]!;
+    return JSON.parse(
+      Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString(),
+    );
+  }
+
+  // The flow the protocol is built around: identity in, authorization
+  // request out.
+  it("answers a person token with an auth-token challenge carrying a resource token", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await personToken(),
+    });
+    const res = await run(issuing(), request);
+
+    expect(res.status).toBe(401);
+    expect(resourceTokenFrom(res)).toMatchObject({
+      iss: RESOURCE,
+      dwk: "aauth-resource.json",
+      aud: "https://ps.example",
+      ps: "https://ps.example",
+      sub: "person-42",
+      scope: "data.read",
+    });
+  });
+
+  it("binds the resource token to the key that signed the request", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await personToken(),
+    });
+    const claims = resourceTokenFrom(await run(issuing(), request));
+    const { calculateThumbprint } = await import("@hellocoop/httpsig");
+    expect(claims["agent_jkt"]).toBe(await calculateThumbprint(agent.publicJwk));
+  });
+
+  it("names the person token it verified in presented_jti", async () => {
+    const token = await personToken();
+    const presented = JSON.parse(
+      Buffer.from(token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString(),
+    );
+    const request = await signRequest(URL_UNDER_TEST, { key: agent, token });
+    const claims = resourceTokenFrom(await run(issuing(), request));
+    expect(claims["presented_jti"]).toBe(presented.jti);
+  });
+
+  it("carries the mission forward so the PS can detect stripping", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await personToken({ mission_s256: "dBjftJeZ4CVP", tenant: "acme" }),
+    });
+    const claims = resourceTokenFrom(await run(issuing(), request));
+    expect(claims["mission_s256"]).toBe("dBjftJeZ4CVP");
+    expect(claims["tenant"]).toBe("acme");
+  });
+
+  it("scopes per request when scope is a function", async () => {
+    const request = await signRequest("https://api.example/v1/things", {
+      key: agent,
+      token: await personToken(),
+    });
+    const claims = resourceTokenFrom(
+      await run(
+        issuing({ scope: (req: Request) => new URL(req.url).pathname.slice(1).split("/") }),
+        request,
+      ),
+    );
+    expect(claims["scope"]).toBe("v1 things");
+  });
+
+  it("audiences the access server in four-party mode", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await personToken(),
+    });
+    const claims = resourceTokenFrom(
+      await run(issuing({ audience: "https://as.example" }), request),
+    );
+    expect(claims["aud"]).toBe("https://as.example");
+    expect(claims["ps"]).toBe("https://ps.example");
+  });
+
+  // §Resource Access and Resource Tokens: a resource MUST have verified
+  // a person token before issuing one, and MUST challenge for a person
+  // token when it has not. An agent token cannot name a person, so
+  // there is nothing to issue against.
+  it("challenges for a person token when none has been verified", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await agentToken(),
+    });
+    const res = await run(issuing(), request);
+    expect(parseRequirement(res.headers.get("aauth-requirement"))).toEqual({
+      requirement: "person-token",
+    });
+  });
+
+  it("challenges for a person token when no credentials were sent at all", async () => {
+    const res = await run(issuing(), new Request(URL_UNDER_TEST));
+    expect(parseRequirement(res.headers.get("aauth-requirement"))).toEqual({
+      requirement: "person-token",
+    });
+  });
+
+  // Without a signer there is no token to enclose, so the old degraded
+  // behaviour stands rather than silently pretending.
+  it("emits a bare auth-token requirement when issuance is not configured", async () => {
+    const res = await run(
+      scheme({ accept: ["auth-token"], require: "auth-token" }),
+      new Request(URL_UNDER_TEST),
+    );
+    expect(parseRequirement(res.headers.get("aauth-requirement"))).toEqual({
+      requirement: "auth-token",
+    });
+  });
+
+  it("serves an auth token normally once the agent returns with one", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await authToken(ps, { scope: "data.read" }),
+    });
+    expect((await run(issuing(), request)).status).toBe(200);
+  });
+
+  it("refuses to configure issuance without accepting auth tokens", async () => {
+    expect(() =>
+      scheme({ accept: ["person-token"], resourceToken: { signer, scope: "data.read" } } as never),
+    ).toThrow(/accept.*auth-token/);
+  });
+});

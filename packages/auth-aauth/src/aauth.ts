@@ -67,6 +67,8 @@ import type { SignatureAlgorithm, SignatureErrorCode } from "@hellocoop/httpsig"
 import {
   AAuthTokenError,
   agentTokenRequired,
+  issueResourceToken,
+  personReference,
   authTokenRequired,
   formatRequirement,
   isAAuthTokenError,
@@ -83,7 +85,9 @@ import type {
   AgentTokenClaims,
   AuthTokenClaims,
   KeyResolver,
+  PersonReference,
   PersonTokenClaims,
+  ResourceSigner,
 } from "@keycardai/aauth";
 import { UnauthorizedError } from "@keycardai/auth-core";
 import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth-core";
@@ -150,6 +154,51 @@ export type AAuthVerify<TSubject, TContext = void> = (
   ctx: VerifyContext,
 ) => Promise<Verified<TSubject, TContext>>;
 
+/**
+ * How this resource mints the resource tokens it encloses in an
+ * `auth-token` challenge.
+ */
+export type ResourceTokenOptions = {
+  /**
+   * The resource's signing key. Its public half MUST be published in
+   * the resource's JWKS, linked from
+   * `{resource}/.well-known/aauth-resource.json` — a person server
+   * verifies a resource token by discovering exactly that. Build the
+   * documents with `resourceMetadata()` and `publishJwks()`.
+   */
+  signer: ResourceSigner;
+
+  /**
+   * The scope to request, per request.
+   *
+   * REQUIRED on a resource token: it is what the person is asked to
+   * consent to, and what the auth token is bounded by. A function
+   * receives the request so an endpoint can ask for what that
+   * operation actually needs rather than a blanket grant — the person
+   * server presents this to the user, so over-asking is visible to
+   * them.
+   */
+  scope:
+    | string
+    | readonly string[]
+    | ((req: Request) => string | readonly string[] | Promise<string | readonly string[]>);
+
+  /**
+   * The access server's URL, for four-party deployments.
+   *
+   * Omit for three-party: the audience is then the person server that
+   * issued the person token this resource verified, which is the only
+   * party that can act on the token.
+   */
+  audience?: string;
+
+  /** The account the authorization is for (§Account Binding). */
+  account?: (req: Request) => string | undefined | Promise<string | undefined>;
+
+  /** Token lifetime in seconds. Default and maximum 300. */
+  lifetimeSeconds?: number;
+};
+
 export type AAuthOptions<TSubject, TContext = void> = {
   /**
    * This resource's own identifier, as a bare https origin
@@ -181,6 +230,28 @@ export type AAuthOptions<TSubject, TContext = void> = {
    * `require: 'auth-token'`.
    */
   require?: AAuthTokenKind;
+
+  /**
+   * Resource token issuance, enabling a spec-complete
+   * `requirement=auth-token` challenge.
+   *
+   * §Auth Token Required makes the `resource-token` parameter
+   * mandatory on that challenge — it is the whole point of the
+   * exchange, since it is what the agent carries to its person server
+   * to obtain an auth token. Without this option the scheme can only
+   * name the requirement, which tells an agent what kind of credential
+   * is missing but gives it no way to go and get one.
+   *
+   * Configuring it also changes what happens when a person token
+   * arrives at an endpoint that requires authorization. Without
+   * issuance that is a flat rejection; with it, the person token is
+   * verified and becomes the basis of the resource token — which is
+   * the flow the specification describes, and the only order it
+   * permits: a resource MUST have verified a person token before it
+   * issues a resource token, because only a person server can redeem
+   * one.
+   */
+  resourceToken?: ResourceTokenOptions;
 
   /**
    * Component identifiers this resource requires the signature to
@@ -247,6 +318,30 @@ const DEFAULT_SIGNATURE_WINDOW = 60;
  * authentication failure and one status keeps agent retry logic
  * uniform.
  */
+/**
+ * A 401 whose challenge is already decided.
+ *
+ * `challenge(err)` receives only the error — never the request, and
+ * never the verified credential. That is fine for a static challenge,
+ * but a `requirement=auth-token` carries a resource token that can only
+ * be built from a *verified person token*, which exists solely inside
+ * `authenticate()`. So the requirement is computed there, where the
+ * claims are in hand, and travels on the error.
+ *
+ * Minting during `authenticate()` also means the signature is only
+ * produced for a request that actually earned one, rather than
+ * speculatively on every 401.
+ */
+class AAuthChallengeError extends UnauthorizedError {
+  readonly requirement: AAuthRequirement;
+
+  constructor(requirement: AAuthRequirement, message: string, options?: { cause?: unknown }) {
+    super(message, { code: "aauth-challenge", ...options });
+    this.name = "AAuthChallengeError";
+    this.requirement = requirement;
+  }
+}
+
 class AAuthSignatureError extends UnauthorizedError {
   readonly signatureError: SignatureErrorCode;
   readonly requiredInput?: readonly string[];
@@ -288,6 +383,16 @@ export function aauth<TSubject, TContext = void>(
   const resolver = options.resolver ?? new JwksKeyResolver();
   const signatureWindow = options.signatureWindow ?? DEFAULT_SIGNATURE_WINDOW;
   const required = [...MANDATED_COMPONENTS, ...(options.additionalComponents ?? [])];
+  const issuance = options.resourceToken;
+
+  if (issuance && !accept.includes("auth-token")) {
+    // Issuing resource tokens only makes sense at a resource that will
+    // then accept the auth tokens they lead to. Configuring one without
+    // the other is a misconfiguration that would otherwise surface as
+    // an agent looping: challenged for an auth token, then refused for
+    // presenting one.
+    throw new Error("aauth: `resourceToken` requires `accept` to include 'auth-token'");
+  }
 
   return {
     async authenticate(req) {
@@ -385,6 +490,9 @@ export function aauth<TSubject, TContext = void>(
           resource: options.resource,
           resolver,
           clockSkewSec: signatureWindow,
+          ...(issuance && {
+            issueChallenge: (person, agentJkt) => buildAuthTokenChallenge(req, person, agentJkt),
+          }),
         });
       } catch (cause) {
         // `AAuthTokenError` carries no HTTP status, and the core
@@ -466,31 +574,69 @@ export function aauth<TSubject, TContext = void>(
         }
       }
 
-      headers.set("aauth-requirement", formatRequirement(buildRequirement()));
+      // A requirement decided during authenticate() wins: it is the
+      // only one that can carry a resource token, since that needs the
+      // verified person claims this method never sees.
+      const requirement = err instanceof AAuthChallengeError ? err.requirement : buildRequirement();
+      headers.set("aauth-requirement", formatRequirement(requirement));
       return new Response(null, { status: 401, headers });
     },
   };
 
   /**
-   * Build the `AAuth-Requirement` for a failed request.
+   * Mint a resource token for a verified person and wrap it in the
+   * `auth-token` challenge the agent needs.
+   */
+  async function buildAuthTokenChallenge(
+    req: Request,
+    person: PersonReference,
+    agentJkt: string,
+  ): Promise<Error> {
+    const issue = issuance!;
+    const scope = typeof issue.scope === "function" ? await issue.scope(req) : issue.scope;
+    const account = await issue.account?.(req);
+
+    const resourceToken = await issueResourceToken({
+      signer: issue.signer,
+      issuer: options.resource,
+      person,
+      agentJkt,
+      scope,
+      ...(issue.audience !== undefined && { audience: issue.audience }),
+      ...(account !== undefined && { account }),
+      ...(issue.lifetimeSeconds !== undefined && { lifetimeSeconds: issue.lifetimeSeconds }),
+    });
+
+    return new AAuthChallengeError(
+      authTokenRequired(resourceToken),
+      "An auth token is required; obtain one from your person server using the enclosed resource token",
+    );
+  }
+
+  /**
+   * Build the `AAuth-Requirement` for a request that produced no
+   * challenge of its own — no credentials, or a credential that failed
+   * before any person was established.
    *
-   * `auth-token` is emitted without its `resource-token` parameter,
-   * which the specification requires that challenge to carry. Minting
-   * resource tokens is out of scope for this package — it needs a
-   * resource signing key — and the core `Scheme` interface hands
-   * `challenge()` only the error, never the request, so there is
-   * nowhere to scope a token to the operation being attempted even if
-   * we could sign one. Naming the requirement without the token still
-   * tells the agent what kind of credential is missing, which beats a
-   * bare 401; a resource running three- or four-party mode should add
-   * the parameter once issuance exists.
+   * The `auth-token` case is the interesting one. A resource token can
+   * only be issued for a person this resource has verified, so when
+   * none has been, there is nothing to enclose and
+   * §Resource Access and Resource Tokens is explicit about the answer:
+   * challenge with `person-token`. Emitting a bare `auth-token`
+   * instead would violate §Auth Token Required, which makes the
+   * `resource-token` parameter mandatory, and would strand the agent —
+   * it would be told to fetch an auth token with no way to ask for one.
+   *
+   * Without issuance configured there is no resource token at any
+   * point, so the bare requirement is all this scheme can offer. It at
+   * least names what is missing.
    */
   function buildRequirement(): AAuthRequirement {
     switch (requiredToken) {
       case "person-token":
         return personTokenRequired();
       case "auth-token":
-        return authTokenRequired(undefined);
+        return issuance ? personTokenRequired() : authTokenRequired(undefined);
       default:
         return agentTokenRequired();
     }
@@ -513,9 +659,15 @@ async function trustToken(
     resource: string;
     resolver: KeyResolver;
     clockSkewSec: number;
+    /**
+     * Builds the `auth-token` challenge for a verified person token.
+     * Absent when the resource has no signing key configured, in which
+     * case no resource token can be offered.
+     */
+    issueChallenge?: (person: PersonReference, agentJkt: string) => Promise<Error>;
   },
 ): Promise<Omit<AAuthCredential, "capabilities" | "session">> {
-  const { accept, resource, resolver, clockSkewSec } = options;
+  const { accept, resource, resolver, clockSkewSec, issueChallenge } = options;
   const typ = peekTyp(raw);
 
   const verifyOptions = { resource, resolver, clockSkewSec };
@@ -533,11 +685,29 @@ async function trustToken(
     return { type: "auth", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
   }
 
-  // A person token where only auth tokens are accepted is the
-  // substitution §Person Token Is Not Authorization exists to stop.
-  // Route it through the auth-token verifier so it fails with that
-  // specific code, which an operator should be able to see in logs.
+  // A person token at an endpoint that requires authorization. This is
+  // the moment the protocol is built around, not an error: the person
+  // token establishes *who*, and the resource answers with a resource
+  // token saying *what it needs* for them. §Resource Access and
+  // Resource Tokens permits no other order — a resource MUST have
+  // verified a person token before it issues one.
+  //
+  // Verified as a person token, deliberately. Routing it through the
+  // auth-token verifier would reject it as a substitution attempt,
+  // which is the right answer when the agent is trying to pass identity
+  // off as authorization, and the wrong one here: the agent is not
+  // claiming to be authorized, it is asking to become so.
   if (typ === "aa-person+jwt" && accept.includes("auth-token")) {
+    if (issueChallenge) {
+      const claims = await verifyPersonToken(raw, verifyOptions);
+      throw await issueChallenge(
+        personReference(claims),
+        await calculateThumbprint(claims.cnf.jwk),
+      );
+    }
+    // No issuance configured, so there is no resource token to offer.
+    // Fall through to the substitution check, which is what this is in
+    // the absence of anything the agent could do about it.
     await verifyAuthToken(raw, verifyOptions);
   }
 

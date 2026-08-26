@@ -6,12 +6,14 @@
  * `@keycardai/auth-core`: to plug AAuth into an application, reach for
  * `@keycardai/auth-aauth`, which builds a `Scheme` on top of this.
  *
- * What lives here is the half of the resource role that decides
- * whether a credential is trustworthy. What deliberately does not:
- * minting resource tokens, hosting an `authorization_endpoint`,
- * publishing `/.well-known/aauth-resource.json`, and the 202/deferred
- * interaction flows. Those need a signing key and route handlers of
- * their own.
+ * What lives here: deciding whether a presented credential is
+ * trustworthy, minting the resource tokens a resource encloses in an
+ * `auth-token` challenge, and building the metadata documents that let
+ * a person server verify them.
+ *
+ * What deliberately does not: hosting an `authorization_endpoint` and
+ * the 202/deferred interaction flows, both of which are route handlers
+ * rather than protocol primitives.
  *
  * AAuth is an active Internet-Draft. Claim names, header shapes, and
  * error codes can change between drafts; this tracks
@@ -37,6 +39,23 @@ export {
   type AuthTokenClaims,
   type VerifyTokenOptions,
 } from "./tokens.js";
+
+export {
+  issueResourceToken,
+  personReference,
+  createResourceSigner,
+  type ResourceSigner,
+  type PublicJwk,
+  type PersonReference,
+  type IssueResourceTokenOptions,
+} from "./resource-token.js";
+
+export {
+  resourceMetadata,
+  publishJwks,
+  type AccessMode,
+  type ResourceMetadataOptions,
+} from "./metadata.js";
 
 export {
   agentTokenRequired,
