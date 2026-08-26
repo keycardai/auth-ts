@@ -1,8 +1,18 @@
 # H3 + AAuth Example
 
-An AAuth resource in **agent-identity mode** — the drop-in replacement for an API key.
+An AAuth resource in either of two access modes, selected with `ACCESS_MODE`.
 
-The agent holds a signing key its agent provider vouched for, and signs every request with it. The resource verifies the signature, learns which agent is calling, and applies its own access control on that identity. No shared secret, no pre-registration, no authorization flow.
+**`agent-token`** (default) — agent identity access, the drop-in replacement for an API key. The agent holds a signing key its agent provider vouched for and signs every request with it. The resource verifies the signature, learns which agent is calling, and applies its own policy to that identity. No shared secret, no pre-registration, no authorization flow.
+
+**`auth-token`** — PS authorization access (three-party). The resource wants a person and their consent to a specific scope:
+
+```
+agent token   → 401  requirement=person-token
+person token  → 401  requirement=auth-token; resource-token="eyJ..."
+auth token    → 200
+```
+
+The middle step is why this mode needs a signing key. A **resource token** is the resource's signed statement of what it needs — which person, which agent key, which scope — that the agent carries to its person server in exchange for an auth token. It is not a credential: the agent cannot redeem it anywhere else, and holding one grants nothing.
 
 ## Run it
 
@@ -33,6 +43,8 @@ overrides the file.
 | `PORT` | `3000` | Port the resource listens on. |
 | `RESOURCE_URL` | `http://localhost:3000` | Where `agent.ts` sends its requests. |
 | `AGENT_ID` | `aauth:dice-roller@{AP_ISSUER host}` | The agent identifier. Its domain half must be the provider's domain, so it follows `AP_ISSUER`. |
+| `ACCESS_MODE` | `agent-token` | `agent-token` or `auth-token`. See above. |
+| `RESOURCE` | `https://api.example` | This resource's identifier. Inert under `agent-token`; under `auth-token` a person server must be able to fetch `{RESOURCE}/.well-known/aauth-resource.json`. |
 
 The default `AP_ISSUER` is the reserved `https://ap.example`, which
 resolves nowhere — you will get `ENOTFOUND ap.example` in the server log
@@ -137,6 +149,32 @@ A resource that genuinely needs to control discovery still can:
 `JwksKeyResolver` takes a `fetch`, which is the right hook for enforcing
 an egress policy. That matters in production, because `iss` arrives from
 an unverified token and steers where the resource connects.
+
+## Running in auth-token mode
+
+```sh
+ACCESS_MODE=auth-token
+RESOURCE=https://api.yourdomain     # must be reachable by the person server
+```
+
+Two endpoints are served unauthenticated in this mode, and the person server needs both to verify anything this resource issues:
+
+```
+GET /.well-known/aauth-resource.json   → issuer, jwks_uri, access_mode, scope_descriptions
+GET /.well-known/jwks.json             → the resource's public signing key
+```
+
+They are registered with `app.use(path, ...)` rather than `app.get(path, ...)`, which matters: h3 runs every middleware before any route, so a route registered above `app.use(authenticate(auth))` still lands behind it. Only an earlier middleware that returns a value gets in front. A person server fetches these precisely because it holds no credential, so putting them behind the challenge deadlocks the exchange — and the symptom shows up at the PS as an unverifiable resource token, nowhere near the resource.
+
+The signing key is generated per process rather than committed. The JWKS is served from the same process so the two cannot disagree, and no private key lands in the repository. A restart invalidates resource tokens still in flight; they live five minutes at most and the agent just asks for another. A real deployment loads a persistent key and keeps the previous one published across a rotation.
+
+### Scope is requested per operation
+
+`scopeFor()` asks for `dice.roll` on a platonic die and `dice.roll dice.roll.exotic` otherwise, so the resource token names what that specific call needs. This is worth doing because the person server shows the request to the user: a blanket ask is visible to them as a blanket ask. In `auth-token` mode the exotic dice are then gated on the consented scope via `auth.requireScope(['dice.roll.exotic'])`, which returns a 403 carrying `insufficient_scope`, rather than on the local allowlist that `agent-token` mode uses.
+
+### What this example cannot do locally
+
+It cannot complete the three-party flow on its own. There is no person server here, and standing one up locally runs into the same constraint as the agent provider: AAuth server identifiers must be a bare `https` origin, so both the PS and this resource need real DNS and certificates each trusts. Point `AP_ISSUER` and `RESOURCE` at reachable hosts and the exchange runs; the resource half — the challenges, the resource token, the discovery documents — is complete either way.
 
 ## Beyond agent identity
 

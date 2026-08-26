@@ -67,8 +67,21 @@ const AP_PRIVATE_JWK = {
  */
 export const AP_ISSUER = process.env["AP_ISSUER"] ?? "https://ap.example";
 
-/** The resource's own identifier, as it would appear in a token's `aud`. */
-export const RESOURCE = "https://api.example";
+/**
+ * This resource's own identifier.
+ *
+ * Every person and auth token must name it in `aud`, and — once the
+ * resource issues resource tokens — a person server resolves
+ * `{RESOURCE}/.well-known/aauth-resource.json` over HTTPS to find the
+ * key that signed them. So under `ACCESS_MODE=auth-token` this must be
+ * a host the PS can actually reach, not just a label: set `RESOURCE` to
+ * wherever this server is publicly served from.
+ *
+ * Under `ACCESS_MODE=agent-token` it is inert — agent tokens carry no
+ * `aud` and the resource signs nothing — which is why the unreachable
+ * default is harmless there and fatal here.
+ */
+export const RESOURCE = process.env["RESOURCE"] ?? "https://api.example";
 
 /**
  * Mint an agent token binding `agentKey` to `subject`.
