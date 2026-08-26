@@ -1,0 +1,42 @@
+packages/auth-aauth/src/aauth.ts
+  s_e4d56563899cf5::t_b09967ded771f1 386-395,493-495,587-628,630-632,639
+  s_e4d56563899cf5::t_6e5af0cb4d77fe 662-667,670,688-699,701-704,706-710
+  s_e4d56563899cf5::t_9b14d8f0d92c2c 70-71,88,90,157-201,234-254
+  s_e4d56563899cf5::t_7c491f1f5488be 321-344,577-581
+  s_e4d56563899cf5::t_a33614b8c4a3ea 255,705
+packages/aauth/src/metadata.ts
+  s_e4d56563899cf5::t_3e3c1902034af3 1-35,37-144,146-149
+  s_e4d56563899cf5::t_6fd116347d1445 36,145
+packages/auth-aauth/test/aauth.test.ts
+  s_e4d56563899cf5::t_65213584b485fc 544-704
+packages/aauth/src/index.ts
+  s_e4d56563899cf5::t_6fd116347d1445 48
+  s_e4d56563899cf5::t_4ee3efc45b78ad 9-16,43-47,49-58
+  s_e4d56563899cf5::t_d5d599de9198b9 59
+packages/auth-aauth/src/index.ts
+  s_e4d56563899cf5::t_c9b2a48ebbd71a 4
+packages/aauth/test/resource-token.test.ts
+  s_e4d56563899cf5::t_bc3ab7fbc1c109 1-52,54-309,311-348
+  s_e4d56563899cf5::t_2974d732e481ce 53,310
+packages/aauth/src/resource-token.ts
+  s_e4d56563899cf5::t_32fe53ae6d5366 49-51
+  s_e4d56563899cf5::t_d3dad2a968e24b 1-48,52-70,74,76-198,200-325
+  s_e4d56563899cf5::t_6fd116347d1445 71-73,75
+  s_e4d56563899cf5::t_bfe784c493082d 199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d524eee9ede5e3a0b64fdce46d7fdc1c13dca315",
+  "prompts": {},
+  "sessions": {
+    "s_e4d56563899cf5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58c21e1c-37d6-4266-ba80-08a74d3e560e",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
