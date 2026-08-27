@@ -41,12 +41,22 @@ export {
 } from "./tokens.js";
 
 export {
+  type AAuthDraft,
+  DEFAULT_DRAFT,
+  requiresPersonToken,
+  namesAgentInTokens,
+} from "./draft.js";
+
+export { parseMission, type MissionReference } from "./mission.js";
+
+export {
   issueResourceToken,
   personReference,
   createResourceSigner,
   type ResourceSigner,
   type PublicJwk,
   type PersonReference,
+  type AgentReference,
   type IssueResourceTokenOptions,
 } from "./resource-token.js";
 

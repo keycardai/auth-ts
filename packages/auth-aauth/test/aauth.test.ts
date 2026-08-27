@@ -702,3 +702,145 @@ describe("resource token issuance", () => {
     ).toThrow(/accept.*auth-token/);
   });
 });
+
+describe("draft-10 challenge ladder", () => {
+  let signer: Awaited<ReturnType<typeof mkSigner>>;
+
+  async function mkSigner() {
+    const { generateKeyPair } = await import("@hellocoop/httpsig");
+    const { createResourceSigner } = await import("@keycardai/aauth");
+    const kp = await generateKeyPair({ algorithm: "Ed25519" });
+    return createResourceSigner({
+      kid: "resource-1",
+      privateKey: kp.privateKey,
+      publicJwk: kp.publicKey,
+    });
+  }
+
+  beforeEach(async () => {
+    signer = await mkSigner();
+  });
+
+  const d10 = (overrides: Record<string, unknown> = {}) =>
+    scheme({
+      draft: "10",
+      accept: ["auth-token"],
+      require: "auth-token",
+      resourceToken: { signer, scope: ["data.read"], ...overrides },
+    } as never);
+
+  function resourceTokenFrom(res: Response): Record<string, unknown> {
+    const raw = parseRequirement(res.headers.get("aauth-requirement"))?.params?.["resource-token"];
+    expect(typeof raw).toBe("string");
+    return JSON.parse(Buffer.from((raw as string).split(".")[1]!, "base64url").toString());
+  }
+
+  // Difference 3, the headline. The same request that the editor's
+  // draft answers with `person-token` is answered here with the
+  // resource token itself — one round trip shorter.
+  it("issues a resource token straight off an agent token", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await agentToken({ ps: "https://ps.example" }),
+    });
+    const res = await run(d10(), request);
+
+    expect(res.status).toBe(401);
+    const claims = resourceTokenFrom(res);
+    expect(claims["agent"]).toBe("aauth:bot@ap.example");
+    expect(claims["aud"]).toBe("https://ps.example");
+    expect(claims).not.toHaveProperty("ps");
+    expect(claims).not.toHaveProperty("sub");
+  });
+
+  it("takes the audience from the agent token's ps claim", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await agentToken({ ps: "https://other-ps.example" }),
+    });
+    expect(resourceTokenFrom(await run(d10(), request))["aud"]).toBe("https://other-ps.example");
+  });
+
+  it("prefers a configured access server over the agent's ps", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await agentToken({ ps: "https://ps.example" }),
+    });
+    const claims = resourceTokenFrom(await run(d10({ audience: "https://as.example" }), request));
+    expect(claims["aud"]).toBe("https://as.example");
+  });
+
+  // Difference 10: agent-asserted, straight off a request header.
+  it("copies the mission from the AAuth-Mission request header", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await agentToken({ ps: "https://ps.example" }),
+      headers: { "aauth-mission": 'approver="https://ps.example", s256="dBjftJeZ4CVP"' },
+    });
+    expect(resourceTokenFrom(await run(d10(), request))["mission"]).toEqual({
+      approver: "https://ps.example",
+      s256: "dBjftJeZ4CVP",
+    });
+  });
+
+  it("cannot issue when the agent names no ps and no access server is configured", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await agentToken(),
+    });
+    // No audience to address the token to, so no resource token — but
+    // still a 401 rather than a 500.
+    const res = await run(d10(), request);
+    expect(res.status).toBe(401);
+  });
+
+  it("serves a -10 auth token that carries scope and no sub", async () => {
+    const raw = await mintToken(as, {
+      typ: "aa-auth+jwt",
+      claims: {
+        aud: RESOURCE,
+        agent: "aauth:bot@ap.example",
+        scope: "data.read",
+        cnf: { jwk: agent.publicJwk },
+      },
+    });
+    const request = await signRequest(URL_UNDER_TEST, { key: agent, token: raw });
+    const verify = vi.fn(async () => ({ id: "anon" }));
+    const s = scheme({
+      draft: "10",
+      accept: ["auth-token"],
+      resourceToken: { signer, scope: ["data.read"] },
+      verify,
+    } as never);
+
+    expect((await run(s, request)).status).toBe(200);
+    const credential = verify.mock.calls[0]![0] as AAuthCredential;
+    expect(credential.draft).toBe("10");
+    expect(credential.type === "auth" && credential.claims.sub).toBeUndefined();
+  });
+
+  // The same agent token under the editor's draft takes the longer
+  // route, because a resource must learn the person from a party that
+  // verified them rather than from the agent.
+  it("differs from the editor's draft on the same request", async () => {
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await agentToken({ ps: "https://ps.example" }),
+    });
+    const editor = scheme({
+      accept: ["auth-token"],
+      require: "auth-token",
+      resourceToken: { signer, scope: ["data.read"] },
+    } as never);
+    expect(parseRequirement((await run(editor, request)).headers.get("aauth-requirement"))).toEqual(
+      { requirement: "person-token" },
+    );
+  });
+
+  it("credentials report the draft they were verified under", async () => {
+    const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await agentToken() });
+    const verify = vi.fn(async (c: AAuthCredential) => ({ id: c.claims.sub ?? "anon" }));
+    await run(scheme({ verify }), request);
+    expect(verify.mock.calls[0]![0].draft).toBe("editor");
+  });
+});

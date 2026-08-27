@@ -36,6 +36,7 @@
  */
 
 import { determineAlgorithm } from "@hellocoop/httpsig";
+import { DEFAULT_DRAFT, type AAuthDraft } from "./draft.js";
 import type { KeyResolver } from "./discovery.js";
 import { AAuthTokenError } from "./errors.js";
 import { isAgentIdentifier, isServerIdentifier } from "./identifiers.js";
@@ -96,6 +97,9 @@ export type AgentTokenClaims = BaseClaims & {
  * A person token (`typ: aa-person+jwt`), issued by a person server to
  * identify the person an agent acts for, to exactly one resource.
  *
+ * **Editor's draft only.** `-10` has no such token type, and a resource
+ * speaking `-10` never sees one (difference 1).
+ *
  * It carries identity and no authorization: no scope, no account, no
  * permission. Whether identity alone suffices to serve a request is
  * the resource's decision. What it guarantees is continuity — the same
@@ -134,12 +138,39 @@ export type AuthTokenClaims = BaseClaims & {
   iss: string;
   /** The resource the agent is authorized to access. */
   aud: string;
-  /** The person server the person is represented by. Equals `iss` when a PS issued this. */
-  ps: string;
-  /** Directed user identifier, copied from the resource token. */
-  sub: string;
+  /**
+   * The person server the person is represented by. Equals `iss` when a
+   * PS issued this.
+   *
+   * REQUIRED in the editor's draft; **absent in `-10`**, which has no
+   * such claim (difference 7). Optional here so one type serves both;
+   * {@link verifyAuthToken} enforces presence for the editor's draft.
+   */
+  ps?: string;
+  /**
+   * Directed user identifier, copied from the resource token.
+   *
+   * REQUIRED in the editor's draft. In `-10` it is *conditional*: an
+   * auth token must carry `sub` or `scope`, and one bearing only a
+   * scope authorizes an action without naming anyone (difference 8).
+   * Application code reading this under `draft: '10'` must handle its
+   * absence.
+   */
+  sub?: string;
   /** Authorized scopes, space-separated. */
   scope?: string;
+  /**
+   * The agent this token was issued to. **`-10` only** — the editor's
+   * draft removed the agent identifier from every token a resource
+   * reads, because it is the same at every resource and so correlates
+   * the person across all of them (difference 9).
+   */
+  agent?: string;
+  /**
+   * Delegation chain (RFC 8693 §4.1). **`-10` only**, removed in the
+   * editor's draft (difference 9).
+   */
+  act?: unknown;
   /** The account this authorization is for. */
   account?: string;
   /** The mission this token was issued under, when there was one. */
@@ -149,6 +180,17 @@ export type AuthTokenClaims = BaseClaims & {
 };
 
 export type VerifyTokenOptions = {
+  /**
+   * Which draft the issuing party speaks. Defaults to
+   * {@link DEFAULT_DRAFT}.
+   *
+   * Governs which claims are required rather than merely which are
+   * understood, so this is not a leniency dial: a `-10` auth token has
+   * no `ps` and may have no `sub`, and validating it under the editor's
+   * rules rejects a perfectly conformant token.
+   */
+  draft?: AAuthDraft;
+
   /**
    * This resource's own identifier — the value `aud` must equal on a
    * person or auth token. A bare https host, per §Server Identifiers.
@@ -285,27 +327,54 @@ export async function verifyAuthToken(
   token: string,
   options: VerifyTokenOptions,
 ): Promise<AuthTokenClaims> {
+  const draft = options.draft ?? DEFAULT_DRAFT;
   const claims = await verifyToken(token, "aa-auth+jwt", options);
   requireAudience(claims, options);
-  requireSubject(claims, "Auth");
-
-  const ps = claims["ps"];
-  if (typeof ps !== "string") {
-    throw new AAuthTokenError("missing-claim", "Auth token has no ps claim", {
-      issuer: claims.iss,
-    });
-  }
-  if (!isServerIdentifier(ps)) {
-    throw new AAuthTokenError("invalid-claim", "Auth token ps is not a valid server identifier", {
-      issuer: claims.iss,
-    });
-  }
 
   const scope = claims["scope"];
   if (scope !== undefined && typeof scope !== "string") {
     throw new AAuthTokenError("invalid-claim", "Auth token scope must be a string", {
       issuer: claims.iss,
     });
+  }
+
+  const ps = claims["ps"];
+  if (ps !== undefined && (typeof ps !== "string" || !isServerIdentifier(ps))) {
+    throw new AAuthTokenError("invalid-claim", "Auth token ps is not a valid server identifier", {
+      issuer: claims.iss,
+    });
+  }
+
+  if (draft === "editor") {
+    // Difference 7: `ps` is REQUIRED. It names the namespace `sub`
+    // belongs to, and without it `(iss, sub)` cannot be resolved to a
+    // person server — an auth token from an AS carries a `sub` minted
+    // by a PS, so `iss` alone is the wrong namespace.
+    if (ps === undefined) {
+      throw new AAuthTokenError("missing-claim", "Auth token has no ps claim", {
+        issuer: claims.iss,
+      });
+    }
+    // Difference 8: `sub` is REQUIRED.
+    requireSubject(claims, "Auth");
+  } else {
+    // Difference 8, `-10`: at least one of `sub` or `scope`. A token
+    // with neither authorizes nothing and names nobody, so it is
+    // rejected under both drafts — but for different reasons, and the
+    // message says which rule applied.
+    const sub = claims["sub"];
+    if (sub !== undefined && (typeof sub !== "string" || sub === "")) {
+      throw new AAuthTokenError("invalid-claim", "Auth token sub must be a non-empty string", {
+        issuer: claims.iss,
+      });
+    }
+    if (sub === undefined && scope === undefined) {
+      throw new AAuthTokenError(
+        "missing-claim",
+        "Auth token must carry sub or scope (draft-10 conditional claims)",
+        { issuer: claims.iss },
+      );
+    }
   }
 
   return claims as AuthTokenClaims;
@@ -323,11 +392,24 @@ export async function verifyAuthToken(
  * string for different people, so storing `sub` alone is an account
  * collision waiting to happen.
  */
-export function personIdentity(claims: PersonTokenClaims | AuthTokenClaims): {
-  issuer: string;
-  subject: string;
-} {
-  return { issuer: claims.iss, subject: claims.sub };
+export function personIdentity(
+  claims: PersonTokenClaims | AuthTokenClaims,
+): { issuer: string; subject: string } | undefined {
+  // `undefined` rather than a throw, because "this token names nobody"
+  // is a legitimate state under `-10`: an auth token there may carry
+  // only a `scope`, authorizing an action without identifying a person
+  // (difference 8). Returning it forces the caller to decide what that
+  // means for their resource instead of discovering it as a runtime
+  // failure. Under the editor's draft `sub` is REQUIRED, so a verified
+  // token always yields a value.
+  //
+  // The issuer is `ps` when present — the person belongs to the person
+  // server's namespace, not the access server's, and on a four-party
+  // auth token those differ.
+  const subject = claims.sub;
+  if (subject === undefined) return undefined;
+  const issuer = (claims as AuthTokenClaims).ps ?? claims.iss;
+  return { issuer, subject };
 }
 
 /** Shared verification spine. See the module comment for the ordering rationale. */

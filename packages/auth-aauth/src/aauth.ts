@@ -67,7 +67,9 @@ import type { SignatureAlgorithm, SignatureErrorCode } from "@hellocoop/httpsig"
 import {
   AAuthTokenError,
   agentTokenRequired,
+  DEFAULT_DRAFT,
   issueResourceToken,
+  parseMission,
   personReference,
   authTokenRequired,
   formatRequirement,
@@ -81,6 +83,7 @@ import {
   verifyPersonToken,
 } from "@keycardai/aauth";
 import type {
+  AAuthDraft,
   AAuthRequirement,
   AgentTokenClaims,
   AuthTokenClaims,
@@ -112,6 +115,16 @@ export type AAuthTokenKind = "agent-token" | "person-token" | "auth-token";
  */
 export type AAuthCredential =
   | {
+      /**
+       * Which draft this credential was verified under.
+       *
+       * Present on every credential because the two drafts disagree
+       * about what a token may omit — most sharply, a `-10` auth token
+       * can carry a `scope` and no `sub`, naming nobody. Branching on
+       * this is more honest than inferring the draft from which claims
+       * happen to be present.
+       */
+      draft: AAuthDraft;
       type: "agent";
       claims: AgentTokenClaims;
       /** RFC 7638 thumbprint of the key that signed this request. */
@@ -122,6 +135,7 @@ export type AAuthCredential =
       capabilities: ReadonlySet<string>;
     }
   | {
+      draft: AAuthDraft;
       type: "person";
       claims: PersonTokenClaims;
       jkt: string;
@@ -129,6 +143,7 @@ export type AAuthCredential =
       capabilities: ReadonlySet<string>;
     }
   | {
+      draft: AAuthDraft;
       type: "auth";
       claims: AuthTokenClaims;
       jkt: string;
@@ -186,11 +201,26 @@ export type ResourceTokenOptions = {
   /**
    * The access server's URL, for four-party deployments.
    *
-   * Omit for three-party: the audience is then the person server that
-   * issued the person token this resource verified, which is the only
-   * party that can act on the token.
+   * Under the editor's draft this may be omitted for three-party: the
+   * audience is then the person server that issued the person token
+   * this resource verified.
+   *
+   * Under `draft: '10'` there is no person token to take an issuer
+   * from, so an explicit audience is REQUIRED — either the access
+   * server, or the person server named by the agent token's `ps` claim
+   * (difference 4). `audienceFor` covers the latter, since that value
+   * is only known per request.
    */
   audience?: string;
+
+  /**
+   * Per-request audience, for `draft: '10'` three-party.
+   *
+   * `-10` derives the person server from the calling agent's own `ps`
+   * claim, so it varies by caller and cannot be configured statically.
+   * Return `undefined` to fall back to `audience`.
+   */
+  audienceFor?: (agent: AgentTokenClaims) => string | undefined;
 
   /** The account the authorization is for (§Account Binding). */
   account?: (req: Request) => string | undefined | Promise<string | undefined>;
@@ -200,6 +230,25 @@ export type ResourceTokenOptions = {
 };
 
 export type AAuthOptions<TSubject, TContext = void> = {
+  /**
+   * Which AAuth draft this resource speaks. Defaults to
+   * {@link DEFAULT_DRAFT} (`'editor'`).
+   *
+   * Not a leniency setting — it changes the shape of the exchange. The
+   * clearest symptom of getting it wrong is the challenge ladder:
+   *
+   * ```
+   * '10'      agent token  → 401 auth-token + resource-token
+   * 'editor'  agent token  → 401 person-token
+   *           person token → 401 auth-token + resource-token
+   * ```
+   *
+   * A `-10` agent answered with `requirement=person-token` has no way
+   * to satisfy it: person tokens do not exist in that draft. See
+   * `draft.ts` in `@keycardai/aauth` for the full set of differences.
+   */
+  draft?: AAuthDraft;
+
   /**
    * This resource's own identifier, as a bare https origin
    * (§Server Identifiers) — no port, path, or trailing slash.
@@ -384,6 +433,7 @@ export function aauth<TSubject, TContext = void>(
   const signatureWindow = options.signatureWindow ?? DEFAULT_SIGNATURE_WINDOW;
   const required = [...MANDATED_COMPONENTS, ...(options.additionalComponents ?? [])];
   const issuance = options.resourceToken;
+  const draft = options.draft ?? DEFAULT_DRAFT;
 
   if (issuance && !accept.includes("auth-token")) {
     // Issuing resource tokens only makes sense at a resource that will
@@ -490,9 +540,15 @@ export function aauth<TSubject, TContext = void>(
           resource: options.resource,
           resolver,
           clockSkewSec: signatureWindow,
-          ...(issuance && {
-            issueChallenge: (person, agentJkt) => buildAuthTokenChallenge(req, person, agentJkt),
-          }),
+          draft,
+          ...(issuance &&
+            draft === "editor" && {
+              issueChallenge: (person, agentJkt) => buildAuthTokenChallenge(req, person, agentJkt),
+            }),
+          ...(issuance &&
+            draft === "10" && {
+              issueForAgent: (agent, agentJkt) => buildDraft10Challenge(req, agent, agentJkt),
+            }),
         });
       } catch (cause) {
         // `AAuthTokenError` carries no HTTP status, and the core
@@ -614,6 +670,57 @@ export function aauth<TSubject, TContext = void>(
   }
 
   /**
+   * Mint a `-10` resource token from a verified agent token.
+   *
+   * The audience is the one input `-10` cannot derive locally: with no
+   * person token to read an issuer from, it is either the resource's
+   * own access server or the person server the *agent* named in its
+   * `ps` claim (difference 4). That second case is per-caller, hence
+   * `audienceFor`.
+   */
+  async function buildDraft10Challenge(
+    req: Request,
+    agent: AgentTokenClaims,
+    agentJkt: string,
+  ): Promise<Error> {
+    const issue = issuance!;
+    const audience = issue.audienceFor?.(agent) ?? issue.audience ?? agent.ps;
+    if (audience === undefined) {
+      // Nothing to address the token to. The agent declared no person
+      // server and this resource has no access server, which under
+      // `-10` means resource-managed authorization is the only path
+      // left — not something a resource token can express.
+      throw new AAuthTokenError(
+        "missing-claim",
+        "Cannot issue a draft-10 resource token: no access server configured and the agent token declares no ps",
+      );
+    }
+
+    const scope = typeof issue.scope === "function" ? await issue.scope(req) : issue.scope;
+    const account = await issue.account?.(req);
+    // Difference 10: `-10` takes the mission from a request header the
+    // agent controls, rather than from a verified person token.
+    const mission = parseMission(req.headers.get("aauth-mission"));
+
+    const resourceToken = await issueResourceToken({
+      draft: "10",
+      signer: issue.signer,
+      issuer: options.resource,
+      audience,
+      agent: { agent: agent.sub, ...(mission !== undefined && { mission }) },
+      agentJkt,
+      scope,
+      ...(account !== undefined && { account }),
+      ...(issue.lifetimeSeconds !== undefined && { lifetimeSeconds: issue.lifetimeSeconds }),
+    });
+
+    return new AAuthChallengeError(
+      authTokenRequired(resourceToken),
+      "An auth token is required; obtain one from your person server using the enclosed resource token",
+    );
+  }
+
+  /**
    * Build the `AAuth-Requirement` for a request that produced no
    * challenge of its own — no credentials, or a credential that failed
    * before any person was established.
@@ -636,7 +743,14 @@ export function aauth<TSubject, TContext = void>(
       case "person-token":
         return personTokenRequired();
       case "auth-token":
-        return issuance ? personTokenRequired() : authTokenRequired(undefined);
+        // Difference 3. Under the editor's draft a resource token needs
+        // a verified person, so with nothing to issue against the
+        // answer is `person-token`. Under `-10` there is no such step:
+        // an agent token would have produced a resource token above, so
+        // reaching here means no credential was presented at all, and
+        // the honest answer names the agent token we need first.
+        if (!issuance) return authTokenRequired(undefined);
+        return draft === "10" ? agentTokenRequired() : personTokenRequired();
       default:
         return agentTokenRequired();
     }
@@ -659,30 +773,49 @@ async function trustToken(
     resource: string;
     resolver: KeyResolver;
     clockSkewSec: number;
+    draft: AAuthDraft;
     /**
-     * Builds the `auth-token` challenge for a verified person token.
-     * Absent when the resource has no signing key configured, in which
-     * case no resource token can be offered.
+     * Builds the `auth-token` challenge for a verified person token
+     * (editor's draft). Absent when the resource has no signing key,
+     * in which case no resource token can be offered.
      */
     issueChallenge?: (person: PersonReference, agentJkt: string) => Promise<Error>;
+    /**
+     * Builds the `auth-token` challenge for a verified agent token
+     * (`-10`). Absent for the same reason, and under the editor's
+     * draft always absent — issuing off an agent token is precisely
+     * what that draft forbids.
+     */
+    issueForAgent?: (agent: AgentTokenClaims, agentJkt: string) => Promise<Error>;
   },
 ): Promise<Omit<AAuthCredential, "capabilities" | "session">> {
-  const { accept, resource, resolver, clockSkewSec, issueChallenge } = options;
+  const { accept, resource, resolver, clockSkewSec, draft, issueChallenge, issueForAgent } =
+    options;
   const typ = peekTyp(raw);
 
-  const verifyOptions = { resource, resolver, clockSkewSec };
+  const verifyOptions = { resource, resolver, clockSkewSec, draft };
 
   if (typ === "aa-agent+jwt" && accept.includes("agent-token")) {
     const claims = await verifyAgentToken(raw, verifyOptions);
-    return { type: "agent", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
+    return { draft, type: "agent", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
+  }
+
+  // Difference 3, the `-10` branch. An agent token is sufficient input
+  // to issue a resource token there: no person token exists, and the
+  // audience comes from the agent's own `ps` claim. Under the editor's
+  // draft this same request falls through to a `person-token`
+  // challenge, because a resource MUST verify one first.
+  if (typ === "aa-agent+jwt" && draft === "10" && accept.includes("auth-token") && issueForAgent) {
+    const claims = await verifyAgentToken(raw, verifyOptions);
+    throw await issueForAgent(claims, await calculateThumbprint(claims.cnf.jwk));
   }
   if (typ === "aa-person+jwt" && accept.includes("person-token")) {
     const claims = await verifyPersonToken(raw, verifyOptions);
-    return { type: "person", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
+    return { draft, type: "person", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
   }
   if (typ === "aa-auth+jwt" && accept.includes("auth-token")) {
     const claims = await verifyAuthToken(raw, verifyOptions);
-    return { type: "auth", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
+    return { draft, type: "auth", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
   }
 
   // A person token at an endpoint that requires authorization. This is
@@ -697,6 +830,7 @@ async function trustToken(
   // which is the right answer when the agent is trying to pass identity
   // off as authorization, and the wrong one here: the agent is not
   // claiming to be authorized, it is asking to become so.
+  // Editor's draft only — `-10` never sees a person token at all.
   if (typ === "aa-person+jwt" && accept.includes("auth-token")) {
     if (issueChallenge) {
       const claims = await verifyPersonToken(raw, verifyOptions);
