@@ -84,6 +84,23 @@ export const AP_ISSUER = process.env["AP_ISSUER"] ?? "https://ap.example";
 export const RESOURCE = process.env["RESOURCE"] ?? "https://api.example";
 
 /**
+ * The agent's person server, declared in the agent token's `ps` claim.
+ *
+ * Load-bearing under `AAUTH_DRAFT=10` and nearly inert otherwise. A
+ * `-10` resource has no person token to read an issuer from, so the
+ * audience of every resource token it issues comes from this claim; an
+ * agent that declares none, meeting a resource with no access server,
+ * leaves nothing to address the token to and gets challenged for an
+ * agent token instead.
+ *
+ * The editor's draft does not use it for that. It acts on the `iss` of
+ * a person token it verified, treating this as the agent's unverified
+ * assertion that it *has* a person server — enough to decide whether
+ * challenging for one is worthwhile, and nothing more.
+ */
+export const PS_ISSUER = process.env["PS_ISSUER"];
+
+/**
  * Mint an agent token binding `agentKey` to `subject`.
  *
  * This is the agent provider's job. It is reproduced here for the
@@ -112,6 +129,9 @@ export async function mintAgentToken(
     cnf: { jwk: agentPublicJwk },
     iat: now,
     exp: now + lifetimeSeconds,
+    // Omitted when unset, which is the ordinary case for an agent doing
+    // identity-only access — it has no person server to name.
+    ...(PS_ISSUER !== undefined && { ps: PS_ISSUER }),
   };
 
   const signingInput = `${b64u(JSON.stringify(header))}.${b64u(JSON.stringify(payload))}`;

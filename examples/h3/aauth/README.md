@@ -45,6 +45,8 @@ overrides the file.
 | `AGENT_ID` | `aauth:dice-roller@{AP_ISSUER host}` | The agent identifier. Its domain half must be the provider's domain, so it follows `AP_ISSUER`. |
 | `ACCESS_MODE` | `agent-token` | `agent-token` or `auth-token`. See above. |
 | `RESOURCE` | `https://api.example` | This resource's identifier. Inert under `agent-token`; under `auth-token` a person server must be able to fetch `{RESOURCE}/.well-known/aauth-resource.json`. |
+| `AAUTH_DRAFT` | `editor` | `editor` or `10`. Which revision of the AAuth draft this resource speaks. |
+| `PS_ISSUER` | *(unset)* | The agent's person server, placed in the agent token's `ps` claim. Required under `AAUTH_DRAFT=10`; see below. |
 
 The default `AP_ISSUER` is the reserved `https://ap.example`, which
 resolves nowhere — you will get `ENOTFOUND ap.example` in the server log
@@ -171,6 +173,44 @@ The signing key is generated per process rather than committed. The JWKS is serv
 ### Scope is requested per operation
 
 `scopeFor()` asks for `dice.roll` on a platonic die and `dice.roll dice.roll.exotic` otherwise, so the resource token names what that specific call needs. This is worth doing because the person server shows the request to the user: a blanket ask is visible to them as a blanket ask. In `auth-token` mode the exotic dice are then gated on the consented scope via `auth.requireScope(['dice.roll.exotic'])`, which returns a 403 carrying `insufficient_scope`, rather than on the local allowlist that `agent-token` mode uses.
+
+### Speaking draft-10 instead
+
+AAuth is unratified, and the published
+[`draft-10`](https://datatracker.ietf.org/doc/html/draft-hardt-oauth-aauth-protocol-10)
+differs from the editor's draft in ways that are not backward
+compatible. Set `AAUTH_DRAFT=10` to speak it. The full list of
+differences is in `DRAFT-COMPATIBILITY.md` in `@keycardai/aauth`; two of
+them show up here.
+
+**The ladder loses a step.** `-10` has no person token at all, so a
+resource issues a resource token straight off an agent token:
+
+```
+AAUTH_DRAFT=10                     AAUTH_DRAFT=editor
+agent token                        agent token
+  → 401 auth-token                   → 401 person-token
+    + resource-token                 person token
+                                       → 401 auth-token + resource-token
+```
+
+and the token names the agent rather than the person:
+
+```json
+{ "iss": "https://api.example", "aud": "https://ps.example",
+  "agent_jkt": "b8yhzFMz4U_...", "scope": "dice.roll",
+  "agent": "aauth:dice-roller@ap.example" }
+```
+
+**The agent must declare a person server.** With no person token to read
+an issuer from, the audience comes from the agent token's `ps` claim, so
+`PS_ISSUER` has to be set. An agent that declares none, meeting a
+resource with no access server, leaves nothing to address the token to —
+the symptom is `requirement=agent-token` and no resource token, which
+reads like a rejected credential rather than a missing claim.
+
+Under the editor's draft neither applies: `PS_ISSUER` only tells the
+resource that asking for a person token is worthwhile.
 
 ### What this example cannot do locally
 

@@ -34,9 +34,11 @@ import "./env.ts";
 import { generateKeyPair } from "@hellocoop/httpsig";
 import { aauth } from "@keycardai/auth-aauth";
 import type { AAuthCredential, AAuthTokenKind } from "@keycardai/auth-aauth";
+import type { AAuthDraft } from "@keycardai/aauth";
 import {
   createResourceSigner,
   JwksKeyResolver,
+  personIdentity,
   publishJwks,
   resourceMetadata,
 } from "@keycardai/aauth";
@@ -83,6 +85,7 @@ const ALLOWED = new Map<string, { nonPlatonic: boolean }>([
 const resolver = new JwksKeyResolver();
 
 const ACCESS_MODE = (process.env["ACCESS_MODE"] ?? "agent-token") as AAuthTokenKind;
+const DRAFT = (process.env["AAUTH_DRAFT"] ?? "editor") as AAuthDraft;
 
 /**
  * Scopes this resource defines, and what they let an agent do.
@@ -130,6 +133,10 @@ function scopeFor(req: Request): string[] {
 }
 
 const scheme = aauth<Agent, AAuthCredential>({
+  // Which revision this resource speaks. -10 issues a resource token
+  // straight off an agent token; the editor's draft requires a person
+  // token first. See DRAFT-COMPATIBILITY.md in @keycardai/aauth.
+  draft: DRAFT,
   resource: RESOURCE,
   accept: [ACCESS_MODE],
   resolver,
@@ -158,9 +165,20 @@ const scheme = aauth<Agent, AAuthCredential>({
       // Here the subject is a person, not an agent, and `(iss, sub)` is
       // the identifier — `sub` alone is unique only within the issuer,
       // so two person servers can hand out the same string for
-      // different people.
+      // different people. `personIdentity` returns that pair, or
+      // `undefined` when the token names nobody.
+      //
+      // Nobody is a real possibility under draft-10, where an auth
+      // token need only carry `sub` or `scope`: one bearing just a
+      // scope authorizes an action without identifying who it is for.
+      // The editor's draft makes `sub` REQUIRED and this branch
+      // unreachable. What to do about it is a policy question — this
+      // resource refuses, because every route below names the caller.
+      const identity = personIdentity(credential.claims);
+      if (!identity) return null;
+
       return {
-        subject: { id: credential.claims.sub, provider: credential.claims.ps },
+        subject: { id: identity.subject, provider: identity.issuer },
         context: credential,
       };
     }
@@ -271,6 +289,7 @@ serve(app, { port: PORT });
 
 console.log(`AAuth resource listening on http://localhost:${PORT}`);
 console.log(`  access mode:  ${ACCESS_MODE}`);
+console.log(`  draft:        ${DRAFT}`);
 console.log(`  identifier:   ${RESOURCE}`);
 if (ACCESS_MODE === "auth-token") {
   console.log(`  discovery:    ${RESOURCE}/.well-known/aauth-resource.json`);
