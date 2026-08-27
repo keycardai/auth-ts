@@ -1,0 +1,48 @@
+packages/aauth/DRAFT-COMPATIBILITY.md
+  s_e4d56563899cf5::t_5773e39f293b01 1-12,14-22,38-57,59-61,63-77,79-101,103-120
+  s_e4d56563899cf5::t_ea44aaa9a6523e 13,23-37,58,62,78,102
+packages/aauth/src/draft.ts
+  s_e4d56563899cf5::t_af9fd90b2f20a6 1-104
+packages/aauth/src/resource-token.ts
+  s_e4d56563899cf5::t_433679f441a9d0 221-223
+  s_e4d56563899cf5::t_e50c3d2315040d 220,232-238,245-252,295-322
+  s_e4d56563899cf5::t_1b64cad989c7cb 46,107-128,173-199
+  s_e4d56563899cf5::t_14f70567a9165d 352-365,369
+  s_e4d56563899cf5::t_0725338cec1a74 200
+packages/aauth/src/mission.ts
+  s_e4d56563899cf5::t_2deb2b15b9bfcb 1-120
+packages/aauth/src/index.ts
+  s_e4d56563899cf5::t_a191c168967e99 44-51,59
+  s_e4d56563899cf5::t_3ef26c8a8ff6b6 43
+packages/auth-aauth/src/aauth.ts
+  s_e4d56563899cf5::t_e1c8b03414eb69 70,72,86,118-127,138,146
+  s_e4d56563899cf5::t_e63856e9c3bae3 204-212,216-224,233-251
+  s_e4d56563899cf5::t_6a315a0f4b66cd 436,543-551,672-722,746-753
+  s_e4d56563899cf5::t_6a95a12968dbd7 776,778-780,783-789,792-793,796,800-810,814,818,833
+packages/aauth/src/tokens.ts
+  s_e4d56563899cf5::t_14f70567a9165d 395-412
+  s_e4d56563899cf5::t_fbe9aa98fa0b56 330,334-336,340-342,348-377
+  s_e4d56563899cf5::t_5929a20115ed8a 39,100-102,141-159,162-173,183-193
+packages/aauth/test/draft-10.test.ts
+  s_e4d56563899cf5::t_ea44aaa9a6523e 51-53,232-234,242-244
+  s_e4d56563899cf5::t_d09bb1d9c2b58c 1-50,54-231,235-241,245-257
+packages/auth-aauth/test/aauth.test.ts
+  s_e4d56563899cf5::t_289b8ec90d083c 809,814-819
+  s_e4d56563899cf5::t_07b14c18f7dbf7 705-808,810-813,820-846
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "26eaae1d37b14a5eeb614c2cd27293628c818fdf",
+  "prompts": {},
+  "sessions": {
+    "s_e4d56563899cf5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58c21e1c-37d6-4266-ba80-08a74d3e560e",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
