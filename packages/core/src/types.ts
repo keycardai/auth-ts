@@ -72,6 +72,25 @@ export type SchemeErrorEvent = {
 
 export type CreateAuthOptions = {
   onError?: (event: SchemeErrorEvent) => void;
+  /**
+   * Who authors failure responses: the middleware, or the deployment's
+   * error boundary.
+   *
+   * - `"respond"` (default) — the middleware returns its failure
+   *   Responses itself: the aggregate challenge when no scheme succeeds,
+   *   and the scheme-translated response for an `AuthError` thrown
+   *   downstream. Right for runtimes where the middleware *is*
+   *   the boundary (`Deno.serve`, Hono, H3).
+   * - `"throw"` — for deployments with an error boundary of their own:
+   *   the middleware throws instead, decorating the error's `headers`
+   *   with the challenge (the merged scheme contributions, or the
+   *   successful scheme's translation), so the boundary owns the body —
+   *   a Problem Details document, say — while the machine-readable
+   *   challenge still rides the response headers. One carve-out: a
+   *   non-401 scheme contribution (a redirect-based scheme) is still
+   *   returned as a Response — a redirect is not an error.
+   */
+  challenges?: "respond" | "throw";
 };
 
 export type Auth<TSubject> = {

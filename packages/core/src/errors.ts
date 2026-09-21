@@ -6,6 +6,7 @@
  */
 export type AuthErrorInit = ErrorOptions & {
   code?: string;
+  headers?: Record<string, string>;
 };
 
 /**
@@ -48,12 +49,20 @@ export type AuthErrorInit = ErrorOptions & {
 export class AuthError extends Error {
   readonly status: number;
   readonly code?: string;
+  /**
+   * Response headers the error obliges — a `Retry-After`, or the challenge
+   * headers the middleware lifts from a scheme's `challenge()` when it
+   * rethrows in `challenges: 'throw'` mode. Applied to the response by
+   * whatever boundary formats the error.
+   */
+  headers?: Record<string, string>;
 
   constructor(message: string | undefined, options: AuthErrorInit & { status: number }) {
     super(message, options);
     this.name = "AuthError";
     this.status = options.status;
     if (options.code !== undefined) this.code = options.code;
+    if (options.headers !== undefined) this.headers = options.headers;
   }
 }
 

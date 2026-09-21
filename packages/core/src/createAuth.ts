@@ -15,7 +15,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { isAuthError } from "./errors.js";
+import { isAuthError, UnauthorizedError } from "./errors.js";
 import type { Auth, CreateAuthOptions, Handler, Scheme, SchemeErrorEvent } from "./types.js";
 
 /**
@@ -69,6 +69,7 @@ type StoreEntry<TSubject> = {
 export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSubject> {
   const store = new AsyncLocalStorage<StoreEntry<TSubject>>();
   const onError = options.onError ?? defaultOnError;
+  const challenges = options.challenges ?? "respond";
 
   /**
    * The single, canonical implementation of scheme iteration. The
@@ -159,20 +160,41 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
           return await handler(req);
         } catch (err) {
           if (isAuthError(err)) {
+            // `challenge` may be async (e.g. OAuth needs to persist
+            // PKCE state before redirecting).
+            const contribution = await entry.scheme.challenge?.(err);
+            if (challenges === "throw") {
+              // The boundary owns the body; the scheme's translation
+              // rides the error as headers.
+              if (contribution) decorateWithChallenge(err, contribution);
+              throw err;
+            }
             // Downstream Response owner-ship: the scheme's Response
             // (if any) is used directly. Otherwise fall back to a
-            // status-only response. `challenge` may be async (e.g.
-            // OAuth needs to persist PKCE state before redirecting).
-            return (
-              (await entry.scheme.challenge?.(err)) ?? new Response(null, { status: err.status })
-            );
+            // status-only response.
+            return contribution ?? new Response(null, { status: err.status });
           }
           throw err;
         }
       });
     }
 
-    // No scheme succeeded. Merge scheme contributions into one response.
+    // No scheme succeeded. A non-401 contribution wins entirely in either
+    // mode — a redirect-based scheme's answer is not an error, and only a
+    // Response can carry it.
+    const custom = contributions.find((r) => r.status !== 401);
+    if (custom) return custom;
+
+    if (challenges === "throw") {
+      // The deployment's boundary owns the body; the merged challenge —
+      // the same header set aggregateFailureResponse would emit — rides
+      // the thrown error.
+      throw new UnauthorizedError("Authentication required.", {
+        headers: mergedChallengeHeaders(contributions),
+      });
+    }
+
+    // Merge scheme contributions into one response.
     return aggregateFailureResponse(contributions);
   }
 
@@ -308,6 +330,60 @@ const MERGEABLE_CHALLENGE_HEADERS = [
   "Accept-Signature-Scheme",
   "Accept-Signature-Alg",
 ] as const;
+
+/** Headers that describe a body. Excluded when a challenge is lifted onto a
+ * thrown error: the body they described is discarded, and the boundary that
+ * formats the error authors its own. */
+function isContentHeader(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower === "content-type" || lower === "content-length";
+}
+
+/**
+ * The challenge a thrown failure carries in `challenges: "throw"` mode — the
+ * same header set {@link aggregateFailureResponse} would emit: the first
+ * contribution's headers, then every later contribution's mergeable
+ * challenge headers appended. Keys are lowercased so appending merges rather
+ * than duplicating under case variants.
+ */
+function mergedChallengeHeaders(contributions: readonly Response[]): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const append = (name: string, value: string) => {
+    const key = name.toLowerCase();
+    headers[key] = headers[key] ? `${headers[key]}, ${value}` : value;
+  };
+  const first = contributions[0];
+  if (first) {
+    for (const [name, value] of first.headers) {
+      if (isContentHeader(name)) continue;
+      append(name, value);
+    }
+  }
+  for (let i = 1; i < contributions.length; i++) {
+    for (const name of MERGEABLE_CHALLENGE_HEADERS) {
+      const value = contributions[i]!.headers.get(name);
+      if (value) append(name, value);
+    }
+  }
+  return headers;
+}
+
+/**
+ * Lift a scheme's challenge onto the error about to be rethrown, in
+ * `challenges: "throw"` mode. The error's own headers win a collision: the
+ * thrower said something deliberate; the challenge is decoration.
+ */
+function decorateWithChallenge(
+  err: { headers?: Record<string, string> },
+  contribution: Response,
+): void {
+  const lifted: Record<string, string> = {};
+  for (const [name, value] of contribution.headers) {
+    if (isContentHeader(name)) continue;
+    lifted[name] = value;
+  }
+  err.headers = { ...lifted, ...err.headers };
+}
 
 /**
  * The default `onError` hook. Fires when a scheme throws an unexpected
