@@ -117,8 +117,9 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
         // Response via `challenge(err)`, and iteration continues.
         // Structural check on `.status` (not `instanceof`) so third-
         // party schemes' own error classes participate seamlessly and
-        // dual-realm module copies don't misclassify.
-        if (isAuthError(error) && isClientError(error.status)) {
+        // dual-realm module copies don't misclassify. The full client
+        // error range: a scheme's errors are auth errors by provenance.
+        if (isAuthError(error, 400, 499)) {
           const contribution = await scheme.challenge?.(error);
           if (contribution) contributions.push(contribution);
           continue;
@@ -159,7 +160,12 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
         try {
           return await handler(req);
         } catch (err) {
-          if (isAuthError(err)) {
+          // Only 401–403 — the statuses whose meaning belongs to
+          // authentication and authorization. Downstream is the
+          // deployment's own code, and its domain errors routinely
+          // carry other statuses without being requests for scheme
+          // translation; those propagate to the deployment's boundary.
+          if (isAuthError(err, 401, 403)) {
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
             const contribution = await entry.scheme.challenge?.(err);
@@ -242,10 +248,6 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
      */
     getContext: <T = unknown>() => getEntry().context as T | undefined,
   };
-}
-
-function isClientError(status: number): boolean {
-  return status >= 400 && status < 500;
 }
 
 /**

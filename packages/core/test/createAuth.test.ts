@@ -561,6 +561,34 @@ describe("createAuth — ALS context", () => {
   });
 });
 
+describe("createAuth — downstream status range", () => {
+  it("translates only 401\u2013403 from downstream; other statuses propagate", async () => {
+    // 401 and 403 are the statuses whose meaning belongs to
+    // authentication and authorization. A 400 — even a BadRequestError,
+    // which is scheme vocabulary — is not a request for translation
+    // when thrown by the deployment's own handler.
+    const auth = createAuth<User>();
+    const thrown = new BadRequestError("malformed payload");
+    const handler = auth.authenticate([bearerLike("r")], async () => {
+      throw thrown;
+    });
+
+    await expect(handler(req())).rejects.toBe(thrown);
+  });
+
+  it("lets a status-bearing domain error outside the range propagate", async () => {
+    const auth = createAuth<User>();
+    const domain = Object.assign(new Error("upstream dependency failed"), {
+      status: 502,
+    });
+    const handler = auth.authenticate([bearerLike("r")], async () => {
+      throw domain;
+    });
+
+    await expect(handler(req())).rejects.toBe(domain);
+  });
+});
+
 describe("createAuth — challenges: 'throw' mode, authentication failures", () => {
   const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
     promise.then(
