@@ -377,9 +377,13 @@ function decorateWithChallenge(
   err: { headers?: Record<string, string> },
   contribution: Response,
 ): void {
+  // Headers iteration yields lowercased names; compare case-insensitively so
+  // a thrower's "WWW-Authenticate" is not shadowed by a lifted variant.
+  const deliberate = new Set(Object.keys(err.headers ?? {}).map((name) => name.toLowerCase()));
   const lifted: Record<string, string> = {};
   for (const [name, value] of contribution.headers) {
     if (isContentHeader(name)) continue;
+    if (deliberate.has(name)) continue;
     lifted[name] = value;
   }
   err.headers = { ...lifted, ...err.headers };

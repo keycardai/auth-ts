@@ -560,3 +560,158 @@ describe("createAuth — ALS context", () => {
     expect(() => auth.getContext()).toThrow(/no auth context/);
   });
 });
+
+describe("createAuth — challenges: 'throw' mode, authentication failures", () => {
+  const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
+    promise.then(
+      () => {
+        throw new Error("expected a throw");
+      },
+      (e) => e as AuthError,
+    );
+
+  it("throws the aggregate failure for the boundary to represent", async () => {
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate(
+      [schemeThatFails('Basic realm="r"')],
+      async () => new Response("ok"),
+    );
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err.status).toBe(401);
+    expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r"');
+  });
+
+  it("merges every scheme's challenge onto the thrown error", async () => {
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate(
+      [schemeThatFails('Basic realm="r"'), schemeThatFails('Bearer realm="r"')],
+      async () => new Response("ok"),
+    );
+
+    const err = await caught(handler(req()));
+
+    // The same header set respond mode would emit: first contribution's
+    // headers, later contributions' mergeable challenge headers appended.
+    expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r", Bearer realm="r"');
+  });
+
+  it("excludes content headers — the boundary authors the body", async () => {
+    const bodied: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response("challenge body", {
+          status: 401,
+          headers: {
+            "WWW-Authenticate": 'Basic realm="r"',
+            "Content-Type": "text/plain",
+          },
+        }),
+    };
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate([bodied], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r"');
+    expect(err.headers?.["content-type"]).toBeUndefined();
+  });
+
+  it("still returns a non-401 contribution as a Response", async () => {
+    // A redirect-based scheme's answer is not an error, and only a
+    // Response can carry it.
+    const redirecting: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/authorize" },
+        }),
+    };
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate([redirecting], async () => new Response("ok"));
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://idp.example/authorize");
+  });
+
+  it("throws a bare 401 when no scheme contributes", async () => {
+    const silent: Scheme<User, unknown> = { authenticate: async () => undefined };
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate([silent], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err.headers).toEqual({});
+  });
+});
+
+describe("createAuth — challenges: 'throw' mode, AuthError from downstream", () => {
+  const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
+    promise.then(
+      () => {
+        throw new Error("expected a throw");
+      },
+      (e) => e as AuthError,
+    );
+
+  it("rethrows the same error decorated with the scheme's challenge", async () => {
+    const auth = createAuth<User>({ challenges: "throw" });
+    const thrown = new ForbiddenError("not yours", {
+      code: "insufficient_scope",
+      scope: ["admin"],
+    });
+    const handler = auth.authenticate([bearerLike("r")], async () => {
+      throw thrown;
+    });
+
+    const err = await caught(handler(req()));
+
+    // The boundary sees the thrower's status and code, with the scheme's
+    // translation riding as headers.
+    expect(err).toBe(thrown);
+    expect(err.status).toBe(403);
+    // Lifted keys arrive lowercased — Headers iteration's casing.
+    expect(err.headers?.["www-authenticate"]).toBe(
+      'Bearer realm="r", error="insufficient_scope", scope="admin"',
+    );
+  });
+
+  it("lets the thrower's own headers win a collision with the challenge", async () => {
+    const auth = createAuth<User>({ challenges: "throw" });
+    const thrown = new UnauthorizedError("expired", {
+      code: "invalid_token",
+      headers: { "WWW-Authenticate": "Custom deliberate" },
+    });
+    const handler = auth.authenticate([bearerLike("r")], async () => {
+      throw thrown;
+    });
+
+    const err = await caught(handler(req()));
+
+    // The thrower said something deliberate; the challenge is decoration —
+    // and no case-variant duplicate shadows it.
+    expect(err.headers).toEqual({ "WWW-Authenticate": "Custom deliberate" });
+  });
+
+  it("rethrows undecorated when the scheme abstains from a challenge", async () => {
+    const abstaining: Scheme<User, unknown> = {
+      authenticate: async () => ({ subject: alice }),
+    };
+    const auth = createAuth<User>({ challenges: "throw" });
+    const thrown = new ForbiddenError("not yours");
+    const handler = auth.authenticate([abstaining], async () => {
+      throw thrown;
+    });
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBe(thrown);
+    expect(err.headers).toBeUndefined();
+  });
+});
