@@ -109,9 +109,18 @@ const SCOPE_DESCRIPTIONS = {
  * the agent simply asks for a fresh one, so a demo can afford it. A
  * real deployment loads a persistent key and keeps the previous one
  * published across a rotation.
+ *
+ * The `kid` carries a random suffix so that it names this process's key
+ * and not "the resource key" generically. A static `kid` over a
+ * regenerated key is a lie a person server cannot detect: it fetches
+ * our JWKS once, caches `resource-2`, and then keeps verifying against
+ * the old public key after a restart — signature failures with nothing
+ * to suggest a refetch. A fresh `kid` per process makes the change
+ * visible; the unknown `kid` is the cache miss that sends it back to
+ * `/.well-known/jwks.json` (RFC 7517 §4.5).
  */
 const signer = createResourceSigner({
-  kid: "resource-1",
+  kid: `resource-${crypto.randomUUID().slice(0, 8)}`,
   ...(await generateKeyPair({ algorithm: "Ed25519" }).then((kp) => ({
     privateKey: kp.privateKey,
     publicJwk: kp.publicKey,
