@@ -677,6 +677,85 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     expect(err).toBeInstanceOf(UnauthorizedError);
     expect(err.headers).toEqual({});
   });
+
+  it("rethrows a scheme's own refusal of presented credentials", async () => {
+    // The scheme examined what the caller sent and named what was wrong;
+    // that error — not a generic "authentication required" — is what the
+    // boundary should get to represent.
+    const refused = new UnauthorizedError("The proof's signature did not verify.", {
+      code: "invalid_dpop_proof",
+    });
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate([schemeThatThrows(refused)], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBe(refused);
+    expect(err.code).toBe("invalid_dpop_proof");
+  });
+
+  it("decorates the rethrown refusal with the merged challenge", async () => {
+    const refusing: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("Token expired.");
+      },
+      challenge: () => authChallenge('Bearer error="invalid_token"'),
+    };
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate(
+      [refusing, schemeThatFails('Basic realm="r"')],
+      async () => new Response("ok"),
+    );
+
+    const err = await caught(handler(req()));
+
+    expect(err.message).toBe("Token expired.");
+    expect(err.headers?.["www-authenticate"]).toBe('Bearer error="invalid_token", Basic realm="r"');
+  });
+
+  it("lets the refusal's own headers win over the merged challenge", async () => {
+    const refusing: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("No.", {
+          headers: { "WWW-Authenticate": "Deliberate" },
+        });
+      },
+      challenge: () => authChallenge("Lifted"),
+    };
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate([refusing], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err.headers?.["WWW-Authenticate"]).toBe("Deliberate");
+    expect(err.headers?.["www-authenticate"]).toBeUndefined();
+  });
+
+  it("prefers the first refusal in scheme order", async () => {
+    const first = new UnauthorizedError("First scheme's refusal.");
+    const second = new UnauthorizedError("Second scheme's refusal.");
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate(
+      [schemeThatThrows(first), schemeThatThrows(second)],
+      async () => new Response("ok"),
+    );
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBe(first);
+  });
+
+  it("does not throw a refusal when a later scheme succeeds", async () => {
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate(
+      [schemeThatThrows(new UnauthorizedError("No.")), schemeThatSucceeds()],
+      async () => new Response("ok"),
+    );
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(200);
+  });
 });
 
 describe("createAuth — challenges: 'throw' mode, AuthError from downstream", () => {

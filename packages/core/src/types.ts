@@ -96,9 +96,14 @@ export type CreateAuthOptions = {
    *   with the challenge (the merged scheme contributions, or the
    *   successful scheme's translation), so the boundary owns the body —
    *   a Problem Details document, say — while the machine-readable
-   *   challenge still rides the response headers. One carve-out: a
-   *   non-401 scheme contribution (a redirect-based scheme) is still
-   *   returned as a Response — a redirect is not an error.
+   *   challenge still rides the response headers. What is thrown when no
+   *   scheme succeeds: the first scheme refusal of credentials that were
+   *   actually presented (the error the scheme threw, so the boundary
+   *   can name "token expired" rather than a generic), or — when every
+   *   scheme saw nothing attempted — a bare 401 "authentication
+   *   required." One carve-out: a non-401 scheme contribution (a
+   *   redirect-based scheme) is still returned as a Response — a
+   *   redirect is not an error.
    */
   challenges?: "respond" | "throw";
 };

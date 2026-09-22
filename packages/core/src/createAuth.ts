@@ -16,6 +16,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isAuthError, UnauthorizedError } from "./errors.js";
+import type { AuthError } from "./errors.js";
 import type { Auth, CreateAuthOptions, Handler, Scheme, SchemeErrorEvent } from "./types.js";
 
 /**
@@ -92,7 +93,11 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
    * - A scheme whose `authenticate()` throws an `AuthError` with a
    *   4xx status is treated as an authentication failure — the
    *   scheme's `challenge(err)` is asked to contribute a challenge
-   *   (may return undefined), and iteration continues.
+   *   (may return undefined), and iteration continues. In
+   *   `challenges: "throw"` mode the first such error is also what
+   *   gets rethrown if no scheme ultimately succeeds — a refusal of
+   *   presented credentials outranks the generic "authentication
+   *   required."
    * - Any other thrown value (non-`AuthError`, or `AuthError` with a
    *   non-4xx status) is treated as unexpected (fail-forward): its
    *   challenge is NOT contributed, `onError` is invoked, iteration
@@ -105,6 +110,12 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
     handler: Handler,
   ): Promise<Response> {
     const contributions: Response[] = [];
+    // The first scheme refusal of credentials that were actually presented
+    // (a thrown 4xx, as opposed to the undefined "nothing attempted" fast
+    // path), kept in scheme-preference order. In `challenges: "throw"` mode
+    // this is what gets rethrown: the scheme that examined what the caller
+    // sent named what was wrong with it, and the boundary can say so.
+    let refusal: AuthError | undefined;
 
     for (const scheme of schemes) {
       let result;
@@ -120,6 +131,7 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
         // dual-realm module copies don't misclassify. The full client
         // error range: a scheme's errors are auth errors by provenance.
         if (isAuthError(error, 400, 499)) {
+          refusal ??= error;
           const contribution = await scheme.challenge?.(error);
           if (contribution) contributions.push(contribution);
           continue;
@@ -172,7 +184,9 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
             if (challenges === "throw") {
               // The boundary owns the body; the scheme's translation
               // rides the error as headers.
-              if (contribution) decorateWithChallenge(err, contribution);
+              if (contribution) {
+                decorateWithChallenge(err, mergedChallengeHeaders([contribution]));
+              }
               throw err;
             }
             // Downstream Response owner-ship: the scheme's Response
@@ -194,7 +208,14 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
     if (challenges === "throw") {
       // The deployment's boundary owns the body; the merged challenge —
       // the same header set aggregateFailureResponse would emit — rides
-      // the thrown error.
+      // the thrown error. A refusal of presented credentials is rethrown
+      // as itself — "token expired" is the story, and the boundary can
+      // name it; the generic "authentication required" is only for
+      // requests that presented nothing any scheme examined.
+      if (refusal) {
+        decorateWithChallenge(refusal, mergedChallengeHeaders(contributions));
+        throw refusal;
+      }
       throw new UnauthorizedError("Authentication required.", {
         headers: mergedChallengeHeaders(contributions),
       });
@@ -371,20 +392,21 @@ function mergedChallengeHeaders(contributions: readonly Response[]): Record<stri
 }
 
 /**
- * Lift a scheme's challenge onto the error about to be rethrown, in
+ * Lift challenge headers onto the error about to be rethrown, in
  * `challenges: "throw"` mode. The error's own headers win a collision: the
- * thrower said something deliberate; the challenge is decoration.
+ * thrower said something deliberate; the challenge is decoration. The
+ * challenge record comes from {@link mergedChallengeHeaders}, so its keys
+ * are lowercased and content headers are already excluded.
  */
 function decorateWithChallenge(
   err: { headers?: Record<string, string> },
-  contribution: Response,
+  challenge: Record<string, string>,
 ): void {
-  // Headers iteration yields lowercased names; compare case-insensitively so
-  // a thrower's "WWW-Authenticate" is not shadowed by a lifted variant.
+  // Compare case-insensitively so a thrower's "WWW-Authenticate" is not
+  // shadowed by a lifted lowercase variant.
   const deliberate = new Set(Object.keys(err.headers ?? {}).map((name) => name.toLowerCase()));
   const lifted: Record<string, string> = {};
-  for (const [name, value] of contribution.headers) {
-    if (isContentHeader(name)) continue;
+  for (const [name, value] of Object.entries(challenge)) {
     if (deliberate.has(name)) continue;
     lifted[name] = value;
   }
