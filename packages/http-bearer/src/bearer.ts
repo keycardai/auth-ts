@@ -137,7 +137,7 @@ export function bearer<TSubject, TContext = void>(
         });
       }
 
-      return toSuccess<TSubject, TContext>(verified);
+      return verified;
     },
 
     /**
@@ -182,37 +182,4 @@ export function bearer<TSubject, TContext = void>(
       return challengeResponse([challenge], { status });
     },
   };
-}
-
-/**
- * Normalizes the `Verified` union returned by a user's verify callback
- * into a `SchemeResult` (`{ subject, context? }`). The verify contract
- * accepts either the raw subject or `{ subject, context }` for
- * ergonomics — this helper picks the right shape.
- *
- * Note: the `null`/`undefined` cases are handled upstream so they
- * never reach here.
- */
-function toSuccess<TSubject, TContext>(
-  verified: TSubject | { subject: TSubject; context?: TContext },
-): SchemeResult<TSubject, TContext> {
-  if (isRichVerified<TSubject, TContext>(verified)) {
-    return verified.context === undefined
-      ? { subject: verified.subject }
-      : { subject: verified.subject, context: verified.context };
-  }
-  return { subject: verified };
-}
-
-/**
- * Discriminates the `{ subject, context }` rich form of `Verified`
- * from a raw `TSubject`. Heuristic: object-shaped values that carry a
- * `subject` key are treated as the rich form. In the pathological case
- * where `TSubject` itself has a `subject` field, callers should use the
- * rich form explicitly to disambiguate.
- */
-function isRichVerified<TSubject, TContext>(
-  v: TSubject | { subject: TSubject; context?: TContext },
-): v is { subject: TSubject; context?: TContext } {
-  return typeof v === "object" && v !== null && "subject" in v;
 }

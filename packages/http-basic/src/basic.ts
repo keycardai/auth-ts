@@ -134,7 +134,7 @@ export function basic<TSubject, TContext = void>(
         throw new UnauthorizedError();
       }
 
-      return toSuccess<TSubject, TContext>(verified);
+      return verified;
     },
 
     /**
@@ -175,26 +175,4 @@ function safeDecodeUtf8Base64(encoded: string): string | null {
   } catch {
     return null;
   }
-}
-
-/**
- * Normalizes the `Verified` union returned by a user's verify callback
- * into a `SchemeResult` (`{ subject, context? }`). Mirrors the helper
- * in Bearer.
- */
-function toSuccess<TSubject, TContext>(
-  verified: TSubject | { subject: TSubject; context?: TContext },
-): SchemeResult<TSubject, TContext> {
-  if (isRichVerified<TSubject, TContext>(verified)) {
-    return verified.context === undefined
-      ? { subject: verified.subject }
-      : { subject: verified.subject, context: verified.context };
-  }
-  return { subject: verified };
-}
-
-function isRichVerified<TSubject, TContext>(
-  v: TSubject | { subject: TSubject; context?: TContext },
-): v is { subject: TSubject; context?: TContext } {
-  return typeof v === "object" && v !== null && "subject" in v;
 }

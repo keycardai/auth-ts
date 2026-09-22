@@ -31,32 +31,32 @@ describe("basic — request parsing", () => {
   it("returns undefined (fast path) when Authorization header is missing", async () => {
     const scheme = basic<User>({
       realm: "api",
-      verify: async () => alice,
+      verify: async () => ({ subject: alice }),
     });
     const result = await scheme.authenticate(basicReq());
     expect(result).toBeUndefined();
   });
 
   it("returns undefined when Authorization uses a different scheme", async () => {
-    const scheme = basic<User>({ verify: async () => alice });
+    const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const result = await scheme.authenticate(basicReq("Bearer token"));
     expect(result).toBeUndefined();
   });
 
   it("throws UnauthorizedError when encoded payload is empty", async () => {
-    const scheme = basic<User>({ verify: async () => alice });
+    const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq("Basic ")));
     expect(err).toBeInstanceOf(UnauthorizedError);
   });
 
   it("throws UnauthorizedError when payload is not valid base64", async () => {
-    const scheme = basic<User>({ verify: async () => alice });
+    const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq("Basic !!!not-base64!!!")));
     expect(err).toBeInstanceOf(UnauthorizedError);
   });
 
   it("throws UnauthorizedError when decoded payload has no colon", async () => {
-    const scheme = basic<User>({ verify: async () => alice });
+    const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq(`Basic ${encode("nocolon")}`)));
     expect(err).toBeInstanceOf(UnauthorizedError);
   });
@@ -85,8 +85,8 @@ describe("basic — verify integration", () => {
     expect(verify).toHaveBeenCalledWith("ålice", "pässwörd", expect.anything());
   });
 
-  it("succeeds when verify returns a subject directly", async () => {
-    const scheme = basic<User>({ verify: async () => alice });
+  it("succeeds when verify accepts the credential", async () => {
+    const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const result = await scheme.authenticate(basicReq(`Basic ${encode("alice:pw")}`));
     expect(result).toEqual({ subject: alice });
   });
@@ -144,14 +144,14 @@ function wwwAuth(response: Response | undefined): string | null {
 
 describe("basic — challenge", () => {
   it("emits the default Basic challenge for 401", () => {
-    const scheme = basic<User>({ realm: "admin", verify: async () => alice });
+    const scheme = basic<User>({ realm: "admin", verify: async () => ({ subject: alice }) });
     const response = scheme.challenge!(new UnauthorizedError());
     expect(response?.status).toBe(401);
     expect(wwwAuth(response)).toBe('Basic realm="admin"');
   });
 
   it("emits the same challenge regardless of code (RFC 7617 has no error codes)", () => {
-    const scheme = basic<User>({ realm: "admin", verify: async () => alice });
+    const scheme = basic<User>({ realm: "admin", verify: async () => ({ subject: alice }) });
     const a = wwwAuth(
       scheme.challenge!(new UnauthorizedError(undefined, { code: "invalid-credentials" })),
     );
@@ -167,26 +167,26 @@ describe("basic — challenge", () => {
     const scheme = basic<User>({
       realm: "api",
       charset: "UTF-8",
-      verify: async () => alice,
+      verify: async () => ({ subject: alice }),
     });
     const response = scheme.challenge!(new UnauthorizedError());
     expect(wwwAuth(response)).toBe('Basic realm="api", charset="UTF-8"');
   });
 
   it("emits a bare Basic challenge (no params) when realm is not configured", () => {
-    const scheme = basic<User>({ verify: async () => alice });
+    const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const response = scheme.challenge!(new UnauthorizedError());
     expect(wwwAuth(response)).toBe("Basic");
   });
 
   it("returns undefined for 403 (no Basic-specific challenge on forbidden)", () => {
-    const scheme = basic<User>({ realm: "api", verify: async () => alice });
+    const scheme = basic<User>({ realm: "api", verify: async () => ({ subject: alice }) });
     const response = scheme.challenge!(new ForbiddenError());
     expect(response).toBeUndefined();
   });
 
   it("returns undefined for other statuses", () => {
-    const scheme = basic<User>({ realm: "api", verify: async () => alice });
+    const scheme = basic<User>({ realm: "api", verify: async () => ({ subject: alice }) });
     const response = scheme.challenge!(new AuthError(undefined, { status: 402 }));
     expect(response).toBeUndefined();
   });

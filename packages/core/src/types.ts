@@ -15,11 +15,21 @@ export type SchemeResult<TSubject, TContext = void> = {
 
 export type VerifyContext = { req: Request };
 
+/**
+ * What a scheme's user-supplied `verify` callback yields: a
+ * {@link SchemeResult} when the credential is acceptable, `null` or
+ * `undefined` when it is not.
+ *
+ * Always the `{ subject, context? }` wrapper, never the bare subject.
+ * A bare form was runtime-ambiguous — a subject type with its own
+ * `subject` property is indistinguishable from the wrapper, and a
+ * legitimately falsy subject is indistinguishable from a rejection —
+ * so the explicit shape is the contract.
+ */
 export type Verified<TSubject, TContext = void> =
-  | TSubject
+  | SchemeResult<TSubject, TContext>
   | null
-  | undefined
-  | { subject: TSubject; context?: TContext };
+  | undefined;
 
 export type Scheme<TSubject, TContext = void> = {
   /**

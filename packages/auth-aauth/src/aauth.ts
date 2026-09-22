@@ -584,7 +584,7 @@ export function aauth<TSubject, TContext = void>(
         throw new UnauthorizedError("AAuth credential was not accepted");
       }
 
-      return toSuccess<TSubject, TContext>(verified);
+      return verified;
     },
 
     async challenge(err) {
@@ -897,26 +897,4 @@ function toSignatureError(cause: unknown, algorithms: readonly SignatureAlgorith
     cause instanceof Error ? cause.message : String(cause),
     { cause },
   );
-}
-
-/**
- * Normalize the `Verified` union a verify callback may return into the
- * `{ subject, context? }` the core middleware expects. Mirrors the
- * helper of the same name in the Bearer scheme.
- */
-function toSuccess<TSubject, TContext>(
-  verified: TSubject | { subject: TSubject; context?: TContext },
-): SchemeResult<TSubject, TContext> {
-  if (isRichVerified<TSubject, TContext>(verified)) {
-    return verified.context === undefined
-      ? { subject: verified.subject }
-      : { subject: verified.subject, context: verified.context };
-  }
-  return { subject: verified };
-}
-
-function isRichVerified<TSubject, TContext>(
-  v: TSubject | { subject: TSubject; context?: TContext },
-): v is { subject: TSubject; context?: TContext } {
-  return typeof v === "object" && v !== null && "subject" in v;
 }

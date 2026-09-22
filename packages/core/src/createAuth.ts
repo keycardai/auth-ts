@@ -61,7 +61,7 @@ type StoreEntry<TSubject> = {
  *
  * // server.ts
  * Deno.serve(auth.authenticate(
- *   [bearer({ verify: async (token) => db.userByToken(token) })],
+ *   [bearer({ verify: async (token) => ({ subject: await db.userByToken(token) }) })],
  *   async (req) => Response.json(auth.getSubject())
  * ))
  * ```

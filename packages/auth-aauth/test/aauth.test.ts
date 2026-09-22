@@ -112,7 +112,7 @@ describe("agent identity access", () => {
   });
 
   it("hands the verified credential to verify, discriminated by token type", async () => {
-    const verify = vi.fn(async (c: AAuthCredential) => ({ id: c.claims.sub }));
+    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await agentToken() });
     await run(scheme({ verify }), request);
 
@@ -345,7 +345,7 @@ describe("issuer trust", () => {
     // point is that the resource now knows the agent's provider is
     // evil.example and can refuse on identity.
     const verify = vi.fn(async (c: AAuthCredential) =>
-      c.claims.iss === "https://ap.example" ? { id: c.claims.sub } : null,
+      c.claims.iss === "https://ap.example" ? { subject: { id: c.claims.sub } } : null,
     );
     expect((await run(scheme({ verify }), request)).status).toBe(401);
   });
@@ -357,7 +357,7 @@ describe("token type selection", () => {
       key: agent,
       token: await personToken({ tenant: "acme" }),
     });
-    const verify = vi.fn(async (c: AAuthCredential) => ({ id: c.claims.sub }));
+    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
     expect((await run(scheme({ accept: ["person-token"], verify }), request)).status).toBe(200);
     expect(verify.mock.calls[0]![0].type).toBe("person");
   });
@@ -367,7 +367,7 @@ describe("token type selection", () => {
       key: agent,
       token: await authToken(as, { scope: "data.read data.write" }),
     });
-    const verify = vi.fn(async (c: AAuthCredential) => ({ id: c.claims.sub }));
+    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
     await run(scheme({ accept: ["auth-token"], verify }), request);
 
     const credential = verify.mock.calls[0]![0];
@@ -423,7 +423,7 @@ describe("session tokens", () => {
       headers: { authorization: "AAuth session-abc123" },
       components: ["@method", "@authority", "@path", "authorization", "signature-key"],
     });
-    const verify = vi.fn(async (c: AAuthCredential) => ({ id: c.claims.sub }));
+    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
     await run(scheme({ verify }), request);
     expect(verify.mock.calls[0]![0].session).toBe("session-abc123");
   });
@@ -447,7 +447,7 @@ describe("session tokens", () => {
       token: await agentToken(),
       headers: { authorization: "Bearer unrelated" },
     });
-    const verify = vi.fn(async (c: AAuthCredential) => ({ id: c.claims.sub }));
+    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
     expect((await run(scheme({ verify }), request)).status).toBe(200);
     expect(verify.mock.calls[0]![0].session).toBeUndefined();
   });
@@ -460,14 +460,14 @@ describe("capabilities", () => {
       token: await agentToken(),
       headers: { "aauth-capabilities": "interaction, payment" },
     });
-    const verify = vi.fn(async (c: AAuthCredential) => ({ id: c.claims.sub }));
+    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
     await run(scheme({ verify }), request);
     expect([...verify.mock.calls[0]![0].capabilities]).toEqual(["interaction", "payment"]);
   });
 
   it("assumes none when the header is absent", async () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await agentToken() });
-    const verify = vi.fn(async (c: AAuthCredential) => ({ id: c.claims.sub }));
+    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
     await run(scheme({ verify }), request);
     expect(verify.mock.calls[0]![0].capabilities.size).toBe(0);
   });
