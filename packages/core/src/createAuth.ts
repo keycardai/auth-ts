@@ -29,10 +29,10 @@ import type { Auth, CreateAuthOptions, Handler, Scheme, SchemeErrorEvent } from 
  * building a `Bearer realm="...", error="..."` header from an
  * `UnauthorizedError` or `ForbiddenError`).
  */
-type StoreEntry<TSubject> = {
+type StoreEntry<TSubject, TContext> = {
   subject: TSubject;
-  scheme: Scheme<TSubject, unknown>;
-  context: unknown;
+  scheme: Scheme<TSubject, TContext>;
+  context: TContext | undefined;
 };
 
 /**
@@ -67,8 +67,10 @@ type StoreEntry<TSubject> = {
  * ))
  * ```
  */
-export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSubject> {
-  const store = new AsyncLocalStorage<StoreEntry<TSubject>>();
+export function createAuth<TSubject, TContext = unknown>(
+  options: CreateAuthOptions = {},
+): Auth<TSubject, TContext> {
+  const store = new AsyncLocalStorage<StoreEntry<TSubject, TContext>>();
   const onError = options.onError ?? defaultOnError;
   const challenges = options.challenges ?? "respond";
 
@@ -105,7 +107,7 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
    *   scheme's backing store (a DB, an IdP) is down.
    */
   async function run(
-    schemes: readonly Scheme<TSubject, any>[],
+    schemes: readonly Scheme<TSubject, TContext>[],
     req: Request,
     handler: Handler,
   ): Promise<Response> {
@@ -158,9 +160,9 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
       }
 
       // Success — stash the subject in ALS and run downstream.
-      const entry: StoreEntry<TSubject> = {
+      const entry: StoreEntry<TSubject, TContext> = {
         subject: result.subject,
-        scheme: scheme as Scheme<TSubject, unknown>,
+        scheme,
         context: result.context,
       };
       // Wrap the downstream handler in an ALS scope so `getSubject()`
@@ -235,7 +237,7 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
    * their own middleware locally by passing a per-request closure as
    * the `handler` argument — see the framework adapter packages.
    */
-  const authenticate: Auth<TSubject>["authenticate"] = (schemes, handler) => (req) =>
+  const authenticate: Auth<TSubject, TContext>["authenticate"] = (schemes, handler) => (req) =>
     run(schemes, req, handler);
 
   /**
@@ -244,7 +246,7 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
    * getter to enforce the invariant "you only call these inside an
    * authenticated handler."
    */
-  function getEntry(): StoreEntry<TSubject> {
+  function getEntry(): StoreEntry<TSubject, TContext> {
     const entry = store.getStore();
     if (entry === undefined) {
       throw new Error(
@@ -267,7 +269,7 @@ export function createAuth<TSubject>(options: CreateAuthOptions = {}): Auth<TSub
      * type is erased in the store, so callers narrow at read time.
      * Throws outside an auth scope.
      */
-    getContext: <T = unknown>() => getEntry().context as T | undefined,
+    getContext: () => getEntry().context,
   };
 }
 

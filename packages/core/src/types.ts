@@ -108,9 +108,17 @@ export type CreateAuthOptions = {
   challenges?: "respond" | "throw";
 };
 
-export type Auth<TSubject> = {
-  authenticate(schemes: readonly Scheme<TSubject, any>[], handler: Handler): Handler;
+export type Auth<TSubject, TContext = unknown> = {
+  /**
+   * Every scheme in the list produces the instance's `TContext` (or a
+   * narrowing of it — the parameter sits in return position, so a
+   * `Scheme<TSubject, Narrow>` composes into a wider instance). Schemes
+   * with genuinely different context types unify under an explicit
+   * union: `createAuth<User, Meta | void>()` says exactly what
+   * `getContext()` can return.
+   */
+  authenticate(schemes: readonly Scheme<TSubject, TContext>[], handler: Handler): Handler;
   getSubject(): TSubject;
-  getScheme(): Scheme<TSubject, unknown>;
-  getContext<T = unknown>(): T | undefined;
+  getScheme(): Scheme<TSubject, TContext>;
+  getContext(): TContext | undefined;
 };

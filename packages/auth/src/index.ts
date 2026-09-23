@@ -122,7 +122,7 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity> {
   // exactOptionalPropertyTypes: only pass onError if the caller
   // actually set one; passing `onError: undefined` would fail the
   // type check against `CoreCreateAuthOptions`.
-  const auth = coreCreateAuth<Entity>(
+  const auth = coreCreateAuth<Entity, AuthContext>(
     options.onError !== undefined ? { onError: options.onError } : {},
   )
 
@@ -136,9 +136,11 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity> {
     authenticate: (handler) => auth.authenticate(schemes, handler),
     getSubject: () => auth.getSubject(),
     getScheme: () => auth.getScheme(),
-    getContext: <T = AuthContext>() => auth.getContext<T>(),
+    // This package's own surface keeps the per-call generic; the core
+    // instance is typed AuthContext, so the cast narrows, never invents.
+    getContext: <T = AuthContext>() => auth.getContext() as T | undefined,
     requireScope: (required) => {
-      assertScope(auth.getContext<AuthContext>(), required)
+      assertScope(auth.getContext(), required)
     },
   }
 }
