@@ -12,7 +12,7 @@
  *     audience: 'my-client-id',
  *     schemes: ['bearer'],
  *   }),
- *   async (req) => Response.json(auth.getSubject()),
+ *   async (req) => Response.json(auth.subject()),
  * )
  * ```
  *

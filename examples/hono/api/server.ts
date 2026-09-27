@@ -16,8 +16,8 @@ app.use(authenticate(auth))
 const PLATONIC = [4, 6, 8, 12, 20];
 
 app.get('/roll/:sides', (c) => {
-  const subject = auth.getSubject();
-  const context = auth.getContext();
+  const subject = auth.subject();
+  const context = auth.context();
 
   const sides = parseInt(c.req.param('sides'));
   if (!PLATONIC.includes(sides) && !context.scope.includes('roll:non-platonic')) {

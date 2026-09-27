@@ -506,9 +506,9 @@ describe("createAuth — ALS context", () => {
     } | null = null;
     const handler = auth.authenticate([scheme], async () => {
       observed = {
-        subject: auth.getSubject(),
-        scheme: auth.getScheme(),
-        context: auth.getContext(),
+        subject: auth.subject(),
+        scheme: auth.scheme(),
+        context: auth.context(),
       };
       return new Response("ok");
     });
@@ -525,7 +525,7 @@ describe("createAuth — ALS context", () => {
     const handler = auth.authenticate([schemeThatSucceeds()], async () => {
       await new Promise((r) => setTimeout(r, 5));
       await new Promise((r) => setImmediate(r));
-      observed = auth.getSubject();
+      observed = auth.subject();
       return new Response("ok");
     });
     await handler(req());
@@ -542,22 +542,22 @@ describe("createAuth — ALS context", () => {
     }
     const handlerA = auth.authenticate([schemeFor(alice)], async () => {
       await new Promise((r) => setTimeout(r, 10));
-      return new Response(auth.getSubject().id);
+      return new Response(auth.subject().id);
     });
     const handlerB = auth.authenticate([schemeFor(bob)], async () => {
       await new Promise((r) => setTimeout(r, 5));
-      return new Response(auth.getSubject().id);
+      return new Response(auth.subject().id);
     });
     const [ra, rb] = await Promise.all([handlerA(req()), handlerB(req())]);
     expect(await ra.text()).toBe("a1");
     expect(await rb.text()).toBe("b1");
   });
 
-  it("throws when getters are called outside an authenticated handler", () => {
+  it("throws when accessors are called outside an authenticated handler", () => {
     const auth = createAuth<User>();
-    expect(() => auth.getSubject()).toThrow(/no auth context/);
-    expect(() => auth.getScheme()).toThrow(/no auth context/);
-    expect(() => auth.getContext()).toThrow(/no auth context/);
+    expect(() => auth.subject()).toThrow(/no auth context/);
+    expect(() => auth.scheme()).toThrow(/no auth context/);
+    expect(() => auth.context()).toThrow(/no auth context/);
   });
 });
 

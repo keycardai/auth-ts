@@ -50,7 +50,7 @@
  * })
  *
  * export default auth.authenticate([scheme], async () =>
- *   Response.json(auth.getSubject()),
+ *   Response.json(auth.subject()),
  * )
  * ```
  */
@@ -155,7 +155,7 @@ export type AAuthCredential =
  * Resolves a verified AAuth credential to a subject.
  *
  * Return the subject, or `{ subject, context }` to surface additional
- * payload (granted scope, mission, tenant) for `auth.getContext()`.
+ * payload (granted scope, mission, tenant) for `auth.context()`.
  * Return `null` or `undefined` to reject — the scheme emits the
  * configured requirement challenge.
  *

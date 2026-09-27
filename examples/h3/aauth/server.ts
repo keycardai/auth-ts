@@ -199,21 +199,21 @@ const scheme = aauth<Agent, AAuthCredential>({
 // `@keycardai/h3-auth` takes a curried `Auth`, which the batteries-
 // included `@keycardai/auth` bundle produces for its own Bearer setup.
 // Composing core with a scheme by hand means supplying that shape
-// directly: bind the schemes, then forward the getters.
+// directly: bind the schemes, then forward the accessors.
 const core = createAuth<Agent>();
 const auth = {
   authenticate: (handler: Parameters<typeof core.authenticate>[1]) =>
     core.authenticate([scheme], handler),
-  getSubject: () => core.getSubject(),
-  getScheme: () => core.getScheme(),
-  getContext: <T,>() => core.getContext<T>(),
+  subject: () => core.subject(),
+  scheme: () => core.scheme(),
+  context: <T,>() => core.context<T>(),
   // The adapter's `Auth` includes `requireScope`, so a hand-composed
   // one has to supply it too. Only an auth token carries `scope` — an
   // agent token conveys identity and nothing else — so under
   // agent-identity access every scope requirement is unmet, and saying
   // so beats silently passing.
   requireScope: (required: readonly string[]) => {
-    const credential = core.getContext<AAuthCredential>();
+    const credential = core.context<AAuthCredential>();
     const granted =
       credential?.type === "auth" ? (credential.claims.scope?.split(" ") ?? []) : [];
     const missing = required.filter((s) => !granted.includes(s));
@@ -262,7 +262,7 @@ app.use(authenticate(auth));
 const PLATONIC = [4, 6, 8, 12, 20];
 
 app.get("/roll/:sides", (event) => {
-  const subject = auth.getSubject();
+  const subject = auth.subject();
   const sides = Number.parseInt(event.context.params!["sides"]!, 10);
 
   if (!PLATONIC.includes(sides)) {

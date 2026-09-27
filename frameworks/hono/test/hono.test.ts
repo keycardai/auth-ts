@@ -25,11 +25,11 @@ function bind<T>(
 ): Auth<T> {
   return {
     authenticate: (handler: Handler) => raw.authenticate(schemes, handler),
-    getSubject: () => raw.getSubject(),
-    getScheme: () => raw.getScheme(),
-    getContext: <U,>() => raw.getContext<U>(),
+    subject: () => raw.subject(),
+    scheme: () => raw.scheme(),
+    context: <U,>() => raw.context<U>(),
     requireScope: (required) => {
-      const granted = new Set(raw.getContext<AuthContext>()?.scope ?? []);
+      const granted = new Set(raw.context<AuthContext>()?.scope ?? []);
       const missing = required.filter((s) => !granted.has(s));
       if (missing.length === 0) return;
       throw new ForbiddenError(`insufficient scope: ${missing.join(" ")}`, {
@@ -82,7 +82,7 @@ describe("hono adapter — happy path", () => {
     const auth = createAuth<User>();
     const app = new Hono();
     app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
-    app.get("/me", (c) => c.json({ id: auth.getSubject().id, name: auth.getSubject().name }));
+    app.get("/me", (c) => c.json({ id: auth.subject().id, name: auth.subject().name }));
     const res = await app.request("/me");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ id: "a1", name: "Alice" });
@@ -94,7 +94,7 @@ describe("hono adapter — happy path", () => {
     app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.get("/me", async (c) => {
       await new Promise((r) => setTimeout(r, 5));
-      return c.text(auth.getSubject().id);
+      return c.text(auth.subject().id);
     });
     const res = await app.request("/me");
     expect(await res.text()).toBe("a1");
@@ -153,7 +153,7 @@ describe("hono adapter — route-level middleware", () => {
     const app = new Hono();
     app.get("/public", (c) => c.text("public"));
     app.get("/private", authenticate(bind(auth, [schemeThatSucceeds()])), (c) =>
-      c.text(auth.getSubject().id),
+      c.text(auth.subject().id),
     );
     const pub = await app.request("/public");
     const priv = await app.request("/private");

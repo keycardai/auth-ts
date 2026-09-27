@@ -42,7 +42,7 @@ const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i;
  * - `TSubject` — the simple case; the value is the subject.
  * - `{ subject, context }` — when you want to surface additional
  *   payload alongside the subject (granted scope, expiry, etc.).
- *   Retrieved downstream via `auth.getContext()`.
+ *   Retrieved downstream via `auth.context()`.
  * - `null` or `undefined` — token is invalid. Emits a 401 with an
  *   `invalid_token` challenge.
  *
@@ -87,7 +87,7 @@ export type BearerOptions<TSubject, TContext = void> = {
  * })
  *
  * export default auth.authenticate([scheme], async (req) => {
- *   return Response.json(auth.getSubject())
+ *   return Response.json(auth.subject())
  * })
  * ```
  */

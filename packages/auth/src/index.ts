@@ -22,7 +22,7 @@
  * })
  *
  * export default auth.authenticate(async (req) =>
- *   Response.json(auth.getSubject()),
+ *   Response.json(auth.subject()),
  * )
  * ```
  */
@@ -82,15 +82,15 @@ export type CreateAuthOptions = CoreCreateAuthOptions & {
  * time so callers only supply the downstream handler.
  *
  * Defaults `TSubject` to `Entity` (via's identity abstraction) and
- * `getContext<T>()` to `AuthContext`. The generic on `TSubject` is
+ * `context<T>()` to `AuthContext`. The generic on `TSubject` is
  * kept so adapters and hand-rolled Auth wrappers can carry a
  * different subject shape structurally.
  */
 export type Auth<TSubject = Entity> = {
   authenticate(handler: Handler): Handler
-  getSubject(): TSubject
-  getScheme(): Scheme<TSubject, unknown>
-  getContext<T = AuthContext>(): T | undefined
+  subject(): TSubject
+  scheme(): Scheme<TSubject, unknown>
+  context<T = AuthContext>(): T | undefined
   /**
    * Assert that every scope token in `required` is present on the
    * current request's `AuthContext.scope`. Throws `ForbiddenError` if
@@ -134,13 +134,13 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity> {
 
   return {
     authenticate: (handler) => auth.authenticate(schemes, handler),
-    getSubject: () => auth.getSubject(),
-    getScheme: () => auth.getScheme(),
+    subject: () => auth.subject(),
+    scheme: () => auth.scheme(),
     // This package's own surface keeps the per-call generic; the core
     // instance is typed AuthContext, so the cast narrows, never invents.
-    getContext: <T = AuthContext>() => auth.getContext() as T | undefined,
+    context: <T = AuthContext>() => auth.context() as T | undefined,
     requireScope: (required) => {
-      assertScope(auth.getContext(), required)
+      assertScope(auth.context(), required)
     },
   }
 }

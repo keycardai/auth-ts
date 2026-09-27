@@ -22,8 +22,8 @@ app.use(authenticate(auth));
 const PLATONIC = [4, 6, 8, 12, 20];
 
 app.get("/", (event) => {
-  const subject = auth.getSubject();
-  const context = auth.getContext();
+  const subject = auth.subject();
+  const context = auth.context();
 
   const sides = 6;
   if (!PLATONIC.includes(sides) && !context.scope.includes('roll:non-platonic')) {
@@ -37,8 +37,8 @@ app.get("/", (event) => {
 // curl -v http://localhost:3080
 // curl -v -H "Authorization: Bearer YOUR_TOKEN" http://localhost:3080
 app.get("/roll/:sides", (event) => {
-  const subject = auth.getSubject();
-  const context = auth.getContext();
+  const subject = auth.subject();
+  const context = auth.context();
 
   const sides = parseInt(event.context.params.sides);
   if (!PLATONIC.includes(sides) && !context.scope.includes('roll:non-platonic')) {

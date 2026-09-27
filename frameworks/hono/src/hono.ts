@@ -43,11 +43,11 @@ import type { MiddlewareHandler } from "hono";
  * context/next pipeline through the instance's curried
  * `authenticate(handler)`. For a setup that composes core + schemes
  * by hand, construct a curried `Auth` yourself (`authenticate: (h) =>
- * coreAuth.authenticate(schemes, h)` + the three getter forwards)
+ * coreAuth.authenticate(schemes, h)` + the three accessor forwards)
  * before passing it in.
  *
- * Inside authenticated handlers, use `auth.getSubject()`,
- * `auth.getScheme()`, and `auth.getContext()` to read the ALS-stored
+ * Inside authenticated handlers, use `auth.subject()`,
+ * `auth.scheme()`, and `auth.context()` to read the ALS-stored
  * auth state. `AuthError` thrown from a handler is translated into
  * the appropriate response status + WWW-Authenticate challenge by
  * the successful scheme's `challenge(err)`.
@@ -66,7 +66,7 @@ import type { MiddlewareHandler } from "hono";
  * const app = new Hono()
  * app.use(authenticate(auth))
  *
- * app.get('/me', (c) => c.json(auth.getSubject()))
+ * app.get('/me', (c) => c.json(auth.subject()))
  * app.get('/admin', () => {
  *   throw new ForbiddenError('admin scope required', {
  *     code: 'insufficient_scope',

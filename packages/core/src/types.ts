@@ -115,10 +115,10 @@ export type Auth<TSubject, TContext = unknown> = {
    * `Scheme<TSubject, Narrow>` composes into a wider instance). Schemes
    * with genuinely different context types unify under an explicit
    * union: `createAuth<User, Meta | void>()` says exactly what
-   * `getContext()` can return.
+   * `context()` can return.
    */
   authenticate(schemes: readonly Scheme<TSubject, TContext>[], handler: Handler): Handler;
-  getSubject(): TSubject;
-  getScheme(): Scheme<TSubject, TContext>;
-  getContext(): TContext | undefined;
+  subject(): TSubject;
+  scheme(): Scheme<TSubject, TContext>;
+  context(): TContext | undefined;
 };

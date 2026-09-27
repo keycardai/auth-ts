@@ -126,7 +126,7 @@ describe("agent identity access", () => {
   it("surfaces the subject downstream through the auth context", async () => {
     const auth = createAuth<Subject>();
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await agentToken() });
-    const res = await auth.authenticate([scheme()], async () => Response.json(auth.getSubject()))(
+    const res = await auth.authenticate([scheme()], async () => Response.json(auth.subject()))(
       request,
     );
     expect(await res.json()).toEqual({ id: "aauth:bot@ap.example" });

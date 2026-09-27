@@ -3,8 +3,8 @@
  *
  * `createAuth` returns an `Auth<TSubject>` instance that owns its own
  * `AsyncLocalStorage`. Every request that authenticates successfully runs
- * its downstream handler inside a store scope, so `getSubject()` (and the
- * other context getters) can be called anywhere downstream — including
+ * its downstream handler inside a store scope, so `subject()` (and the
+ * other accessors) can be called anywhere downstream — including
  * from framework handlers arbitrary async depth away — without any
  * mutation of the Request or the framework's own context object.
  *
@@ -42,7 +42,7 @@ type StoreEntry<TSubject, TContext> = {
  * (user, service account, machine identity — whatever your `verify`
  * callback returns). Every scheme handed to the returned
  * `auth.authenticate()` must produce a `TSubject`, and every call to
- * `auth.getSubject()` returns one — TypeScript enforces the contract at
+ * `auth.subject()` returns one — TypeScript enforces the contract at
  * both boundaries.
  *
  * The `AsyncLocalStorage` instance backing the returned auth is private to
@@ -63,7 +63,7 @@ type StoreEntry<TSubject, TContext> = {
  * // server.ts
  * Deno.serve(auth.authenticate(
  *   [bearer({ verify: async (token) => ({ subject: await db.userByToken(token) }) })],
- *   async (req) => Response.json(auth.getSubject())
+ *   async (req) => Response.json(auth.subject())
  * ))
  * ```
  */
@@ -165,7 +165,7 @@ export function createAuth<TSubject, TContext = unknown>(
         scheme,
         context: result.context,
       };
-      // Wrap the downstream handler in an ALS scope so `getSubject()`
+      // Wrap the downstream handler in an ALS scope so `subject()`
       // and friends work anywhere in its async subtree. The try/catch
       // is *inside* the store.run callback so an `AuthError` thrown
       // from downstream still sees the store — the successful scheme
@@ -243,14 +243,14 @@ export function createAuth<TSubject, TContext = unknown>(
   /**
    * Reads the current ALS entry, throwing if called outside a scope
    * established by a successful authentication. Called by every context
-   * getter to enforce the invariant "you only call these inside an
+   * accessor to enforce the invariant "you only call these inside an
    * authenticated handler."
    */
   function getEntry(): StoreEntry<TSubject, TContext> {
     const entry = store.getStore();
     if (entry === undefined) {
       throw new Error(
-        "no auth context — this getter must be called inside an authenticated handler",
+        "no auth context — these accessors must be called inside an authenticated handler",
       );
     }
     return entry;
@@ -259,9 +259,9 @@ export function createAuth<TSubject, TContext = unknown>(
   return {
     authenticate,
     /** Returns the authenticated subject. Throws outside an auth scope. */
-    getSubject: () => getEntry().subject,
+    subject: () => getEntry().subject,
     /** Returns the scheme that authenticated this request. Throws outside an auth scope. */
-    getScheme: () => getEntry().scheme,
+    scheme: () => getEntry().scheme,
     /**
      * Returns any context surfaced by the scheme's `verify` callback
      * (e.g., granted scope for Bearer, session data for a cookie
@@ -269,7 +269,7 @@ export function createAuth<TSubject, TContext = unknown>(
      * type is erased in the store, so callers narrow at read time.
      * Throws outside an auth scope.
      */
-    getContext: () => getEntry().context,
+    context: () => getEntry().context,
   };
 }
 

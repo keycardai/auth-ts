@@ -40,14 +40,14 @@
  *
  * ## ALS scope preservation
  *
- * `authErrorHandler` reads `auth.getScheme()` — this only works because
+ * `authErrorHandler` reads `auth.scheme()` — this only works because
  * `authenticate` keeps its `store.run` async block alive across
  * Express's dispatch into the error middleware. The mechanism: the
  * lambda handed to `auth.authenticate()` returns a Promise that only
  * resolves when Express's `res` finishes (via `res.on('finish' | 'close')`).
  * Because `store.run(entry, async () => await handler(req))` is still
  * awaiting that Promise when Express dispatches into `authErrorHandler`,
- * the ALS scope hasn't torn down and the getters work.
+ * the ALS scope hasn't torn down and the accessors work.
  */
 
 import { isAuthError, type Auth } from "@keycardai/auth";
@@ -97,7 +97,7 @@ export function authenticate<TSubject>(
       // response (either normally or via error dispatch into
       // `authErrorHandler`). Keeping this Promise alive keeps our
       // core middleware's store.run scope alive — which is how ALS
-      // getters continue to work inside `authErrorHandler`.
+      // accessors continue to work inside `authErrorHandler`.
       return new Promise<Response>((resolve) => {
         const settle = () =>
           // The Response we return is a placeholder; nothing reads
@@ -150,7 +150,7 @@ export function authenticate<TSubject>(
  *
  * app.use(authenticate(auth))
  *
- * app.get('/me', (_req, res) => res.json(auth.getSubject()))
+ * app.get('/me', (_req, res) => res.json(auth.subject()))
  * app.get('/admin', () => {
  *   throw new ForbiddenError('admin scope required', {
  *     code: 'insufficient_scope',
@@ -171,10 +171,10 @@ export function authErrorHandler<TSubject>(auth: Auth<TSubject>): ErrorRequestHa
     // authenticate() middleware's store.run block is still awaiting
     // its res.on('finish') Promise. If for some reason it isn't
     // (e.g. someone invoked authErrorHandler outside our chain),
-    // getScheme throws — swallow and skip the challenge.
+    // `auth.scheme()` throws — swallow and skip the challenge.
     let scheme: Scheme<TSubject, unknown> | undefined;
     try {
-      scheme = auth.getScheme();
+      scheme = auth.scheme();
     } catch {
       // ALS scope lost — no scheme available for challenge translation.
     }

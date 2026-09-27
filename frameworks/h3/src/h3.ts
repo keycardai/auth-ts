@@ -34,11 +34,11 @@ import type { Middleware as H3Middleware } from "h3";
  * event/next pipeline through the instance's curried
  * `authenticate(handler)`. For a setup that composes core + schemes
  * by hand, construct a curried `Auth` yourself (`authenticate: (h) =>
- * coreAuth.authenticate(schemes, h)` + the three getter forwards)
+ * coreAuth.authenticate(schemes, h)` + the three accessor forwards)
  * before passing it in.
  *
- * Inside authenticated handlers, use `auth.getSubject()`,
- * `auth.getScheme()`, and `auth.getContext()` to read the ALS-stored
+ * Inside authenticated handlers, use `auth.subject()`,
+ * `auth.scheme()`, and `auth.context()` to read the ALS-stored
  * auth state. `AuthError` thrown from a handler is translated into
  * the appropriate response status + WWW-Authenticate challenge by
  * the successful scheme's `challenge(err)`.
@@ -57,7 +57,7 @@ import type { Middleware as H3Middleware } from "h3";
  * const app = new H3()
  * app.use(authenticate(auth))
  *
- * app.on('GET', '/me', () => auth.getSubject())
+ * app.on('GET', '/me', () => auth.subject())
  * app.on('GET', '/admin', () => {
  *   throw new ForbiddenError('admin scope required', {
  *     code: 'insufficient_scope',

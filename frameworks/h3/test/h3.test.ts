@@ -25,11 +25,11 @@ function bind<T>(
 ): Auth<T> {
   return {
     authenticate: (handler: Handler) => raw.authenticate(schemes, handler),
-    getSubject: () => raw.getSubject(),
-    getScheme: () => raw.getScheme(),
-    getContext: <U,>() => raw.getContext<U>(),
+    subject: () => raw.subject(),
+    scheme: () => raw.scheme(),
+    context: <U,>() => raw.context<U>(),
     requireScope: (required) => {
-      const granted = new Set(raw.getContext<AuthContext>()?.scope ?? []);
+      const granted = new Set(raw.context<AuthContext>()?.scope ?? []);
       const missing = required.filter((s) => !granted.has(s));
       if (missing.length === 0) return;
       throw new ForbiddenError(`insufficient scope: ${missing.join(" ")}`, {
@@ -83,8 +83,8 @@ describe("h3 adapter — happy path", () => {
     const app = new H3();
     app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.on("GET", "/me", () => ({
-      id: auth.getSubject().id,
-      name: auth.getSubject().name,
+      id: auth.subject().id,
+      name: auth.subject().name,
     }));
     const res = await app.request("/me");
     expect(res.status).toBe(200);
@@ -97,7 +97,7 @@ describe("h3 adapter — happy path", () => {
     app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.on("GET", "/me", async () => {
       await new Promise((r) => setTimeout(r, 5));
-      return auth.getSubject().id;
+      return auth.subject().id;
     });
     const res = await app.request("/me");
     expect(await res.text()).toBe("a1");
@@ -153,7 +153,7 @@ describe("h3 adapter — route-level middleware", () => {
     const auth = createAuth<User>();
     const app = new H3();
     app.on("GET", "/public", () => "public");
-    app.on("GET", "/private", () => auth.getSubject().id, {
+    app.on("GET", "/private", () => auth.subject().id, {
       middleware: [authenticate(bind(auth, [schemeThatSucceeds()]))],
     });
     const pub = await app.request("/public");

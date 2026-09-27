@@ -29,11 +29,11 @@ function bind<T>(
 ): Auth<T> {
   return {
     authenticate: (handler: Handler) => raw.authenticate(schemes, handler),
-    getSubject: () => raw.getSubject(),
-    getScheme: () => raw.getScheme(),
-    getContext: <U,>() => raw.getContext<U>(),
+    subject: () => raw.subject(),
+    scheme: () => raw.scheme(),
+    context: <U,>() => raw.context<U>(),
     requireScope: (required) => {
-      const granted = new Set(raw.getContext<AuthContext>()?.scope ?? []);
+      const granted = new Set(raw.context<AuthContext>()?.scope ?? []);
       const missing = required.filter((s) => !granted.has(s));
       if (missing.length === 0) return;
       throw new ForbiddenError(`insufficient scope: ${missing.join(" ")}`, {
@@ -102,7 +102,7 @@ describe("express adapter — happy path", () => {
     const app = express();
     app.use(authenticate(bound));
     app.get("/me", (_req, res) => {
-      res.json(auth.getSubject());
+      res.json(auth.subject());
     });
     app.use(authErrorHandler(bound));
 
@@ -120,7 +120,7 @@ describe("express adapter — happy path", () => {
     app.use(authenticate(bound));
     app.get("/me", async (_req, res) => {
       await new Promise((r) => setTimeout(r, 5));
-      res.type("text/plain").send(auth.getSubject().id);
+      res.type("text/plain").send(auth.subject().id);
     });
 
     await withServer(app, async (baseUrl) => {
@@ -135,11 +135,11 @@ describe("express adapter — happy path", () => {
     const app = express();
     app.get("/alice", authenticate(bind(auth, [schemeThatSucceeds(alice)])), async (_req, res) => {
       await new Promise((r) => setTimeout(r, 15));
-      res.type("text/plain").send(auth.getSubject().id);
+      res.type("text/plain").send(auth.subject().id);
     });
     app.get("/bob", authenticate(bind(auth, [schemeThatSucceeds(bob)])), async (_req, res) => {
       await new Promise((r) => setTimeout(r, 5));
-      res.type("text/plain").send(auth.getSubject().id);
+      res.type("text/plain").send(auth.subject().id);
     });
 
     await withServer(app, async (baseUrl) => {
@@ -270,7 +270,7 @@ describe("express adapter — route-level middleware", () => {
       res.type("text/plain").send("public");
     });
     app.get("/private", authenticate(bind(auth, [schemeThatSucceeds()])), (_req, res) => {
-      res.type("text/plain").send(auth.getSubject().id);
+      res.type("text/plain").send(auth.subject().id);
     });
 
     await withServer(app, async (baseUrl) => {
