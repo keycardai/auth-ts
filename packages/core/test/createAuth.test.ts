@@ -191,6 +191,48 @@ describe("createAuth — merging non-WWW-Authenticate challenge headers", () => 
   });
 });
 
+describe("createAuth — error-status challenge contributions", () => {
+  // Only a redirect opts out of the aggregate-challenge model. An
+  // error-status challenge — a scheme profiled to the HTTP Signature Keys
+  // spec's typically-400, say — is still a failure: aggregated here, thrown
+  // in throw mode (tested with that mode's suite).
+  const badRequest: Scheme<User, unknown> = {
+    authenticate: async () => undefined,
+    challenge: () =>
+      new Response(null, {
+        status: 400,
+        headers: { "Signature-Error": "error=invalid_signature" },
+      }),
+  };
+
+  it("returns a lone 400 contribution with its own status", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([badRequest], async () => new Response("ok"));
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get("Signature-Error")).toBe("error=invalid_signature");
+  });
+
+  it("merges mixed-status contributions under the first's status", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [badRequest, schemeThatFails('Bearer realm="r"')],
+      async () => new Response("ok"),
+    );
+
+    const res = await handler(req());
+
+    // The first contribution's status carries; schemes profiled to
+    // different failure statuses are reconciled by caller order. The later
+    // scheme's challenge header still rides along.
+    expect(res.status).toBe(400);
+    expect(res.headers.get("Signature-Error")).toBe("error=invalid_signature");
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="r"');
+  });
+});
+
 describe("createAuth — undefined-return fast path (no credentials)", () => {
   it("passes undefined to scheme.challenge() for the fast-path signal", async () => {
     let receivedErr: unknown = "not-called";
@@ -647,7 +689,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     expect(err.headers?.["content-type"]).toBeUndefined();
   });
 
-  it("still returns a non-401 contribution as a Response", async () => {
+  it("still returns a redirect contribution as a Response", async () => {
     // A redirect-based scheme's answer is not an error, and only a
     // Response can carry it.
     const redirecting: Scheme<User, unknown> = {
@@ -665,6 +707,30 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
 
     expect(res.status).toBe(302);
     expect(res.headers.get("Location")).toBe("https://idp.example/authorize");
+  });
+
+  it("throws rather than returning an error-status contribution", async () => {
+    // Only a redirect is an answer. A scheme profiled to 400 — the HTTP
+    // Signature Keys spec's default for signature failures — is still a
+    // failure: the refusal throws wearing the challenge's headers, and the
+    // boundary owns the body.
+    const failing: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new BadRequestError("bad signature");
+      },
+      challenge: () =>
+        new Response(null, {
+          status: 400,
+          headers: { "Signature-Error": "error=invalid_signature" },
+        }),
+    };
+    const auth = createAuth<User>({ challenges: "throw" });
+    const handler = auth.authenticate([failing], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBeInstanceOf(BadRequestError);
+    expect(err.headers?.["signature-error"]).toBe("error=invalid_signature");
   });
 
   it("throws a bare 401 when no scheme contributes", async () => {

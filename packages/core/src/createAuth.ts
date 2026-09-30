@@ -201,10 +201,12 @@ export function createAuth<TSubject, TContext = unknown>(
       });
     }
 
-    // No scheme succeeded. A non-401 contribution wins entirely in either
+    // No scheme succeeded. A redirect contribution wins entirely in either
     // mode — a redirect-based scheme's answer is not an error, and only a
-    // Response can carry it.
-    const custom = contributions.find((r) => r.status !== 401);
+    // Response can carry it. Only redirects: an error-status challenge (the
+    // HTTP Signature Keys spec's 400s, say) is still a failure, thrown or
+    // aggregated like any other.
+    const custom = contributions.find((r) => r.status >= 300 && r.status < 400);
     if (custom) return custom;
 
     if (challenges === "throw") {
@@ -281,13 +283,15 @@ export function createAuth<TSubject, TContext = unknown>(
  * - **Zero contributions** — default 401 with no body / no headers.
  *   Shouldn't happen in practice (schemes usually contribute something)
  *   but keeps us honest defensively.
- * - **Any non-401 contribution** — first non-401 in caller order wins
- *   entirely. Rationale: schemes needing bespoke responses (redirects
- *   to an authorization server, JSON error bodies) are opting out of
- *   the aggregate-challenge model, and merging arbitrary responses is
- *   ambiguous. Caller controls precedence by listing preferred schemes
- *   first.
- * - **All 401** — merge each scheme's challenge headers (see
+ * - **Any redirect contribution** — first 3xx in caller order wins
+ *   entirely. Rationale: a redirect-based scheme (an authorization
+ *   server bounce) is opting out of the aggregate-challenge model, and
+ *   a redirect is an answer only a Response can carry. Error-status
+ *   challenges do NOT win this way: a scheme whose profile answers
+ *   with 400 (the HTTP Signature Keys spec's default) still aggregates
+ *   and, in throw mode, still throws. Caller controls precedence by
+ *   listing preferred schemes first.
+ * - **Otherwise** — merge each scheme's challenge headers (see
  *   {@link MERGEABLE_CHALLENGE_HEADERS}), keeping the first response's
  *   status/statusText/body and other headers.
  *
@@ -299,14 +303,16 @@ function aggregateFailureResponse(contributions: readonly Response[]): Response 
   if (contributions.length === 0) {
     return new Response(null, { status: 401 });
   }
-  // Any non-401 → that response wins entirely (first in caller order).
-  const custom = contributions.find((r) => r.status !== 401);
+  // Any redirect → that response wins entirely (first in caller order).
+  const custom = contributions.find((r) => r.status >= 300 && r.status < 400);
   if (custom) return custom;
-  // Fast path for a single 401: return it directly.
+  // Fast path for a single contribution: return it directly.
   const first = contributions[0]!;
   if (contributions.length === 1) return first;
-  // All 401 — merge headers. Start from the first response's headers,
-  // then append every subsequent response's challenge headers.
+  // Merge headers. Start from the first response's headers, then append
+  // every subsequent response's challenge headers; the first response's
+  // status carries — schemes profiled to different failure statuses are
+  // reconciled by caller order.
   const headers = new Headers(first.headers);
   for (let i = 1; i < contributions.length; i++) {
     for (const name of MERGEABLE_CHALLENGE_HEADERS) {
@@ -315,7 +321,7 @@ function aggregateFailureResponse(contributions: readonly Response[]): Response 
     }
   }
   return new Response(first.body, {
-    status: 401,
+    status: first.status,
     statusText: first.statusText,
     headers,
   });
