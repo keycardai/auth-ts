@@ -1,16 +1,21 @@
 /**
  * `@keycardai/auth` — the batteries-included entry point.
  *
- * Composes `@keycardai/auth-core`, `@keycardai/auth-http-bearer`, and
- * `@keycardai/auth-via` into a single factory: hand it an OIDC
- * issuer, receive an `Auth` instance whose `authenticate(handler)`
- * is pre-wired with a JWKS-backed Bearer scheme.
+ * Composes `@keycardai/auth-core`, `@keycardai/auth-http-bearer`,
+ * `@keycardai/auth-aauth`, and `@keycardai/auth-via` into a single
+ * factory: hand it an OIDC issuer, receive an `Auth` instance whose
+ * `authenticate(handler)` is pre-wired with a JWKS-backed Bearer
+ * scheme.
  *
- * If your setup needs anything beyond one issuer / one Bearer scheme
- * (multiple issuers, custom scheme implementations, Basic alongside
- * Bearer, non-OIDC JWKS URLs), drop down to `@keycardai/auth-core`
- * + `@keycardai/auth-via` and call `auth.authenticate(schemes,
- * handler)` yourself.
+ * `schemes` opts in or out of each one. It defaults to
+ * `{ bearer: true }`, so the zero-config path is unchanged; an
+ * AAuth-serving resource names it explicitly, and a resource that
+ * speaks only AAuth turns Bearer off and needs no `issuer` at all.
+ *
+ * If your setup needs anything beyond this (multiple issuers, custom
+ * scheme implementations, Basic alongside Bearer, non-OIDC JWKS
+ * URLs), drop down to `@keycardai/auth-core` + `@keycardai/auth-via`
+ * and call `auth.authenticate(schemes, handler)` yourself.
  *
  * @example
  * ```ts
@@ -25,6 +30,18 @@
  *   Response.json(auth.subject()),
  * )
  * ```
+ *
+ * @example Bearer for browser-delegated clients, AAuth for agents.
+ * ```ts
+ * const auth = createAuth({
+ *   issuer: 'https://accounts.google.com',
+ *   audience: 'https://api.example',
+ *   schemes: {
+ *     bearer: true,
+ *     aauth: { resource: 'https://api.example' },
+ *   },
+ * })
+ * ```
  */
 
 import { createAuth as coreCreateAuth, ForbiddenError } from '@keycardai/auth-core'
@@ -34,7 +51,7 @@ import type {
   Scheme,
 } from '@keycardai/auth-core'
 import { Entity, via } from '@keycardai/auth-via'
-import type { AuthContext } from '@keycardai/auth-via'
+import type { AuthContext, ViaSchemes } from '@keycardai/auth-via'
 
 // Errors and the structural type-guard travel with the bundle — these
 // are the pieces users interact with in their route handlers. Anyone
@@ -56,24 +73,37 @@ export type {
 // abstraction. Re-exported here so a typical bundle-only app has a
 // single import surface.
 export { Entity } from '@keycardai/auth-via'
-export type { AuthContext, EntityType } from '@keycardai/auth-via'
+export type {
+  AuthContext,
+  EntityType,
+  ViaAAuthOptions,
+  ViaSchemes,
+} from '@keycardai/auth-via'
 
 /**
  * Options for the bundle's `createAuth`. Extends core's
- * `CreateAuthOptions` (`onError`) with the OIDC issuer configuration
- * that `via` needs to wire the Bearer scheme.
+ * `CreateAuthOptions` (`onError`) with the identity-provider
+ * configuration that `via` needs to wire its schemes.
  *
  * @property issuer - OIDC issuer URL. JWKS is discovered via
- *   `${issuer}/.well-known/openid-configuration`.
- * @property audience - Expected `aud` claim value. Rejects tokens
- *   whose audience doesn't match.
+ *   `${issuer}/.well-known/openid-configuration`. Required whenever
+ *   the Bearer scheme is enabled, which it is by default. Optional
+ *   in the type rather than required because an AAuth-only bundle
+ *   has no OIDC issuer to name; `via` throws at construction if
+ *   Bearer is on without one.
+ * @property audience - Expected `aud` claim value. Rejects bearer
+ *   tokens whose audience doesn't match.
+ * @property schemes - Which schemes to enable, and how. Defaults to
+ *   `{ bearer: true }` — the historical behaviour. See `ViaSchemes`
+ *   in `@keycardai/auth-via`.
  * @property onError - Inherited from core. Fires when a scheme
  *   throws unexpectedly (5xx or non-`AuthError`). Defaults to
  *   `console.error`.
  */
 export type CreateAuthOptions = CoreCreateAuthOptions & {
-  issuer: string
+  issuer?: string
   audience?: string
+  schemes?: ViaSchemes
 }
 
 /**
@@ -109,14 +139,21 @@ export type Auth<TSubject = Entity> = {
 }
 
 /**
- * Constructs an authentication instance pre-wired to an OIDC issuer.
- * Under the hood this instantiates a core `Auth<Entity>` and hands
- * it the single JWKS-backed Bearer scheme built by `via`.
+ * Constructs an authentication instance pre-wired to an identity
+ * provider. Under the hood this instantiates a core `Auth<Entity>`
+ * and hands it the schemes `via` builds from `options.schemes`.
  *
  * The resolved subject is always an `Entity` — via's normalized
- * "user or application" identity. Raw JWT claims (when the caller
- * needs scheme-specific data) live on `AuthContext.raw` and can be
- * cast to `JWTClaims` from `@keycardai/oauth/jwt/signer`.
+ * "user, application, or agent" identity. The underlying payload
+ * (when the caller needs scheme-specific data) lives on
+ * `AuthContext.raw`: JWT claims for bearer, the verified
+ * `AAuthCredential` for AAuth.
+ *
+ * @throws Error on a configuration that cannot produce a working
+ *   scheme — notably `schemes` with everything disabled, or Bearer
+ *   enabled without an `issuer`. Surfacing these at construction
+ *   means a misconfigured deployment fails to start rather than
+ *   failing every request.
  */
 export function createAuth(options: CreateAuthOptions): Auth<Entity> {
   // exactOptionalPropertyTypes: only pass onError if the caller
@@ -127,9 +164,9 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity> {
   )
 
   const schemes = via({
-    issuer: options.issuer,
+    ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
     ...(options.audience !== undefined ? { audience: options.audience } : {}),
-    schemes: ['bearer'] as const,
+    schemes: options.schemes ?? { bearer: true },
   })
 
   return {
