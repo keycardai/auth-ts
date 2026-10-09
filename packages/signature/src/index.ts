@@ -1,4 +1,4 @@
-export { SignatureError } from "./errors.js";
+export { SignatureError, type SignatureErrorShape, isSignatureError } from "./errors.js";
 export { type HwkOptions, type HwkProof, hwk } from "./schemes/hwk.js";
 export { type JwtOptions, type JwtProof, jwt } from "./schemes/jwt.js";
 export {

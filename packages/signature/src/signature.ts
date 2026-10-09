@@ -11,7 +11,8 @@ import {
 } from "@hellocoop/httpsig";
 import type { Scheme, Verified } from "@keycardai/auth-core";
 import { ForbiddenError } from "@keycardai/auth-core";
-import { SignatureError } from "./errors.js";
+import { SignatureError, isSignatureError } from "./errors.js";
+import type { SignatureErrorShape } from "./errors.js";
 
 /**
  * Signature-Key proof of possession as an `@keycardai/auth-core` scheme:
@@ -361,7 +362,7 @@ async function verifySignature(
  * @param components The components this endpoint tells a caller to cover.
  */
 function signatureChallenge(
-  error: SignatureError,
+  error: SignatureErrorShape,
   profile: ResolvedProfile,
   components: readonly string[],
 ): Response {
@@ -371,7 +372,7 @@ function signatureChallenge(
     "Signature-Error",
     generateSignatureErrorHeader(
       error.requiredInput
-        ? { error: error.code, required_input: error.requiredInput }
+        ? { error: error.code, required_input: [...error.requiredInput] }
         : { error: error.code },
     ),
   );
@@ -571,8 +572,10 @@ export function signature<TSubject, TContext = unknown>(
       // Abstain from errors outside this mechanism's vocabulary — a
       // downstream domain error being rethrown, say. A challenge built
       // from one would tell the caller that signing differently might
-      // help, which is false.
-      if (err !== undefined && !(err instanceof SignatureError)) return undefined;
+      // help, which is false. The vocabulary is structural: any error
+      // carrying the sig-error registry's namespace speaks it,
+      // including a profile's own token refusals.
+      if (err !== undefined && !isSignatureError(err)) return undefined;
       return signatureChallenge(
         err ??
           new SignatureError(

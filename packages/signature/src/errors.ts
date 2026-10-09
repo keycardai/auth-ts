@@ -13,6 +13,32 @@ const RECOVERABLE_CODES: ReadonlySet<SignatureErrorCode> = new Set([
 ]);
 
 /**
+ * What a signature-channel error looks like, structurally — the shape
+ * {@link SignatureError} throws in, and the shape `signature()`'s
+ * challenge accepts. Matched by the registry namespace rather than by
+ * class so that a profile's own token-verification errors (an AAuth
+ * agent token refused against its issuer's keys, say) render on the
+ * signature channel without that profile's package and this one
+ * having to share a class.
+ */
+export type SignatureErrorShape = Error & {
+  namespace: "urn:ietf:params:sig-error";
+  code: SignatureErrorCode;
+  status: number;
+  requiredInput?: readonly string[];
+};
+
+/** Structural guard for {@link SignatureErrorShape}, safe across packages. */
+export function isSignatureError(err: unknown): err is SignatureErrorShape {
+  return (
+    err instanceof Error &&
+    (err as { namespace?: unknown }).namespace === "urn:ietf:params:sig-error" &&
+    typeof (err as { code?: unknown }).code === "string" &&
+    typeof (err as { status?: unknown }).status === "number"
+  );
+}
+
+/**
  * A rejected signature, thrown from verification. Carries the code to report
  * in `Signature-Error` and, for an `invalid_input`, the components a
  * signature must cover.
