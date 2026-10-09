@@ -1,0 +1,40 @@
+packages/signature/tsconfig.json
+  s_df1ab7ef25ea25::t_5d4ff14931e33b 1-10
+packages/signature/src/signature.ts
+  s_df1ab7ef25ea25::t_b34c6a5a205d49 1-463
+packages/signature/src/errors.ts
+  s_df1ab7ef25ea25::t_d29f2fb93e356c 1-52
+packages/signature/src/index.ts
+  s_df1ab7ef25ea25::t_66c89715ea964f 1-12
+packages/signature/package.json
+  s_df1ab7ef25ea25::t_9f1b7ce522c5d3 1-31
+  s_df1ab7ef25ea25::t_cb41340ea6aa0f 32-34
+packages/signature/test/signature.test.ts
+  s_df1ab7ef25ea25::t_90f462ee3ef293 1-379
+packages/signature/test/scheme.test.ts
+  s_df1ab7ef25ea25::t_cbff38c5c708d9 1-218
+packages/signature/README.md
+  s_df1ab7ef25ea25::t_3b710d3acc6f8c 1-24
+packages/signature/src/schemes/hwk.ts
+  s_df1ab7ef25ea25::t_83a36dc710eb7b 1-72
+packages/signature/src/schemes/jwt.ts
+  s_df1ab7ef25ea25::t_05892d464aeb1a 1-85
+package-lock.json
+  s_df1ab7ef25ea25::t_8f27572fa7b25e 171-177,179-181,239-242,1557-1613,3345,3411-3417,3633-3634,3700-3713,3722-3723
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "218a8131938013ee25734bfdcb9ca36cb1995421",
+  "prompts": {},
+  "sessions": {
+    "s_df1ab7ef25ea25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e37be3d-890d-478c-bb60-14d6871a3789",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
