@@ -74,8 +74,8 @@ import type {
  *
  * @example See {@link authErrorHandler} for the full setup.
  */
-export function authenticate<TSubject>(
-  auth: Auth<TSubject>,
+export function authenticate<TSubject, TContext>(
+  auth: Auth<TSubject, TContext>,
 ): RequestHandler {
   return (expressReq, expressRes, expressNext) => {
     const webRequest = toWebRequest(expressReq);
@@ -162,7 +162,9 @@ export function authenticate<TSubject>(
  * app.use(authErrorHandler(auth))
  * ```
  */
-export function authErrorHandler<TSubject>(auth: Auth<TSubject>): ErrorRequestHandler {
+export function authErrorHandler<TSubject, TContext>(
+  auth: Auth<TSubject, TContext>,
+): ErrorRequestHandler {
   return (err, _req, res, next) => {
     if (!isAuthError(err)) return next(err);
 
@@ -172,7 +174,7 @@ export function authErrorHandler<TSubject>(auth: Auth<TSubject>): ErrorRequestHa
     // its res.on('finish') Promise. If for some reason it isn't
     // (e.g. someone invoked authErrorHandler outside our chain),
     // `auth.scheme()` throws — swallow and skip the challenge.
-    let scheme: Scheme<TSubject, unknown> | undefined;
+    let scheme: Scheme<TSubject, TContext> | undefined;
     try {
       scheme = auth.scheme();
     } catch {

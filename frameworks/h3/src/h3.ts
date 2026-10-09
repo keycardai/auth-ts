@@ -66,8 +66,8 @@ import type { Middleware as H3Middleware } from "h3";
  * })
  * ```
  */
-export function authenticate<TSubject>(
-  auth: Auth<TSubject>,
+export function authenticate<TSubject, TContext>(
+  auth: Auth<TSubject, TContext>,
 ): H3Middleware {
   return async (event, next) => {
     // Construct a per-request Handler by capturing H3's `next` in a

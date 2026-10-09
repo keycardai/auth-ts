@@ -111,16 +111,26 @@ export type CreateAuthOptions = CoreCreateAuthOptions & {
  * `authenticate` curried — the schemes are wired at construction
  * time so callers only supply the downstream handler.
  *
- * Defaults `TSubject` to `Entity` (via's identity abstraction) and
- * `context<T>()` to `AuthContext`. The generic on `TSubject` is
- * kept so adapters and hand-rolled Auth wrappers can carry a
- * different subject shape structurally.
+ * Both parameters default to via's abstractions, which is what
+ * `createAuth` below always produces: `Entity` for WHO is
+ * authenticated, `AuthContext` for what the authentication carries.
+ * They stay parameters so adapters and hand-rolled `Auth` wrappers —
+ * a core instance curried with schemes of their own — can carry
+ * different shapes structurally.
+ *
+ * `context()` declares its type once here rather than taking a
+ * per-call generic. The generic form let every call site assert a
+ * different shape over the same store, which is an assertion nothing
+ * checks; core dropped it for that reason and this follows. Reaching
+ * past the normalized fields to scheme-specific data goes through
+ * `AuthContext.raw`, which is honestly typed `unknown` and so forces
+ * the cast to be written where it is actually being made.
  */
-export type Auth<TSubject = Entity> = {
+export type Auth<TSubject = Entity, TContext = AuthContext> = {
   authenticate(handler: Handler): Handler
   subject(): TSubject
-  scheme(): Scheme<TSubject, unknown>
-  context<T = AuthContext>(): T | undefined
+  scheme(): Scheme<TSubject, TContext>
+  context(): TContext | undefined
   /**
    * Assert that every scope token in `required` is present on the
    * current request's `AuthContext.scope`. Throws `ForbiddenError` if
@@ -134,6 +144,14 @@ export type Auth<TSubject = Entity> = {
    *   // ... proceed only if the granted scope covers admin:write
    * })
    * ```
+   *
+   * Deliberately not tied to `TContext`. Constraining the parameter
+   * to something carrying `scope` would reject exactly the
+   * hand-rolled contexts it exists for, so an instance typed with a
+   * context that has no scope still declares this method and decides
+   * for itself what it means — see the AAuth example, where only an
+   * auth token carries scope and every requirement is otherwise
+   * unmet.
    */
   requireScope(required: readonly string[]): void
 }
@@ -155,7 +173,7 @@ export type Auth<TSubject = Entity> = {
  *   means a misconfigured deployment fails to start rather than
  *   failing every request.
  */
-export function createAuth(options: CreateAuthOptions): Auth<Entity> {
+export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext> {
   // exactOptionalPropertyTypes: only pass onError if the caller
   // actually set one; passing `onError: undefined` would fail the
   // type check against `CoreCreateAuthOptions`.
@@ -173,9 +191,7 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity> {
     authenticate: (handler) => auth.authenticate(schemes, handler),
     subject: () => auth.subject(),
     scheme: () => auth.scheme(),
-    // This package's own surface keeps the per-call generic; the core
-    // instance is typed AuthContext, so the cast narrows, never invents.
-    context: <T = AuthContext>() => auth.context() as T | undefined,
+    context: () => auth.context(),
     requireScope: (required) => {
       assertScope(auth.context(), required)
     },

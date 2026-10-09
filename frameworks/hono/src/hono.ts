@@ -75,8 +75,8 @@ import type { MiddlewareHandler } from "hono";
  * })
  * ```
  */
-export function authenticate<TSubject>(
-  auth: Auth<TSubject>,
+export function authenticate<TSubject, TContext>(
+  auth: Auth<TSubject, TContext>,
 ): MiddlewareHandler {
   return async (c, next) => {
     // Construct a per-request Handler by capturing Hono's `c` and

@@ -19,17 +19,20 @@ const alice: User = { id: "a1", name: "Alice" };
 // Tests still want to exercise the adapter with hand-rolled schemes,
 // so `bind()` curries a raw core `Auth` + schemes into the same shape
 // `@keycardai/auth`'s `createAuth` produces.
-function bind<T>(
-  raw: CoreAuth<T>,
-  schemes: readonly Scheme<T, any>[],
-): Auth<T> {
+function bind<T, C>(
+  raw: CoreAuth<T, C>,
+  schemes: readonly Scheme<T, C>[],
+): Auth<T, C> {
   return {
     authenticate: (handler: Handler) => raw.authenticate(schemes, handler),
     subject: () => raw.subject(),
     scheme: () => raw.scheme(),
-    context: <U,>() => raw.context<U>(),
+    context: () => raw.context(),
     requireScope: (required) => {
-      const granted = new Set(raw.context<AuthContext>()?.scope ?? []);
+      // The bundle's `requireScope` is defined over `AuthContext`;
+      // these schemes carry an unconstrained context, so the narrowing
+      // is written here rather than smuggled into the type.
+      const granted = new Set((raw.context() as AuthContext | undefined)?.scope ?? []);
       const missing = required.filter((s) => !granted.has(s));
       if (missing.length === 0) return;
       throw new ForbiddenError(`insufficient scope: ${missing.join(" ")}`, {

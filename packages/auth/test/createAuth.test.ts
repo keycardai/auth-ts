@@ -8,12 +8,22 @@
  * `WWW-Authenticate` (RFC 6750 §3), AAuth speaks `AAuth-Requirement`.
  */
 
-import { describe, expect, it } from 'vitest'
-import { createAuth } from '../src/index.js'
-import type { CreateAuthOptions } from '../src/index.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { AgentKey, Issuer } from '../../aauth/test/harness.js'
+import {
+  createAgentKey,
+  createIssuer,
+  DWK,
+  installFetchStub,
+  mintToken,
+  signRequest,
+} from '../../aauth/test/harness.js'
+import { createAuth, Entity, ForbiddenError } from '../src/index.js'
+import type { AuthContext, CreateAuthOptions } from '../src/index.js'
 
 const ISSUER = 'https://id.example'
 const RESOURCE = 'https://api.example'
+const URL_UNDER_TEST = 'https://api.example/v1/things'
 
 async function challenged(options: CreateAuthOptions): Promise<Headers> {
   const auth = createAuth(options)
@@ -57,5 +67,93 @@ describe('scheme wiring', () => {
     expect(() => createAuth({ issuer: ISSUER, schemes: { bearer: false } })).toThrow(
       /no schemes/,
     )
+  })
+})
+
+/**
+ * `context()` declares `AuthContext` once on the instance rather than
+ * taking a per-call generic, so these read it with no type argument
+ * and no cast. That is the contract under test as much as the values
+ * are: a regression to `context<T>()` would let every call site
+ * assert a different shape over the same store.
+ */
+describe('the authenticated request', () => {
+  let ps: Issuer
+  let as: Issuer
+  let agent: AgentKey
+  let restore: () => void
+
+  beforeEach(async () => {
+    ps = await createIssuer('https://ps.example', DWK.person)
+    as = await createIssuer('https://as.example', DWK.access)
+    agent = await createAgentKey()
+    restore = installFetchStub([ps, as])
+  })
+
+  afterEach(() => restore())
+
+  async function authorized(scope: string) {
+    const token = await mintToken(as, {
+      typ: 'aa-auth+jwt',
+      claims: {
+        aud: RESOURCE,
+        sub: 'person-42',
+        ps: ps.url,
+        scope,
+        cnf: { jwk: agent.publicJwk },
+      },
+    })
+    return signRequest(URL_UNDER_TEST, { key: agent, token })
+  }
+
+  const serving = () =>
+    createAuth({ schemes: { aauth: { resource: RESOURCE, accept: ['auth-token'] } } })
+
+  it('carries an Entity and an AuthContext through to the handler', async () => {
+    const auth = serving()
+    let seen: { subject: Entity; context: AuthContext | undefined } | undefined
+
+    const res = await auth.authenticate(async () => {
+      seen = { subject: auth.subject(), context: auth.context() }
+      return new Response('ok')
+    })(await authorized('data.read data.write'))
+
+    expect(res.status).toBe(200)
+    expect(seen?.subject).toBeInstanceOf(Entity)
+    expect(seen?.subject.type).toBe('user')
+    expect(seen?.context?.scope).toEqual(['data.read', 'data.write'])
+    expect(seen?.context?.issuer).toBe(as.url)
+  })
+
+  it('requireScope reads the same context', async () => {
+    const auth = serving()
+    const request = await authorized('data.read')
+
+    await expect(
+      auth.authenticate(async () => {
+        auth.requireScope(['data.read'])
+        return new Response('ok')
+      })(request),
+    ).resolves.toMatchObject({ status: 200 })
+  })
+
+  // RFC 6750 §3: the challenge names the scope the resource needs, so
+  // a client learns what to ask for rather than guessing.
+  it('requireScope refuses with the missing tokens when scope falls short', async () => {
+    const auth = serving()
+    let thrown: unknown
+
+    await auth.authenticate(async () => {
+      try {
+        auth.requireScope(['data.read', 'admin.write'])
+      } catch (err) {
+        thrown = err
+        throw err
+      }
+      return new Response('ok')
+    })(await authorized('data.read'))
+
+    expect(thrown).toBeInstanceOf(ForbiddenError)
+    expect((thrown as ForbiddenError).scope).toEqual(['admin.write'])
   })
 })

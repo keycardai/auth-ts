@@ -200,20 +200,20 @@ const scheme = aauth<Agent, AAuthCredential>({
 // included `@keycardai/auth` bundle produces for its own Bearer setup.
 // Composing core with a scheme by hand means supplying that shape
 // directly: bind the schemes, then forward the accessors.
-const core = createAuth<Agent>();
+const core = createAuth<Agent, AAuthCredential>();
 const auth = {
   authenticate: (handler: Parameters<typeof core.authenticate>[1]) =>
     core.authenticate([scheme], handler),
   subject: () => core.subject(),
   scheme: () => core.scheme(),
-  context: <T,>() => core.context<T>(),
+  context: () => core.context(),
   // The adapter's `Auth` includes `requireScope`, so a hand-composed
   // one has to supply it too. Only an auth token carries `scope` — an
   // agent token conveys identity and nothing else — so under
   // agent-identity access every scope requirement is unmet, and saying
   // so beats silently passing.
   requireScope: (required: readonly string[]) => {
-    const credential = core.context<AAuthCredential>();
+    const credential = core.context();
     const granted =
       credential?.type === "auth" ? (credential.claims.scope?.split(" ") ?? []) : [];
     const missing = required.filter((s) => !granted.includes(s));
