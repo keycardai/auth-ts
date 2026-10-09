@@ -46,7 +46,7 @@
  */
 
 import { personIdentity } from '@keycardai/aauth'
-import type { AAuthDraft, AuthTokenClaims, KeyResolver, PersonTokenClaims } from '@keycardai/aauth'
+import type { AuthTokenClaims, KeyResolver, PersonTokenClaims } from '@keycardai/aauth'
 import { aauth } from '@keycardai/auth-aauth'
 import type {
   AAuthCredential,
@@ -168,17 +168,6 @@ export type ViaAAuthOptions = {
    * proxy choose which audience we accept.
    */
   resource: string
-
-  /**
-   * Which AAuth draft this resource speaks. Defaults to the
-   * `@keycardai/aauth` default (`'editor'`).
-   *
-   * Not a leniency setting — it changes the shape of the challenge
-   * ladder. A `-10` agent answered with `requirement=person-token`
-   * has no way to satisfy it; person tokens do not exist in that
-   * draft.
-   */
-  draft?: AAuthDraft
 
   /**
    * Token types this resource honors. Defaults to `['agent-token']`.
@@ -411,19 +400,16 @@ function buildBearer(options: {
  *
  * Everything in `config` is forwarded verbatim; only `verify` is
  * supplied here. The scheme itself decides whether a credential is
- * trustworthy — signature, issuer keys, audience, draft rules — so by
- * the time this callback runs the question is purely one of mapping,
- * with a single exception: a credential that names nobody this
- * resource can act on is rejected (see {@link toAAuthEntity}).
+ * trustworthy — signature, issuer keys, audience, claim rules — so by
+ * the time this callback runs the question is purely one of mapping.
  */
 function buildAAuth(config: ViaAAuthOptions): Scheme<Entity, AuthContext> {
   return aauth<Entity, AuthContext>({
     ...config,
-    verify: async (credential) => {
-      const subject = toAAuthEntity(credential)
-      if (subject === undefined) return null
-      return { subject, context: toAAuthContext(credential, config.resource) }
-    },
+    verify: async (credential) => ({
+      subject: toAAuthEntity(credential),
+      context: toAAuthContext(credential, config.resource),
+    }),
   })
 }
 
@@ -482,22 +468,12 @@ function toAuthContext(claims: JWTClaims): AuthContext {
  * an account collision waiting to happen, and an id that cannot be
  * safely used as a key is worse than no id. The `#` is unambiguous
  * because an issuer is a bare https origin, which has no fragment.
- *
- * Returns `undefined` — which `via` turns into a rejection — when the
- * credential names nobody. That is reachable only under `draft: '10'`,
- * where an auth token may carry a `scope` and no `sub`, authorizing
- * an action without identifying anyone. Such a token is valid AAuth,
- * but there is no honest `Entity` for it, and inventing a placeholder
- * would put an unidentified caller into `auth.subject()`. A resource
- * that genuinely wants to serve scope-only authorization should drop
- * to `@keycardai/auth-aauth` and define its own subject.
  */
-function toAAuthEntity(credential: AAuthCredential): Entity | undefined {
+function toAAuthEntity(credential: AAuthCredential): Entity {
   if (credential.type === 'agent') {
     return new Entity('agent', credential.claims.sub)
   }
   const person = personIdentity(credential.claims)
-  if (person === undefined) return undefined
   return new Entity('user', `${person.issuer}#${person.subject}`)
 }
 
@@ -517,13 +493,12 @@ function toAAuthEntity(credential: AAuthCredential): Entity | undefined {
  *   single resource — but it was nonetheless accepted *here*, so
  *   naming this resource is more useful than an empty string and no
  *   less true.
- * - `clientId` carries the calling agent's identifier when the token
- *   names it: always for an agent token, and under `draft: '10'` for
- *   an auth token's `agent` claim. The editor's draft deliberately
- *   removed the agent identifier from person and auth tokens
- *   (difference 9) — it is the same at every resource and so would
- *   correlate the person across all of them — so the field is absent
- *   there rather than guessed at.
+ * - `clientId` carries the calling agent's identifier for an agent
+ *   token, which is the only token that names one: AAuth deliberately
+ *   keeps the agent identifier out of person and auth tokens — it is
+ *   the same at every resource and so would correlate the person
+ *   across all of them — so the field is absent there rather than
+ *   guessed at.
  *
  * `scope` is populated only from an auth token. Agent and person
  * tokens carry no authorization at all, and reporting anything but an
@@ -548,14 +523,8 @@ function toAAuthContext(
     raw: credential,
   }
 
-  const agentId =
-    credential.type === 'agent'
-      ? credential.claims.sub
-      : typeof (claims as AuthTokenClaims).agent === 'string'
-        ? (claims as AuthTokenClaims).agent
-        : undefined
-  if (agentId !== undefined) {
-    context.clientId = agentId
+  if (credential.type === 'agent') {
+    context.clientId = credential.claims.sub
   }
 
   return context

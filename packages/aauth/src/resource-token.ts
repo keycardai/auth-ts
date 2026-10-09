@@ -43,7 +43,6 @@
 
 import { determineAlgorithm } from "@hellocoop/httpsig";
 import { AAuthTokenError } from "./errors.js";
-import type { MissionReference } from "./mission.js";
 import { isServerIdentifier } from "./identifiers.js";
 import type { AuthTokenClaims, PersonTokenClaims } from "./tokens.js";
 
@@ -104,28 +103,9 @@ export type PersonReference = {
   tenant?: string;
 };
 
-/**
- * What a `-10` resource token says about who is asking.
- *
- * `-10` names the agent directly and says nothing about the person: the
- * recipient PS already knows which person the agent belongs to, because
- * the agent authenticated to it. That is the coupling the editor's
- * draft removed (differences 5, 6).
- */
-export type AgentReference = {
-  /** The agent identifier, `aauth:local@domain` — becomes the `agent` claim. */
-  agent: string;
-  /**
-   * The mission the agent declared via `AAuth-Mission`, if any.
-   *
-   * Copied verbatim into the token as a `{ approver, s256 }` object.
-   * Note this is the agent's own assertion — see `mission.ts` for why
-   * that differs materially from the editor's PS-asserted mission.
-   */
-  mission?: MissionReference;
-};
-
-type CommonIssueOptions = {
+export type IssueResourceTokenOptions = {
+  /** The person this authorization is for. */
+  person: PersonReference;
   signer: ResourceSigner;
   /**
    * This resource's identifier — becomes `iss`. A bare https origin
@@ -170,34 +150,6 @@ type CommonIssueOptions = {
   lifetimeSeconds?: number;
 };
 
-/**
- * Options for issuing a resource token, discriminated by draft.
- *
- * The two drafts need genuinely different inputs, so this is a union
- * rather than a bag of optional fields: under the editor's draft you
- * cannot issue without a verified person, and under `-10` there is no
- * person to name. Making that a type error rather than a runtime one
- * means a call site cannot silently omit what its draft requires.
- */
-export type IssueResourceTokenOptions =
-  | (CommonIssueOptions & {
-      draft?: "editor";
-      /** The person this authorization is for. */
-      person: PersonReference;
-    })
-  | (CommonIssueOptions & {
-      draft: "10";
-      /** The agent asking. `-10` names the agent, not the person. */
-      agent: AgentReference;
-      /**
-       * The audience. REQUIRED under `-10`: with no person token to
-       * take an issuer from, it comes from the agent token's `ps` claim
-       * (three-party) or the resource's own access server
-       * (four-party) — and only the caller knows which (difference 4).
-       */
-      audience: string;
-    });
-
 /** §Resource Token: "SHOULD NOT have a lifetime exceeding 5 minutes." */
 const MAX_LIFETIME_SECONDS = 300;
 const DEFAULT_LIFETIME_SECONDS = 300;
@@ -217,10 +169,7 @@ const DEFAULT_LIFETIME_SECONDS = 300;
  * ```
  */
 export async function issueResourceToken(options: IssueResourceTokenOptions): Promise<string> {
-  const { signer, issuer, agentJkt } = options;
-  // Branching reads `options.draft` directly rather than through a
-  // local: TypeScript narrows the discriminated union on the property
-  // access, not on a copy of it.
+  const { signer, issuer, agentJkt, person } = options;
 
   if (!isServerIdentifier(issuer)) {
     throw new AAuthTokenError(
@@ -229,30 +178,21 @@ export async function issueResourceToken(options: IssueResourceTokenOptions): Pr
     );
   }
 
-  // Where the audience comes from is difference 4. Under the editor's
-  // draft it defaults to the issuer of the person token this resource
-  // verified — PS-asserted. Under `-10` there is no person token, so
-  // the caller supplies it from the agent token's `ps` claim or its own
-  // access server.
-  const audience =
-    options.draft === "10" ? options.audience : (options.audience ?? options.person.iss);
+  // The audience defaults to the issuer of the token this resource
+  // verified — PS-asserted, never the `ps` claim the agent asserted in
+  // its agent token. A resource with its own access server names it
+  // explicitly (four-party).
+  const audience = options.audience ?? person.iss;
   if (!isServerIdentifier(audience)) {
     throw new AAuthTokenError(
       "invalid-claim",
       `Resource token audience "${audience}" is not a valid server identifier`,
     );
   }
-  if (options.draft === "10") {
-    if (!options.agent.agent) {
-      throw new AAuthTokenError(
-        "missing-claim",
-        "A draft-10 resource token requires the agent identifier",
-      );
-    }
-  } else if (!options.person.sub || !options.person.jti) {
+  if (!person.sub || !person.jti) {
     throw new AAuthTokenError(
       "missing-claim",
-      "Issuing a resource token requires the sub and jti of a verified person token",
+      "Issuing a resource token requires the sub and jti of a verified person or auth token",
     );
   }
   if (!agentJkt) {
@@ -292,33 +232,18 @@ export async function issueResourceToken(options: IssueResourceTokenOptions): Pr
     scope,
   };
 
-  if (options.draft === "10") {
-    // Difference 5: `-10` names the agent and says nothing about the
-    // person. Difference 11: the mission is an object, and an
-    // agent-asserted one — see mission.ts.
-    payload["agent"] = options.agent.agent;
-    if (options.agent.mission !== undefined) {
-      payload["mission"] = {
-        approver: options.agent.mission.approver,
-        s256: options.agent.mission.s256,
-      };
-    }
-  } else {
-    const { person } = options;
-    // Difference 6: the editor's draft names the person and no agent.
-    // `ps` is the issuer of the person token the resource verified —
-    // the namespace `sub` belongs to — not the `ps` claim from the
-    // agent token, which is the agent's own unverified assertion.
-    payload["ps"] = person.iss;
-    payload["sub"] = person.sub;
-    payload["presented_jti"] = person.jti;
-    // Copied, never re-derived. A mission the person approved must
-    // travel with the request it scopes, and dropping it is exactly the
-    // tampering `presented_jti` exists to make detectable.
-    if (person.mission_s256 !== undefined) payload["mission_s256"] = person.mission_s256;
-    // Difference 12: `-10` resource tokens carry no tenant.
-    if (person.tenant !== undefined) payload["tenant"] = person.tenant;
-  }
+  // The token names the person and no agent. `ps` is the issuer of
+  // the token the resource verified — the namespace `sub` belongs to —
+  // not the `ps` claim from the agent token, which is the agent's own
+  // unverified assertion.
+  payload["ps"] = person.iss;
+  payload["sub"] = person.sub;
+  payload["presented_jti"] = person.jti;
+  // Copied, never re-derived. A mission the person approved must
+  // travel with the request it scopes, and dropping it is exactly the
+  // tampering `presented_jti` exists to make detectable.
+  if (person.mission_s256 !== undefined) payload["mission_s256"] = person.mission_s256;
+  if (person.tenant !== undefined) payload["tenant"] = person.tenant;
 
   if (options.account !== undefined) payload["account"] = options.account;
   if (options.interaction !== undefined) payload["interaction"] = options.interaction;
@@ -349,24 +274,12 @@ export function personReference(
   claims: PersonTokenClaims | AuthTokenClaims,
   presentedJti?: string,
 ): PersonReference {
-  // Editor's draft only. `-10` resource tokens name the agent rather
-  // than the person, so nothing there calls this — and a `-10` auth
-  // token may legitimately carry neither `ps` nor `sub`, which is why
-  // both are checked rather than assumed.
   const asAuth = claims as AuthTokenClaims;
   const iss = asAuth.ps ?? claims.iss;
-  const sub = claims.sub;
-  if (sub === undefined) {
-    throw new AAuthTokenError(
-      "missing-claim",
-      "Cannot build a person reference from a token that carries no sub",
-      { issuer: claims.iss },
-    );
-  }
   // A person token's own `jti` is the one that was presented; an auth
   // token's is its own and says nothing about the earlier person token.
   const jti = presentedJti ?? claims.jti;
-  const reference: PersonReference = { iss, sub, jti };
+  const reference: PersonReference = { iss, sub: claims.sub, jti };
   if (claims.mission_s256 !== undefined) reference.mission_s256 = claims.mission_s256;
   if (claims.tenant !== undefined) reference.tenant = claims.tenant;
   return reference;

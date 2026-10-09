@@ -49,8 +49,15 @@ export type AAuthTokenErrorCode =
   | "invalid-issuer"
   /** `aud` is absent or does not name this resource. */
   | "aud-mismatch"
-  /** `exp` has passed, or `iat` is in the future. */
+  /** `exp` has passed. */
   | "expired"
+  /**
+   * `iat` is further ahead of our clock than the validity window —
+   * the issuer's clock is fast, and a fresh token carries the same
+   * skew, so the remedy is waiting rather than refreshing (§Token
+   * Endpoint Error Codes).
+   */
+  | "clock-skew"
   /** A REQUIRED claim is absent. */
   | "missing-claim"
   /** A claim is present but malformed, or forbidden for this token type. */

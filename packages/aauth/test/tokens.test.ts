@@ -295,22 +295,37 @@ describe("lifetime", () => {
     expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("expired");
   });
 
-  it("rejects a token issued in the future", async () => {
+  // §Token Endpoint Error Codes: a fast issuer clock is its own code,
+  // because the remedy is waiting, not refreshing.
+  it("rejects a token issued in the future as clock skew", async () => {
     const now = Math.floor(Date.now() / 1000);
     const token = await mintToken(ap, {
       typ: "aa-agent+jwt",
       claims: agentClaims({ iat: now + 3600, exp: now + 7200 }),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("expired");
+    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("clock-skew");
   });
 
-  it("tolerates skew within the configured window", async () => {
+  it("tolerates an iat ahead of our clock within the window", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = await mintToken(ap, {
+      typ: "aa-agent+jwt",
+      claims: agentClaims({ iat: now + 30, exp: now + 3600 }),
+    });
+    await expect(verifyAgentToken(token, { ...opts(), clockSkewSec: 60 })).resolves.toBeDefined();
+  });
+
+  // §Common JWT Verification defines no clock-skew tolerance for exp:
+  // a token expired by one second is expired, whatever the window.
+  it("gives exp no skew tolerance", async () => {
     const now = Math.floor(Date.now() / 1000);
     const token = await mintToken(ap, {
       typ: "aa-agent+jwt",
       claims: agentClaims({ iat: now - 3620, exp: now - 20 }),
     });
-    await expect(verifyAgentToken(token, { ...opts(), clockSkewSec: 60 })).resolves.toBeDefined();
+    expect((await rejects(verifyAgentToken(token, { ...opts(), clockSkewSec: 60 }))).code).toBe(
+      "expired",
+    );
   });
 });
 

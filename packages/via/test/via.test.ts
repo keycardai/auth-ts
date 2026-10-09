@@ -196,8 +196,8 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     expect(subject?.type).toBe('user')
     expect(subject?.id).toBe(`${ps.url}#person-42`)
     expect(context?.scope).toEqual([])
-    // Difference 9: the editor's draft keeps the agent identifier out
-    // of person and auth tokens, so there is nothing to report.
+    // AAuth keeps the agent identifier out of person and auth tokens,
+    // so there is nothing to report.
     expect(context?.clientId).toBeUndefined()
   })
 
@@ -217,44 +217,5 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     expect(subject?.id).toBe(`${ps.url}#person-42`)
     expect(context?.scope).toEqual(['data.read', 'data.write'])
     expect(context?.audience).toBe(RESOURCE)
-  })
-
-  describe('draft-10 auth tokens', () => {
-    const d10AuthToken = (claims: Record<string, unknown> = {}) =>
-      mintToken(as, {
-        typ: 'aa-auth+jwt',
-        claims: { aud: RESOURCE, cnf: { jwk: agent.publicJwk }, ...claims },
-      })
-
-    it('reports the agent `-10` names in the token', async () => {
-      const request = await signRequest(URL_UNDER_TEST, {
-        key: agent,
-        token: await d10AuthToken({ sub: 'person-42', agent: 'aauth:bot@ap.example' }),
-      })
-      const { status, subject, context } = await resolve(request, {
-        aauth: { resource: RESOURCE, draft: '10', accept: ['auth-token'] },
-      })
-
-      expect(status).toBe(200)
-      expect(subject?.id).toBe(`${as.url}#person-42`)
-      expect(context?.clientId).toBe('aauth:bot@ap.example')
-    })
-
-    // Difference 8: a `-10` auth token may carry a scope and no `sub`,
-    // authorizing an action without naming anyone. Valid AAuth, but
-    // there is no honest Entity for it, and inventing a placeholder
-    // would seat an unidentified caller in `auth.subject()`.
-    it('refuses a token that names nobody rather than inventing a subject', async () => {
-      const request = await signRequest(URL_UNDER_TEST, {
-        key: agent,
-        token: await d10AuthToken({ scope: 'data.read' }),
-      })
-      const { status, subject } = await resolve(request, {
-        aauth: { resource: RESOURCE, draft: '10', accept: ['auth-token'] },
-      })
-
-      expect(status).toBe(401)
-      expect(subject).toBeUndefined()
-    })
   })
 })
