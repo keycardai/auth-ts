@@ -212,7 +212,7 @@ function coveredComponents(headers: Headers): string[] | undefined {
 
 /** What `signature()` resolves its options into, shared by its paths. */
 type ResolvedProfile = {
-  authority: () => string;
+  authority: (request: Request) => string;
   acceptedSchemes: readonly string[];
   algorithms: readonly SignatureAlgorithm[];
   requiredComponents: readonly string[];
@@ -296,7 +296,7 @@ async function verifySignature(
   const result = await verify(
     {
       method: req.method,
-      authority: profile.authority(),
+      authority: profile.authority(req),
       path: url.pathname,
       query: url.search.slice(1),
       headers,
@@ -396,11 +396,17 @@ function signatureChallenge(
 
 export interface SignatureSchemeOptions<TSubject, TContext = unknown> {
   /**
-   * The authority the signature must cover, resolved per request — chosen by
-   * the server (its own host), never taken from the request, or a signature
-   * made for one host verifies against any other.
+   * The authority the signature must cover, resolved per request.
+   *
+   * A server that knows its own host states it and ignores the
+   * argument — the strongest binding, since a signature made for one
+   * host then verifies nowhere else. A profile whose servers are known
+   * by many hosts (a resource reached as it was dialed) may derive it
+   * from the request URL instead; the signature still covers whatever
+   * is chosen, so a caller cannot substitute an authority after
+   * signing.
    */
-  authority(): string;
+  authority(request: Request): string;
   /**
    * The `Signature-Key` schemes the endpoint accepts, each under its own
    * scheme name — the endpoint's policy, stated as configuration: the map's

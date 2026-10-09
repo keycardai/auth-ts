@@ -27,6 +27,7 @@
   },
   "peerDependencies": {
     "@keycardai/aauth": "*",
-    "@keycardai/auth-core": "*"
+    "@keycardai/auth-core": "*",
+    "@keycardai/auth-signature": "*"
   }
 }

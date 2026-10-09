@@ -8,21 +8,26 @@
  * Signature (RFC 9421) over a key the presented token names in `cnf`,
  * so a stolen token is worthless without the private key.
  *
- * It differs from every other scheme in this framework in two ways
- * that shape the whole implementation:
+ * This scheme is the resource-side profile of
+ * `@keycardai/auth-signature`'s `signature` scheme: the signature
+ * layer proves the sender holds the key the presented token names, and
+ * everything AAuth adds — trusting the token against its issuer's
+ * published keys, the access-mode ladder, resource-token issuance —
+ * happens in the `jwt` key scheme's callback, on top of that proof.
+ * Two profile choices shape the mount:
  *
  * **The credential is not in `Authorization`.** It arrives in
  * `Signature-Key`, as a JWT whose `cnf.jwk` is the key that signed the
  * request. `Authorization: AAuth <token68>` shows up only in
  * resource-managed mode, carrying an opaque *session* token that is
- * itself bound to the signature. So there is no header to pattern-match
- * the way Bearer does — the fast path keys off the signature headers.
+ * itself bound to the signature.
  *
  * **The challenge is not `WWW-Authenticate`.** §Requirement Responses:
  * *"AAuth never conveys its own requirements via `WWW-Authenticate`."*
  * Failures produce `AAuth-Requirement` and `Signature-Error`, which
  * coexist happily with another scheme's `WWW-Authenticate` on the same
- * response.
+ * response — so this scheme owns its challenge outright rather than
+ * delegating to the signature layer's.
  *
  * Which of the three token types a request may present is the
  * resource's choice, and it is what selects the access mode:
@@ -56,12 +61,9 @@
  */
 
 import {
-  calculateThumbprint,
   generateAcceptSignatureAlgHeader,
   generateAcceptSignatureSchemeHeader,
   generateSignatureErrorHeader,
-  SignatureVerificationError,
-  verify as verifySignature,
 } from "@hellocoop/httpsig";
 import type { SignatureAlgorithm, SignatureErrorCode } from "@hellocoop/httpsig";
 import {
@@ -71,7 +73,6 @@ import {
   personReference,
   authTokenRequired,
   formatRequirement,
-  isAAuthTokenError,
   JwksKeyResolver,
   parseCapabilities,
   parseSessionToken,
@@ -90,8 +91,15 @@ import type {
   ResourceSigner,
 } from "@keycardai/aauth";
 import { UnauthorizedError } from "@keycardai/auth-core";
-import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth-core";
-import { adaptRequest, coveredComponents, hasSignatureHeaders } from "./request.js";
+import type { Scheme, Verified, VerifyContext } from "@keycardai/auth-core";
+import {
+  ACCEPTED_SIGNATURE_ALGORITHMS,
+  REQUIRED_COMPONENTS_BODYLESS,
+  SignatureError,
+  jwt,
+  signature,
+} from "@keycardai/auth-signature";
+import type { JwtProof, SignatureVerifyContext } from "@keycardai/auth-signature";
 
 /**
  * The token types a resource may accept, named as the corresponding
@@ -141,8 +149,12 @@ export type AAuthCredential =
  *
  * Return the subject, or `{ subject, context }` to surface additional
  * payload (granted scope, mission, tenant) for `auth.context()`.
- * Return `null` or `undefined` to reject — the scheme emits the
- * configured requirement challenge.
+ * Return `null` or `undefined` to deny: the credential authenticated —
+ * the caller proved possession and the token is genuine — so the
+ * refusal is a 403 with no challenge, per §Verification: there is no
+ * credential the agent could fetch that would change the answer. A
+ * resource that wants a *different kind* of credential configures
+ * `accept` and `require` instead, which is what drives the 401 ladder.
  *
  * Throw `UnauthorizedError` to reject with an explanation, or
  * `ForbiddenError` when the agent is authenticated but not permitted.
@@ -212,6 +224,18 @@ export type AAuthOptions<TSubject, TContext = void> = {
   resource: string;
 
   /**
+   * The authority the request signature must cover, resolved per
+   * request. Defaults to the request URL's host — RFC 9421's
+   * `@authority` is the host the agent dialed, and a resource is
+   * reached however it was dialed; the signature covers whatever is
+   * chosen, so a caller cannot substitute one after signing. A
+   * deployment that knows its canonical host states it here and
+   * ignores the argument, which also refuses signatures made for any
+   * other name this server answers to.
+   */
+  authority?: (request: Request) => string;
+
+  /**
    * Token types this resource honors. Order is not significant — the
    * presented token's `typ` selects the verifier.
    *
@@ -246,9 +270,12 @@ export type AAuthOptions<TSubject, TContext = void> = {
    * issuance that is a flat rejection; with it, the person token is
    * verified and becomes the basis of the resource token — which is
    * the flow the specification describes, and the only order it
-   * permits: a resource MUST have verified a person token before it
-   * issues a resource token, because only a person server can redeem
-   * one.
+   * permits: a resource MUST have verified a person token or an auth
+   * token before it issues a resource token. The step-up case — a
+   * valid auth token that does not cover what this request needs — is
+   * the deployment's call to make, with the same primitives:
+   * `issueResourceToken` with `personReference(claims, presentedJti)`,
+   * wrapped in `authTokenRequired`.
    */
   resourceToken?: ResourceTokenOptions;
 
@@ -268,7 +295,9 @@ export type AAuthOptions<TSubject, TContext = void> = {
   /**
    * How far the signature's `created` timestamp may be from our clock,
    * in seconds. Default 60, the specification's default; mirrors
-   * `signature_window` in resource metadata.
+   * `signature_window` in resource metadata. Also bounds how far ahead
+   * of our clock a presented token's `iat` may be, the bound
+   * §Common JWT Verification itself suggests.
    */
   signatureWindow?: number;
 
@@ -291,7 +320,9 @@ export type AAuthOptions<TSubject, TContext = void> = {
    *
    * Pass a shared instance when several schemes coexist, so they share
    * one JWKS cache — and pass one built with a policy-enforcing `fetch`
-   * if your deployment restricts outbound requests.
+   * if your deployment restricts outbound requests, which §JWKS
+   * Discovery and Caching requires of any verifier fetching issuer
+   * metadata.
    */
   resolver?: KeyResolver;
 
@@ -299,24 +330,9 @@ export type AAuthOptions<TSubject, TContext = void> = {
   verify: AAuthVerify<TSubject, TContext>;
 };
 
-/** The four components every AAuth signature must cover (§Covered Components). */
-const MANDATED_COMPONENTS = ["@method", "@authority", "@path", "signature-key"] as const;
-
-const DEFAULT_ALGORITHMS: readonly SignatureAlgorithm[] = ["Ed25519", "ES256"];
+const DEFAULT_ALGORITHMS: readonly SignatureAlgorithm[] = ACCEPTED_SIGNATURE_ALGORITHMS;
 const DEFAULT_SIGNATURE_WINDOW = 60;
 
-/**
- * Carries the `Signature-Error` code and companion headers from where
- * a failure is detected to `challenge()`, which builds the response.
- *
- * Subclasses `UnauthorizedError` so the core middleware treats it as
- * an ordinary authentication failure. §Verification pins *every*
- * signature failure to 401 — even the ones the HTTP Signature Keys
- * draft would make 400 — because an AAuth request is authenticated by
- * its signature, so a signature that does not verify is an
- * authentication failure and one status keeps agent retry logic
- * uniform.
- */
 /**
  * A 401 whose challenge is already decided.
  *
@@ -341,32 +357,26 @@ class AAuthChallengeError extends UnauthorizedError {
   }
 }
 
-class AAuthSignatureError extends UnauthorizedError {
-  readonly signatureError: SignatureErrorCode;
-  readonly requiredInput?: readonly string[];
-  readonly acceptAlgorithms?: readonly string[];
-  readonly acceptSchemes?: readonly string[];
+/**
+ * What every failure on the signature channel carries, whichever layer
+ * threw it: the signature layer's `SignatureError`, or an
+ * `AAuthTokenError` from token verification — §Verification pins both
+ * to 401 with `Signature-Error`. Matched structurally by the
+ * `urn:ietf:params:sig-error` namespace rather than by class, so the
+ * two packages need not share one.
+ */
+type SignatureChannelError = Error & {
+  code: SignatureErrorCode;
+  status: number;
+  requiredInput?: readonly string[];
+};
 
-  constructor(
-    signatureError: SignatureErrorCode,
-    message: string,
-    extra: {
-      requiredInput?: readonly string[];
-      acceptAlgorithms?: readonly string[];
-      acceptSchemes?: readonly string[];
-      cause?: unknown;
-    } = {},
-  ) {
-    super(message, {
-      code: signatureError,
-      ...(extra.cause !== undefined && { cause: extra.cause }),
-    });
-    this.name = "AAuthSignatureError";
-    this.signatureError = signatureError;
-    if (extra.requiredInput) this.requiredInput = extra.requiredInput;
-    if (extra.acceptAlgorithms) this.acceptAlgorithms = extra.acceptAlgorithms;
-    if (extra.acceptSchemes) this.acceptSchemes = extra.acceptSchemes;
-  }
+function onSignatureChannel(err: unknown): err is SignatureChannelError {
+  return (
+    err instanceof Error &&
+    (err as { namespace?: unknown }).namespace === "urn:ietf:params:sig-error" &&
+    typeof (err as { code?: unknown }).code === "string"
+  );
 }
 
 /** Constructs an AAuth authentication scheme instance. */
@@ -378,10 +388,10 @@ export function aauth<TSubject, TContext = void>(
     throw new Error("aauth: `accept` must name at least one token type");
   }
   const requiredToken = options.require ?? accept[0]!;
-  const algorithms = [...(options.algorithms ?? DEFAULT_ALGORITHMS)];
+  const algorithms = options.algorithms ?? DEFAULT_ALGORITHMS;
   const resolver = options.resolver ?? new JwksKeyResolver();
   const signatureWindow = options.signatureWindow ?? DEFAULT_SIGNATURE_WINDOW;
-  const required = [...MANDATED_COMPONENTS, ...(options.additionalComponents ?? [])];
+  const authority = options.authority ?? ((req: Request) => new URL(req.url).host);
   const issuance = options.resourceToken;
 
   if (issuance && !accept.includes("auth-token")) {
@@ -393,143 +403,70 @@ export function aauth<TSubject, TContext = void>(
     throw new Error("aauth: `resourceToken` requires `accept` to include 'auth-token'");
   }
 
+  /**
+   * The signature layer, configured as AAuth's resource profile: the
+   * four mandated components plus whatever this resource declares, no
+   * content-digest mandate (§Covered Components exempts resources —
+   * the digest a signer offers is still validated), 401 for every
+   * signature failure, and only the `jwt` key distribution scheme —
+   * §Keying Material requires it of agents, and the signature layer's
+   * own `unsupported_scheme` refusal covers the rest.
+   */
+  const inner = signature<TSubject, TContext>({
+    authority,
+    schemes: { jwt: jwt({ verify: trust }) },
+    requiredComponents: [...REQUIRED_COMPONENTS_BODYLESS, ...(options.additionalComponents ?? [])],
+    requireContentDigest: false,
+    algorithms,
+    maxClockSkew: signatureWindow,
+    status: 401,
+  });
+
+  /**
+   * The `jwt` key scheme's callback: the signature verified against
+   * the presented token's `cnf.jwk`, which proves possession of the
+   * key — but proves nothing about the token itself. Everything that
+   * makes it trustworthy happens here.
+   */
+  async function trust(
+    raw: string,
+    proof: JwtProof,
+    ctx: SignatureVerifyContext,
+  ): Promise<Verified<TSubject, TContext>> {
+    const credential = await trustToken(raw, {
+      accept,
+      resource: options.resource,
+      resolver,
+      clockSkewSec: signatureWindow,
+      ...(issuance && {
+        issueChallenge: (person: PersonReference) =>
+          buildAuthTokenChallenge(ctx.request, person, proof.jwkThumbprint),
+      }),
+    });
+
+    const session = parseSessionToken(ctx.request.headers, ctx.coveredComponents);
+    if (session.present && "rejected" in session) {
+      throw new SignatureError(
+        session.rejected === "unsigned"
+          ? "Authorization: AAuth was presented but the signature does not cover it"
+          : `Authorization: AAuth credential is ${session.rejected}`,
+        { code: "invalid_request", status: 401 },
+      );
+    }
+
+    return await options.verify(
+      {
+        ...credential,
+        jkt: proof.jwkThumbprint,
+        capabilities: parseCapabilities(ctx.request.headers.get("aauth-capabilities")),
+        ...(session.present && "token" in session && { session: session.token }),
+      } as AAuthCredential,
+      { req: ctx.request },
+    );
+  }
+
   return {
-    async authenticate(req) {
-      // Fast path. No signature headers at all means the caller is not
-      // speaking AAuth — an ordinary unauthenticated client, or one
-      // using another scheme. Return undefined rather than throwing,
-      // as the core middleware's no-credentials contract expects.
-      if (!hasSignatureHeaders(req)) {
-        return undefined;
-      }
-
-      const signatureInput = req.headers.get("signature-input");
-      if (!signatureInput || !req.headers.has("signature") || !req.headers.has("signature-key")) {
-        // Some signature headers but not all three (§Verification,
-        // step 1). AAuth was attempted and is incomplete, which is a
-        // failure rather than an abstention.
-        throw new AAuthSignatureError("invalid_request", "Incomplete HTTP message signature");
-      }
-
-      // Check covered components before verifying. §Verification puts
-      // this at step 2, ahead of key resolution, so a signature that
-      // omits a mandated component is rejected without any outbound
-      // fetch on our part.
-      const covered = coveredComponents(signatureInput);
-      const missing = required.filter(
-        (component) => !covered.some((c) => c.toLowerCase() === component.toLowerCase()),
-      );
-      if (missing.length > 0) {
-        throw new AAuthSignatureError(
-          "invalid_input",
-          `Signature does not cover ${missing.join(", ")}`,
-          { requiredInput: required },
-        );
-      }
-
-      const verifyRequest = await adaptRequest(req, covered);
-
-      let result;
-      try {
-        result = await verifySignature(verifyRequest, {
-          maxClockSkew: signatureWindow,
-          supportedAlgorithms: algorithms,
-        });
-      } catch (cause) {
-        // `verify()` reports failures on the result rather than by
-        // throwing, so this is the belt-and-braces path for a genuine
-        // surprise — a bug, or a future version that starts throwing.
-        throw toSignatureError(cause, algorithms);
-      }
-
-      if (!result.verified) {
-        // The failed result carries the Signature-Error code the
-        // server should report, and the accepted algorithm list when
-        // the cause was an unacceptable one. Both must be read off the
-        // result: collapsing every failure to `invalid_signature`
-        // would tell an agent that presented a well-formed request
-        // under an algorithm we decline that its signature was bad,
-        // which is both wrong and unrecoverable.
-        throw new AAuthSignatureError(
-          result.signatureError?.error ?? "invalid_signature",
-          result.error ?? "HTTP message signature did not verify",
-          {
-            ...(result.signatureError?.required_input && {
-              requiredInput: result.signatureError.required_input,
-            }),
-            ...(result.acceptSignatureAlg && { acceptAlgorithms: result.acceptSignatureAlg }),
-            ...(result.signatureError?.error === "unsupported_scheme" && {
-              acceptSchemes: ["jwt"],
-            }),
-          },
-        );
-      }
-
-      // §Keying Material: agents MUST use `scheme=jwt`. The other
-      // schemes the Signature-Key draft defines convey a bare key or a
-      // hardware-key delegation, neither of which carries the AAuth
-      // token this resource needs in order to know anything about who
-      // is calling.
-      if (result.keyType !== "jwt" || !result.jwt) {
-        throw new AAuthSignatureError(
-          "unsupported_scheme",
-          `AAuth requires Signature-Key scheme=jwt, got "${result.keyType}"`,
-          { acceptSchemes: ["jwt"] },
-        );
-      }
-
-      // The signature verified against this token's `cnf.jwk`, which
-      // proves possession of the key — but proves nothing about the
-      // token itself. Everything that makes it trustworthy happens
-      // here.
-      let credential;
-      try {
-        credential = await trustToken(result.jwt.raw, {
-          accept,
-          resource: options.resource,
-          resolver,
-          clockSkewSec: signatureWindow,
-          ...(issuance && {
-            issueChallenge: (person, agentJkt) => buildAuthTokenChallenge(req, person, agentJkt),
-          }),
-        });
-      } catch (cause) {
-        // An `AAuthTokenError` arrives as the wire answer — a 401
-        // whose `code` is the Signature-Error value (§Verification
-        // step 5: the token in Signature-Key has no body codes; when
-        // it fails, the response is 401 with Signature-Error).
-        // Restating it as this scheme's signature error is what makes
-        // `challenge()` render that header.
-        if (isAAuthTokenError(cause)) {
-          throw new AAuthSignatureError(cause.code, cause.message, { cause });
-        }
-        throw cause;
-      }
-
-      const session = parseSessionToken(req.headers, covered);
-      if (session.present && "rejected" in session) {
-        throw new AAuthSignatureError(
-          "invalid_request",
-          session.rejected === "unsigned"
-            ? "Authorization: AAuth was presented but the signature does not cover it"
-            : `Authorization: AAuth credential is ${session.rejected}`,
-        );
-      }
-
-      const verified = await options.verify(
-        {
-          ...credential,
-          capabilities: parseCapabilities(req.headers.get("aauth-capabilities")),
-          ...(session.present && "token" in session && { session: session.token }),
-        } as AAuthCredential,
-        { req },
-      );
-      if (verified == null) {
-        throw new UnauthorizedError("AAuth credential was not accepted");
-      }
-
-      return verified;
-    },
+    authenticate: (req) => inner.authenticate(req),
 
     async challenge(err) {
       const status = err?.status ?? 401;
@@ -549,28 +486,24 @@ export function aauth<TSubject, TContext = void>(
 
       const headers = new Headers();
 
-      if (err instanceof AAuthSignatureError) {
+      if (onSignatureChannel(err)) {
         headers.set(
           "signature-error",
           generateSignatureErrorHeader({
-            error: err.signatureError,
+            error: err.code,
             ...(err.requiredInput && { required_input: [...err.requiredInput] }),
           }),
         );
         // The error names what went wrong; these name what would
         // succeed, so a caller recovers in one round trip instead of
-        // by trial.
-        if (err.acceptSchemes) {
-          headers.set(
-            "accept-signature-scheme",
-            generateAcceptSignatureSchemeHeader([...err.acceptSchemes]),
-          );
+        // by trial. Emitted per code rather than on every challenge —
+        // §Error Responses ties each Accept-Signature-* to the failure
+        // it answers.
+        if (err.code === "unsupported_scheme") {
+          headers.set("accept-signature-scheme", generateAcceptSignatureSchemeHeader(["jwt"]));
         }
-        if (err.acceptAlgorithms) {
-          headers.set(
-            "accept-signature-alg",
-            generateAcceptSignatureAlgHeader([...err.acceptAlgorithms]),
-          );
+        if (err.code === "unsupported_algorithm") {
+          headers.set("accept-signature-alg", generateAcceptSignatureAlgHeader([...algorithms]));
         }
       }
 
@@ -621,11 +554,11 @@ export function aauth<TSubject, TContext = void>(
    * The `auth-token` case is the interesting one. A resource token can
    * only be issued for a person this resource has verified, so when
    * none has been, there is nothing to enclose and
-   * §Resource Access and Resource Tokens is explicit about the answer:
-   * challenge with `person-token`. Emitting a bare `auth-token`
-   * instead would violate §Auth Token Required, which makes the
-   * `resource-token` parameter mandatory, and would strand the agent —
-   * it would be told to fetch an auth token with no way to ask for one.
+   * §Resource Access is explicit about the answer: challenge with
+   * `person-token`. Emitting a bare `auth-token` instead would violate
+   * §Auth Token Required, which makes the `resource-token` parameter
+   * mandatory, and would strand the agent — it would be told to fetch
+   * an auth token with no way to ask for one.
    *
    * Without issuance configured there is no resource token at any
    * point, so the bare requirement is all this scheme can offer. It at
@@ -636,10 +569,6 @@ export function aauth<TSubject, TContext = void>(
       case "person-token":
         return personTokenRequired();
       case "auth-token":
-        // A resource token needs a verified person, so with nothing to
-        // issue against the answer is `person-token` (§Resource Access:
-        // a request that carried neither a person nor an auth token is
-        // answered with requirement=person-token).
         if (!issuance) return authTokenRequired(undefined);
         return personTokenRequired();
       default:
@@ -669,46 +598,43 @@ async function trustToken(
      * Absent when the resource has no signing key, in which case no
      * resource token can be offered.
      */
-    issueChallenge?: (person: PersonReference, agentJkt: string) => Promise<Error>;
+    issueChallenge?: (person: PersonReference) => Promise<Error>;
   },
-): Promise<Omit<AAuthCredential, "capabilities" | "session">> {
+): Promise<Omit<AAuthCredential, "capabilities" | "session" | "jkt">> {
   const { accept, resource, resolver, clockSkewSec, issueChallenge } = options;
   const typ = peekTyp(raw);
 
   const verifyOptions = { resource, resolver, clockSkewSec };
 
   if (typ === "aa-agent+jwt" && accept.includes("agent-token")) {
-    const claims = await verifyAgentToken(raw, verifyOptions);
-    return { type: "agent", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
+    return { type: "agent", claims: await verifyAgentToken(raw, verifyOptions) };
   }
   if (typ === "aa-person+jwt" && accept.includes("person-token")) {
-    const claims = await verifyPersonToken(raw, verifyOptions);
-    return { type: "person", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
+    return { type: "person", claims: await verifyPersonToken(raw, verifyOptions) };
   }
   if (typ === "aa-auth+jwt" && accept.includes("auth-token")) {
-    const claims = await verifyAuthToken(raw, verifyOptions);
-    return { type: "auth", claims, jkt: await calculateThumbprint(claims.cnf.jwk) };
+    return { type: "auth", claims: await verifyAuthToken(raw, verifyOptions) };
   }
 
   // A person token at an endpoint that requires authorization. This is
   // the moment the protocol is built around, not an error: the person
   // token establishes *who*, and the resource answers with a resource
-  // token saying *what it needs* for them. §Resource Access and
-  // Resource Tokens permits no other order — a resource MUST have
-  // verified a person token before it issues one.
+  // token saying *what it needs* for them. §Resource Access permits no
+  // other order — a resource MUST have verified a person token or an
+  // auth token before it issues one.
   //
   // Verified as a person token, deliberately. Routing it through the
   // auth-token verifier would reject it as a substitution attempt,
   // which is the right answer when the agent is trying to pass identity
   // off as authorization, and the wrong one here: the agent is not
-  // claiming to be authorized, it is asking to become so.
+  // claiming to be authorized, it is asking to become so. The
+  // signature layer has already matched the token's `cnf.jwk` to the
+  // signing key, so `agentJkt` — the thumbprint of that key — is the
+  // one the resource token binds.
   if (typ === "aa-person+jwt" && accept.includes("auth-token")) {
     if (issueChallenge) {
       const claims = await verifyPersonToken(raw, verifyOptions);
-      throw await issueChallenge(
-        personReference(claims),
-        await calculateThumbprint(claims.cnf.jwk),
-      );
+      throw await issueChallenge(personReference(claims));
     }
     // No issuance configured, so there is no resource token to offer.
     // Fall through to the substitution check, which is what this is in
@@ -742,30 +668,4 @@ function peekTyp(raw: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/**
- * Map a failure from the signature layer onto our error type.
- *
- * `SignatureVerificationError` already carries the `Signature-Error`
- * code the server should report, so there is nothing to infer from
- * message text. Anything else is a genuine surprise and is reported as
- * `invalid_signature` rather than being allowed to escape as a 5xx —
- * a malformed request must not read as a server fault.
- */
-function toSignatureError(cause: unknown, algorithms: readonly SignatureAlgorithm[]): Error {
-  if (cause instanceof SignatureVerificationError) {
-    return new AAuthSignatureError(cause.code, cause.message, {
-      cause,
-      ...(cause.requiredInput && { requiredInput: cause.requiredInput }),
-      ...(cause.code === "unsupported_algorithm" && { acceptAlgorithms: algorithms }),
-      ...(cause.code === "unsupported_scheme" && { acceptSchemes: ["jwt"] }),
-    });
-  }
-  if (isAAuthTokenError(cause)) return cause;
-  return new AAuthSignatureError(
-    "invalid_signature",
-    cause instanceof Error ? cause.message : String(cause),
-    { cause },
-  );
 }

@@ -179,7 +179,9 @@ describe("no credentials", () => {
     });
     const res = await run(scheme(), request);
     expect(res.status).toBe(401);
-    expect(res.headers.get("signature-error")).toContain("invalid_request");
+    // §Verification step 1: a missing Signature, Signature-Input, or
+    // Signature-Key is invalid_signature.
+    expect(res.headers.get("signature-error")).toContain("invalid_signature");
   });
 });
 
@@ -357,11 +359,12 @@ describe("issuer trust", () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token });
     // It verifies — evil.example really does publish this key. The
     // point is that the resource now knows the agent's provider is
-    // evil.example and can refuse on identity.
+    // evil.example and can refuse on identity — an authorization
+    // denial of an authenticated caller, so a 403 with no challenge.
     const verify = vi.fn(async (c: AAuthCredential) =>
       c.claims.iss === "https://ap.example" ? { subject: { id: c.claims.sub } } : null,
     );
-    expect((await run(scheme({ verify }), request)).status).toBe(401);
+    expect((await run(scheme({ verify }), request)).status).toBe(403);
   });
 });
 
@@ -488,11 +491,17 @@ describe("capabilities", () => {
 });
 
 describe("verify callback outcomes", () => {
-  it("challenges when verify returns null", async () => {
+  // §Verification: the credential authenticated — possession proved,
+  // token genuine — so a null from verify is an authorization denial.
+  // 403, and none of the mechanism's headers: no Signature-Error, no
+  // requirement, because no credential the agent could fetch would
+  // change the answer.
+  it("denies with a bare 403 when verify returns null", async () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await agentToken() });
     const res = await run(scheme({ verify: async () => null }), request);
-    expect(res.status).toBe(401);
-    expect(res.headers.get("aauth-requirement")).toBe("requirement=agent-token");
+    expect(res.status).toBe(403);
+    expect(res.headers.get("aauth-requirement")).toBeNull();
+    expect(res.headers.get("signature-error")).toBeNull();
   });
 
   it("propagates an UnauthorizedError thrown by verify", async () => {
