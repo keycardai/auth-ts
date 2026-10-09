@@ -1,0 +1,49 @@
+packages/aauth/src/resource-token.ts
+  s_df1ab7ef25ea25::t_060e0c45b85786 106-108
+  s_df1ab7ef25ea25::t_c0e7fec8ff2282 235-246
+  s_df1ab7ef25ea25::t_0598c966fda772 282
+  s_df1ab7ef25ea25::t_652840bb389e11 172,181-185,192,195
+packages/aauth/src/tokens.ts
+  s_df1ab7ef25ea25::t_eb9e7ca8f05a76 309-312,314-319,325
+  s_df1ab7ef25ea25::t_da3f16a908b79f 342-345,348-349,351
+  s_df1ab7ef25ea25::t_cec5f9d45372b3 172-175
+  s_df1ab7ef25ea25::t_149fd75eb279b1 424-425,430,434-437,443
+  s_df1ab7ef25ea25::t_6cde15b254b71a 141-143,145,147-148,150
+packages/auth-aauth/src/aauth.ts
+  s_df1ab7ef25ea25::t_b6d48e2fd015a0 667-669,674,677,681,685,689
+  s_df1ab7ef25ea25::t_282f29d1e99c87 638-641,643
+  s_df1ab7ef25ea25::t_778614cb11a8e0 189-190
+  s_df1ab7ef25ea25::t_3a5f2296f17371 492-494
+examples/h3/aauth/README.md
+  s_df1ab7ef25ea25::t_e4e2c6e4281416 48
+examples/h3/aauth/demo-ap.ts
+  s_df1ab7ef25ea25::t_078a86fd28062e 89-92
+examples/h3/aauth/server.ts
+  s_df1ab7ef25ea25::t_c9ff39afabb105 171
+packages/aauth/src/errors.ts
+  s_df1ab7ef25ea25::t_e00986360c6035 52,54-60
+packages/aauth/src/index.ts
+  s_df1ab7ef25ea25::t_0c2daacc9f0b95 20
+packages/aauth/test/tokens.test.ts
+  s_df1ab7ef25ea25::t_a495655c6b3287 298-300,306,309,313,317-329
+packages/via/src/via.ts
+  s_df1ab7ef25ea25::t_5ef8df016d5569 49,403-404,409-412,472,496-501,526-527
+packages/via/test/via.test.ts
+  s_df1ab7ef25ea25::t_082d40b06600d0 199-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "64250950dc090db938dae80045dffc00fabe8f77",
+  "prompts": {},
+  "sessions": {
+    "s_df1ab7ef25ea25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e37be3d-890d-478c-bb60-14d6871a3789",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
