@@ -1,0 +1,36 @@
+packages/auth-aauth/src/aauth.ts
+  s_df1ab7ef25ea25::t_ea145c04776db1 497-502,504
+packages/aauth/src/errors.ts
+  s_df1ab7ef25ea25::t_e18e92af608f5c 52-55
+  s_df1ab7ef25ea25::t_46d7de96d8cb55 17-25,33,35-39,43
+  s_df1ab7ef25ea25::t_7b6f8fc9f5c17f 95,97-132,135-140,143,146-147,154
+packages/aauth/src/tokens.ts
+  s_df1ab7ef25ea25::t_ec2511a3cf58f0 228-242
+packages/aauth/src/identifiers.ts
+  s_df1ab7ef25ea25::t_ec92f33d1b4ccb 101
+  s_df1ab7ef25ea25::t_c55a1672adebba 68-71
+packages/aauth/src/discovery.ts
+  s_df1ab7ef25ea25::t_49d15299f5ce18 336,342
+packages/aauth/src/index.ts
+  s_df1ab7ef25ea25::t_c707b8c1da57d3 84
+packages/aauth/test/tokens.test.ts
+  s_df1ab7ef25ea25::t_adde2f178b6218 90,98-154,184,193,223,230,245,253,262,277-278,300-301,316,330,342,353,364,384,395,407,418,428,438,446,456
+packages/auth-aauth/test/aauth.test.ts
+  s_df1ab7ef25ea25::t_e23db06eba6d94 283-296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d1358cda8b34ba97450476ca70e75b22e2f72050",
+  "prompts": {},
+  "sessions": {
+    "s_df1ab7ef25ea25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e37be3d-890d-478c-bb60-14d6871a3789",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
