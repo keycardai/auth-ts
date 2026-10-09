@@ -1,0 +1,23 @@
+packages/signature/src/errors.ts
+  s_df1ab7ef25ea25::t_86e3a0e9dc1d65 15-40
+packages/signature/src/index.ts
+  s_df1ab7ef25ea25::t_70c102c7d6b286 1
+packages/signature/src/signature.ts
+  s_df1ab7ef25ea25::t_e685d68159d290 14-15,365,375,575-578
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2dfe97fb6e6c30ae60548a707e27559f98933a9",
+  "prompts": {},
+  "sessions": {
+    "s_df1ab7ef25ea25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e37be3d-890d-478c-bb60-14d6871a3789",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
