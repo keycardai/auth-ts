@@ -1,0 +1,12 @@
+export { SignatureError } from "./errors.js";
+export { type HwkOptions, type HwkProof, hwk } from "./schemes/hwk.js";
+export { type JwtOptions, type JwtProof, jwt } from "./schemes/jwt.js";
+export {
+  ACCEPTED_SIGNATURE_ALGORITHMS,
+  type PublicJsonWebKey,
+  REQUIRED_COMPONENTS,
+  REQUIRED_COMPONENTS_BODYLESS,
+  type SignatureSchemeOptions,
+  signature,
+  type VerifiedKeyScheme,
+} from "./signature.js";

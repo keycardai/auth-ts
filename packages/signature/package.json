@@ -1,0 +1,34 @@
+{
+  "name": "@keycardai/auth-signature",
+  "version": "0.0.0",
+  "description": "HTTP Message Signature (RFC 9421) proof of possession as @keycardai/auth-core schemes",
+  "license": "MIT",
+  "author": "",
+  "type": "module",
+  "main": "dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "coverage": "vitest run --coverage",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "typecheck": "tsc -b",
+    "test": "vitest --passWithNoTests"
+  },
+  "dependencies": {
+    "@hellocoop/httpsig": "^2.6.0"
+  },
+  "devDependencies": {
+    "@whatwg-node/fetch": "^0.10.13"
+  },
+  "peerDependencies": {
+    "@keycardai/auth-core": "*"
+  }
+}
