@@ -225,6 +225,21 @@ export async function verifyAgentToken(
     );
   }
 
+  // The namespace check: the identifier's domain part is the issuer's
+  // host (§Agent Identifiers — "domain is the AP's domain"). The domain
+  // is what namespaces agent identifiers, so without this a
+  // trusted-but-hostile issuer could mint identifiers under another
+  // provider's name — cross-provider impersonation that no per-issuer
+  // policy downstream would catch, since the token verifies under its
+  // own issuer's key.
+  if (sub.slice(sub.indexOf("@") + 1) !== claims.iss.slice("https://".length)) {
+    throw new AAuthTokenError(
+      "invalid-claim",
+      `Agent token sub "${sub}" is not under its issuer's domain`,
+      { issuer: claims.iss },
+    );
+  }
+
   // `ps` steers whether the resource challenges for a person token,
   // and would become a discovery target if the resource acted on it,
   // so it is validated whenever present rather than on use.

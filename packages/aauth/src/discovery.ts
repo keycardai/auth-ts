@@ -333,13 +333,13 @@ export class JwksKeyResolver implements KeyResolver {
 
     const declared = document["issuer"];
     if (declared === undefined) {
-      throw new AAuthTokenError("invalid-issuer", `Metadata at ${url} is missing issuer`, {
+      throw new AAuthTokenError("issuer-missing", `Metadata at ${url} is missing issuer`, {
         issuer,
       });
     }
     if (declared !== issuer) {
       throw new AAuthTokenError(
-        "invalid-issuer",
+        "issuer-mismatch",
         `Metadata at ${url} declares issuer "${String(declared)}"`,
         { issuer },
       );

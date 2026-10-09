@@ -81,7 +81,7 @@ export {
   AAuthTokenError,
   isAAuthTokenError,
   problemResponse,
-  type AAuthTokenErrorCode,
+  type AAuthTokenErrorReason,
   type AAuthTokenErrorInit,
   type ProblemDetails,
   type SignatureErrorCode,

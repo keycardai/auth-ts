@@ -14,13 +14,15 @@
  *   carries endpoint-level errors, with an `error` member holding a
  *   single code and an optional human-readable `detail`.
  *
- * A token that verifies cryptographically but fails an AAuth claim
- * check — wrong `typ`, wrong `dwk`, `aud` naming another resource —
- * is a third category the Signature-Error vocabulary has no code for.
- * {@link AAuthTokenError} models those, and the scheme maps them onto
- * `invalid_jwt` when it has to name a `Signature-Error` code, because
- * from the agent's perspective the token it presented is the thing
- * that was not acceptable.
+ * A token presented via `Signature-Key` answers on the first carrier:
+ * §Verification pins *every* failure of that token — malformed,
+ * untrusted, expired, or merely inapplicable — to a 401 whose
+ * `Signature-Error` names one of the draft's codes. {@link
+ * AAuthTokenError} is that answer, thrown ready for the wire: `code`
+ * is the Signature-Error value and `status` is 401, with the
+ * finer-grained {@link AAuthTokenErrorReason} riding alongside for
+ * operators and tests — the wire code deliberately tells an untrusted
+ * caller less than we know.
  */
 
 import type { SignatureErrorCode } from "@hellocoop/httpsig";
@@ -28,17 +30,17 @@ import type { SignatureErrorCode } from "@hellocoop/httpsig";
 export type { SignatureErrorCode };
 
 /**
- * The reason an AAuth token was rejected after its HTTP Message
- * Signature verified.
+ * The reason an AAuth token was rejected.
  *
- * These are internal discriminators, not wire values — AAuth defines
- * no registry for "why the token was refused" at a resource. They exist
- * so that callers can tell a configuration problem (`aud-mismatch`
- * usually means the resource identifier is wrong) from an attack
+ * These are internal discriminators, finer than the wire's — AAuth
+ * defines no registry for "why the token was refused" at a resource
+ * beyond the Signature-Error codes. They exist so that callers can
+ * tell a configuration problem (`aud-mismatch` usually means the
+ * resource identifier is wrong) from an attack
  * (`person-token-as-auth-token` is a deliberate substitution attempt)
  * without matching on message text.
  */
-export type AAuthTokenErrorCode =
+export type AAuthTokenErrorReason =
   /** The JWT could not be decoded, or is missing required structure. */
   | "malformed"
   /** `typ` is absent, or names a token type this resource does not accept here. */
@@ -47,6 +49,10 @@ export type AAuthTokenErrorCode =
   | "dwk-mismatch"
   /** `iss` is absent or is not a valid server identifier. */
   | "invalid-issuer"
+  /** The issuer's metadata document carries no `issuer` member (§Metadata Documents). */
+  | "issuer-missing"
+  /** The issuer's metadata document declares a different `issuer` than the one fetched. */
+  | "issuer-mismatch"
   /** `aud` is absent or does not name this resource. */
   | "aud-mismatch"
   /** `exp` has passed. */
@@ -86,28 +92,66 @@ export type AAuthTokenErrorInit = ErrorOptions & {
 };
 
 /**
- * An AAuth token that was refused on its claims.
+ * The `Signature-Error` code each refusal reason answers with.
  *
- * Thrown by the verifiers in `tokens.ts` once the HTTP Message
- * Signature has already verified — so reaching this error means the
- * caller does hold the private key for the presented `cnf.jwk`, and
- * what failed is the token's own trustworthiness or applicability.
+ * Deliberately lossy: the wire tells an untrusted caller what to *do*
+ * — refresh an expired token, wait out a fast clock, fix the key the
+ * JWKS lacks — while everything subtler collapses to `invalid_jwt`,
+ * which is all the draft gives a verifier to say about a token it
+ * does not accept.
+ */
+const WIRE_CODE: Record<AAuthTokenErrorReason, SignatureErrorCode> = {
+  malformed: "invalid_jwt",
+  "unexpected-type": "invalid_jwt",
+  "dwk-mismatch": "invalid_jwt",
+  "invalid-issuer": "invalid_jwt",
+  "issuer-missing": "issuer_missing",
+  "issuer-mismatch": "issuer_mismatch",
+  "aud-mismatch": "invalid_jwt",
+  expired: "expired_jwt",
+  "clock-skew": "clock_skew",
+  "missing-claim": "invalid_jwt",
+  "invalid-claim": "invalid_jwt",
+  "invalid-signature": "invalid_jwt",
+  "unknown-key": "unknown_key",
+  "invalid-confirmation": "invalid_jwt",
+  "person-token-as-auth-token": "invalid_jwt",
+};
+
+/**
+ * An AAuth token refused by a verifier, thrown as the wire answer.
+ *
+ * `code` is the `Signature-Error` value and `status` is 401 — AAuth
+ * pins every failure of a `Signature-Key`-presented token there
+ * (§Verification), and both are derived from `reason` so a call site
+ * cannot pair them wrongly. The `urn:ietf:params:sig-error` namespace
+ * marks the error as signature-channel structurally, so a challenge
+ * renderer recognises it without this package in its dependencies.
+ *
+ * `reason` is the finer-grained why, for operators and programmatic
+ * handling; the wire deliberately learns less.
  */
 export class AAuthTokenError extends Error {
-  readonly code: AAuthTokenErrorCode;
+  /** The registry {@link code} belongs to. */
+  readonly namespace = "urn:ietf:params:sig-error";
+  /** The `Signature-Error` code to answer with. */
+  readonly code: SignatureErrorCode;
+  readonly status = 401;
+  readonly reason: AAuthTokenErrorReason;
   readonly issuer?: string;
 
-  constructor(code: AAuthTokenErrorCode, message: string, options?: AAuthTokenErrorInit) {
+  constructor(reason: AAuthTokenErrorReason, message: string, options?: AAuthTokenErrorInit) {
     super(message, options);
     this.name = "AAuthTokenError";
-    this.code = code;
+    this.reason = reason;
+    this.code = WIRE_CODE[reason];
     if (options?.issuer !== undefined) this.issuer = options.issuer;
   }
 }
 
 /** Structural type-guard for {@link AAuthTokenError}, safe across module copies. */
 export function isAAuthTokenError(err: unknown): err is AAuthTokenError {
-  return err instanceof Error && err.name === "AAuthTokenError" && "code" in err;
+  return err instanceof Error && err.name === "AAuthTokenError" && "reason" in err;
 }
 
 /**

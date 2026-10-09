@@ -65,8 +65,10 @@ const SERVER_IDENTIFIER_PATTERN =
  *
  * Per §Agent Identifiers, an agent identifier is a URI in the `aauth`
  * scheme of the form `aauth:local@domain`, where:
- * - `local` consists of lowercase ASCII letters, digits, `-`, `_`, `+`,
- *   and `.`
+ * - `local` consists of ASCII letters (either case — identifiers are
+ *   case-sensitive and MUST NOT be case-folded, so `aauth:Agent@x` and
+ *   `aauth:agent@x` are different agents, both well-formed), digits,
+ *   `-`, `_`, `+`, and `.`
  * - `local` MUST NOT be empty and MUST NOT exceed 255 characters
  * - `domain` is a valid domain name meeting the server identifier
  *   requirements, without the scheme
@@ -96,7 +98,7 @@ const MAX_LOCAL_LENGTH = 255;
  * checked separately.
  */
 const AGENT_IDENTIFIER_PATTERN =
-  /^aauth:([a-z0-9\-_+.]+)@([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/;
+  /^aauth:([A-Za-z0-9\-_+.]+)@([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/;
 
 /**
  * Tests whether `value` names a sub-agent by its shape — a valid agent

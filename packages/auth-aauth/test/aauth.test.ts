@@ -280,6 +280,20 @@ describe("signature verification", () => {
     expect(res.headers.get("signature-error")).toContain("invalid_signature");
   });
 
+  it("answers a failed agent token on the signature channel", async () => {
+    // §Verification step 5: a token that verifies as a possession
+    // proof but fails as a credential is still a signature-channel
+    // failure — 401 with Signature-Error naming the token code.
+    const now = Math.floor(Date.now() / 1000);
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token: await agentToken({ iat: now - 7200, exp: now - 3600 }),
+    });
+    const res = await run(scheme(), request);
+    expect(res.status).toBe(401);
+    expect(res.headers.get("signature-error")).toContain("expired_jwt");
+  });
+
   it("rejects a tampered request", async () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await agentToken() });
     // Same signature, different path — @path is a mandated covered

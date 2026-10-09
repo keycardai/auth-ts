@@ -494,13 +494,14 @@ export function aauth<TSubject, TContext = void>(
           }),
         });
       } catch (cause) {
-        // `AAuthTokenError` carries no HTTP status, and the core
-        // middleware classifies by `status`: without one it reads as
-        // an unexpected error, takes the fail-forward path, and emits
-        // a bare 401 with no challenge at all. Restating it as a 401
-        // is what lets the agent learn what to present instead.
+        // An `AAuthTokenError` arrives as the wire answer — a 401
+        // whose `code` is the Signature-Error value (§Verification
+        // step 5: the token in Signature-Key has no body codes; when
+        // it fails, the response is 401 with Signature-Error).
+        // Restating it as this scheme's signature error is what makes
+        // `challenge()` render that header.
         if (isAAuthTokenError(cause)) {
-          throw new UnauthorizedError(cause.message, { code: cause.code, cause });
+          throw new AAuthSignatureError(cause.code, cause.message, { cause });
         }
         throw cause;
       }

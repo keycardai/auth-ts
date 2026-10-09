@@ -87,7 +87,7 @@ describe("verifyAgentToken", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims({ sub: "Bot@AP.Example" }),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("invalid-claim");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("invalid-claim");
   });
 
   it("rejects a ps claim that is not a valid server identifier", async () => {
@@ -95,7 +95,63 @@ describe("verifyAgentToken", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims({ ps: "https://ps.example/" }),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("invalid-claim");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("invalid-claim");
+  });
+
+  // §Agent Identifiers: "domain is the AP's domain". The domain is what
+  // namespaces agent identifiers, so a trusted-but-hostile issuer must
+  // not be able to mint identifiers under another provider's name — the
+  // token verifies under its own issuer's key, so nothing downstream
+  // would catch it.
+  it("rejects a sub outside the issuer's namespace", async () => {
+    const token = await mintToken(ap, {
+      typ: "aa-agent+jwt",
+      claims: agentClaims({ sub: "aauth:bot@other-provider.example" }),
+    });
+    const err = await rejects(verifyAgentToken(token, opts()));
+    expect(err.reason).toBe("invalid-claim");
+    expect(err.message).toContain("issuer's domain");
+  });
+
+  // §Agent Identifiers allows A-Za-z in the local part, case-sensitive:
+  // aauth:Agent@x and aauth:agent@x are different agents, and a
+  // verifier MUST NOT case-fold — so the mixed-case form is preserved
+  // exactly, not repaired.
+  it("accepts a mixed-case local part, preserved exactly", async () => {
+    const token = await mintToken(ap, {
+      typ: "aa-agent+jwt",
+      claims: agentClaims({ sub: "aauth:Bot.V2@ap.example" }),
+    });
+    expect((await verifyAgentToken(token, opts())).sub).toBe("aauth:Bot.V2@ap.example");
+  });
+});
+
+describe("the wire answer", () => {
+  // §Verification step 5: the token in Signature-Key has no body
+  // codes — when it fails, the response is 401 with Signature-Error.
+  // The error is thrown ready for that wire: code is the
+  // Signature-Error value, status is 401, and the finer-grained
+  // reason deliberately does not reach the caller.
+  it("answers an expired token with expired_jwt at 401", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = await mintToken(ap, {
+      typ: "aa-agent+jwt",
+      claims: agentClaims({ iat: now - 7200, exp: now - 3600 }),
+    });
+    const err = await rejects(verifyAgentToken(token, opts()));
+    expect(err.code).toBe("expired_jwt");
+    expect(err.status).toBe(401);
+    expect(err.namespace).toBe("urn:ietf:params:sig-error");
+  });
+
+  it("collapses claim-level refusals to invalid_jwt", async () => {
+    const token = await mintToken(ap, {
+      typ: "aa-agent+jwt",
+      claims: agentClaims({ sub: "not-an-identifier" }),
+    });
+    const err = await rejects(verifyAgentToken(token, opts()));
+    expect(err.reason).toBe("invalid-claim");
+    expect(err.code).toBe("invalid_jwt");
   });
 });
 
@@ -125,7 +181,7 @@ describe("verifyPersonToken", () => {
       claims: personClaims({ [claim]: "data.read" }),
     });
     const err = await rejects(verifyPersonToken(token, opts()));
-    expect(err.code).toBe("invalid-claim");
+    expect(err.reason).toBe("invalid-claim");
     expect(err.message).toContain(claim);
   });
 
@@ -134,7 +190,7 @@ describe("verifyPersonToken", () => {
       typ: "aa-person+jwt",
       claims: personClaims({ aud: "https://other.example" }),
     });
-    expect((await rejects(verifyPersonToken(token, opts()))).code).toBe("aud-mismatch");
+    expect((await rejects(verifyPersonToken(token, opts()))).reason).toBe("aud-mismatch");
   });
 });
 
@@ -164,14 +220,14 @@ describe("verifyAuthToken", () => {
   it("rejects a person token presented where an auth token is required", async () => {
     const token = await mintToken(ps, { typ: "aa-person+jwt", claims: authClaims() });
     const err = await rejects(verifyAuthToken(token, opts()));
-    expect(err.code).toBe("person-token-as-auth-token");
+    expect(err.reason).toBe("person-token-as-auth-token");
   });
 
   it("rejects an auth token with no ps claim", async () => {
     const claims = authClaims();
     delete (claims as Record<string, unknown>)["ps"];
     const token = await mintToken(as, { typ: "aa-auth+jwt", claims });
-    expect((await rejects(verifyAuthToken(token, opts()))).code).toBe("missing-claim");
+    expect((await rejects(verifyAuthToken(token, opts()))).reason).toBe("missing-claim");
   });
 });
 
@@ -186,7 +242,7 @@ describe("issuer trust", () => {
       claims: agentClaims(),
       tamper: true,
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("invalid-signature");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("invalid-signature");
   });
 
   it("rejects a token signed by a key the issuer does not publish", async () => {
@@ -194,7 +250,7 @@ describe("issuer trust", () => {
     const token = await mintToken(impostor, { typ: "aa-agent+jwt", claims: agentClaims() });
     // The stub still serves the real AP's JWKS for this issuer, so the
     // impostor's signature cannot verify against the published key.
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("invalid-signature");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("invalid-signature");
   });
 
   it("rejects a token naming a kid the issuer does not publish", async () => {
@@ -203,7 +259,7 @@ describe("issuer trust", () => {
       claims: agentClaims(),
       kid: "rotated-away",
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("unknown-key");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("unknown-key");
   });
 
   it("rejects metadata with no issuer member", async () => {
@@ -218,7 +274,8 @@ describe("issuer trust", () => {
     const err = await rejects(
       verifyAgentToken(token, { resource: RESOURCE, resolver: new JwksKeyResolver() }),
     );
-    expect(err.code).toBe("invalid-issuer");
+    expect(err.reason).toBe("issuer-missing");
+    expect(err.code).toBe("issuer_missing");
     expect(err.message).toContain("missing issuer");
   });
 
@@ -240,7 +297,8 @@ describe("issuer trust", () => {
     const err = await rejects(
       verifyAgentToken(token, { resource: RESOURCE, resolver: new JwksKeyResolver() }),
     );
-    expect(err.code).toBe("invalid-issuer");
+    expect(err.reason).toBe("issuer-mismatch");
+    expect(err.code).toBe("issuer_mismatch");
     expect(err.message).toContain("evil.example");
   });
 
@@ -255,7 +313,7 @@ describe("issuer trust", () => {
     const err = await rejects(
       verifyAgentToken(token, { resource: RESOURCE, resolver: new JwksKeyResolver() }),
     );
-    expect(err.code).toBe("invalid-issuer");
+    expect(err.reason).toBe("invalid-issuer");
     expect(log).toHaveLength(0);
   });
 });
@@ -269,7 +327,7 @@ describe("typ and dwk binding", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims(),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("dwk-mismatch");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("dwk-mismatch");
   });
 
   it("accepts either dwk on an auth token, since a PS or an AS may issue one", async () => {
@@ -281,7 +339,7 @@ describe("typ and dwk binding", () => {
 
   it("rejects an agent token presented as a person token", async () => {
     const token = await mintToken(ap, { typ: "aa-agent+jwt", claims: personClaims() });
-    expect((await rejects(verifyPersonToken(token, opts()))).code).toBe("unexpected-type");
+    expect((await rejects(verifyPersonToken(token, opts()))).reason).toBe("unexpected-type");
   });
 });
 
@@ -292,7 +350,7 @@ describe("lifetime", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims({ iat: now - 7200, exp: now - 3600 }),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("expired");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("expired");
   });
 
   // §Token Endpoint Error Codes: a fast issuer clock is its own code,
@@ -303,7 +361,7 @@ describe("lifetime", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims({ iat: now + 3600, exp: now + 7200 }),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("clock-skew");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("clock-skew");
   });
 
   it("tolerates an iat ahead of our clock within the window", async () => {
@@ -323,7 +381,7 @@ describe("lifetime", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims({ iat: now - 3620, exp: now - 20 }),
     });
-    expect((await rejects(verifyAgentToken(token, { ...opts(), clockSkewSec: 60 }))).code).toBe(
+    expect((await rejects(verifyAgentToken(token, { ...opts(), clockSkewSec: 60 }))).reason).toBe(
       "expired",
     );
   });
@@ -334,7 +392,7 @@ describe("cnf.jwk", () => {
     const claims = agentClaims();
     delete (claims as Record<string, unknown>)["cnf"];
     const token = await mintToken(ap, { typ: "aa-agent+jwt", claims });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("invalid-confirmation");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("invalid-confirmation");
   });
 
   // §Request-Context Binding: a JWK missing the members its kty
@@ -346,7 +404,7 @@ describe("cnf.jwk", () => {
       claims: agentClaims({ cnf: { jwk: { kty: "OKP", crv: "Ed25519", alg: "Ed25519" } } }),
     });
     const err = await rejects(verifyAgentToken(token, opts()));
-    expect(err.code).toBe("invalid-confirmation");
+    expect(err.reason).toBe("invalid-confirmation");
     expect(err.message).toContain("x");
   });
 
@@ -357,7 +415,7 @@ describe("cnf.jwk", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims({ cnf: { jwk: withoutY } }),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("invalid-confirmation");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("invalid-confirmation");
   });
 
   // §Signature Algorithms forbids the polymorphic identifier: a
@@ -367,7 +425,7 @@ describe("cnf.jwk", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims({ cnf: { jwk: { ...agent.publicJwk, alg: "EdDSA" } } }),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("invalid-confirmation");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("invalid-confirmation");
   });
 
   it("rejects a confirmation key with no alg", async () => {
@@ -377,7 +435,7 @@ describe("cnf.jwk", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims({ cnf: { jwk: withoutAlg } }),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("invalid-confirmation");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("invalid-confirmation");
   });
 
   it("rejects a symmetric confirmation key", async () => {
@@ -385,7 +443,7 @@ describe("cnf.jwk", () => {
       typ: "aa-agent+jwt",
       claims: agentClaims({ cnf: { jwk: { kty: "oct", k: "c2VjcmV0", alg: "HS256" } } }),
     });
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("invalid-confirmation");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("invalid-confirmation");
   });
 });
 
@@ -395,7 +453,7 @@ describe("malformed input", () => {
     ["two segments", "aaa.bbb"],
     ["non-base64url header", "!!!.eyJ9.sig"],
   ])("rejects %s", async (_label, token) => {
-    expect((await rejects(verifyAgentToken(token, opts()))).code).toBe("malformed");
+    expect((await rejects(verifyAgentToken(token, opts()))).reason).toBe("malformed");
   });
 });
 
