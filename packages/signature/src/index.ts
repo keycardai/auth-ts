@@ -7,6 +7,7 @@ export {
   REQUIRED_COMPONENTS,
   REQUIRED_COMPONENTS_BODYLESS,
   type SignatureSchemeOptions,
+  type SignatureVerifyContext,
   signature,
   type VerifiedKeyScheme,
 } from "./signature.js";

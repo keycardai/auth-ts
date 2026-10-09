@@ -1,5 +1,5 @@
 import type { Verified } from "@keycardai/auth-core";
-import type { PublicJsonWebKey, VerifiedKeyScheme } from "../signature.js";
+import type { PublicJsonWebKey, SignatureVerifyContext, VerifiedKeyScheme } from "../signature.js";
 
 /**
  * The `jwt` `Signature-Key` scheme: the key conveyed inside an assertion.
@@ -48,10 +48,15 @@ export interface JwtOptions<TSubject, TContext = unknown> {
    *   against that key; checking the assertion's own signature, issuer,
    *   type, and expiry is this callback's first job.
    * @param proof What the signature established about the key.
+   * @param ctx The signature layer's {@link SignatureVerifyContext} — the
+   *   request and the components the signature covers — for profile rules
+   *   the proof alone cannot answer (a session credential in
+   *   `Authorization` is only trustworthy if the signature covers it).
    */
   verify(
     jwt: string,
     proof: JwtProof,
+    ctx: SignatureVerifyContext,
   ): Verified<TSubject, TContext> | Promise<Verified<TSubject, TContext>>;
 }
 
@@ -65,7 +70,7 @@ export function jwt<TSubject, TContext = unknown>(
   const { verify } = options;
 
   return {
-    verified: (result) => {
+    verified: (result, ctx) => {
       // The library sets `jwt` on every result whose keyType is jwt;
       // its absence here means this scheme was registered under the
       // wrong name.
@@ -73,13 +78,17 @@ export function jwt<TSubject, TContext = unknown>(
       if (!assertion) {
         throw new Error("The verification result carries no assertion for the jwt scheme.");
       }
-      return verify(assertion, {
-        publicKey: result.publicKey as PublicJsonWebKey,
-        jwkThumbprint: result.thumbprint,
-        // `created` is seconds; a Date is what a caller reasons about,
-        // and the validity window has already been checked against it.
-        createdAt: new Date(result.created * 1000),
-      });
+      return verify(
+        assertion,
+        {
+          publicKey: result.publicKey as PublicJsonWebKey,
+          jwkThumbprint: result.thumbprint,
+          // `created` is seconds; a Date is what a caller reasons about,
+          // and the validity window has already been checked against it.
+          createdAt: new Date(result.created * 1000),
+        },
+        ctx,
+      );
     },
   };
 }

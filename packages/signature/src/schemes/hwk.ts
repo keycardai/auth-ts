@@ -1,5 +1,5 @@
 import type { Verified } from "@keycardai/auth-core";
-import type { PublicJsonWebKey, VerifiedKeyScheme } from "../signature.js";
+import type { PublicJsonWebKey, SignatureVerifyContext, VerifiedKeyScheme } from "../signature.js";
 
 /**
  * The `hwk` `Signature-Key` scheme: the public key inline in the header.
@@ -42,8 +42,15 @@ export interface HwkOptions<TSubject, TContext = unknown> {
    * with a generic 401 — there is no signing advice that would help, so the
    * challenge abstains. A thrown `AuthError` passes through as the scheme's
    * refusal.
+   *
+   * The second argument is the signature layer's
+   * {@link SignatureVerifyContext} — the request and the components the
+   * signature covers — for profile rules the proof alone cannot answer.
    */
-  verify(proof: HwkProof): Verified<TSubject, TContext> | Promise<Verified<TSubject, TContext>>;
+  verify(
+    proof: HwkProof,
+    ctx: SignatureVerifyContext,
+  ): Verified<TSubject, TContext> | Promise<Verified<TSubject, TContext>>;
 }
 
 /**
@@ -60,13 +67,16 @@ export function hwk<TSubject, TContext = unknown>(
     // thumbprint, and when it signed. The scheme discriminant and the
     // other schemes' extras (`jwt` and friends) don't exist here — that
     // this is hwk is static.
-    verified: (result) =>
-      verify({
-        publicKey: result.publicKey as PublicJsonWebKey,
-        jwkThumbprint: result.thumbprint,
-        // `created` is seconds; a Date is what a caller reasons about,
-        // and the validity window has already been checked against it.
-        createdAt: new Date(result.created * 1000),
-      }),
+    verified: (result, ctx) =>
+      verify(
+        {
+          publicKey: result.publicKey as PublicJsonWebKey,
+          jwkThumbprint: result.thumbprint,
+          // `created` is seconds; a Date is what a caller reasons about,
+          // and the validity window has already been checked against it.
+          createdAt: new Date(result.created * 1000),
+        },
+        ctx,
+      ),
   };
 }
