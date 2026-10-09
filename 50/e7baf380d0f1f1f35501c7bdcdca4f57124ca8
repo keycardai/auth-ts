@@ -1,0 +1,34 @@
+packages/signature/src/schemes/hwk.ts
+  s_df1ab7ef25ea25::t_264ec9275c95ae 2
+  s_df1ab7ef25ea25::t_d4a3a10053a1d8 45-48,50-53
+  s_df1ab7ef25ea25::t_82261329297706 70-80
+packages/signature/src/schemes/jwt.ts
+  s_df1ab7ef25ea25::t_c0a71ec9deee0f 51-54,59
+  s_df1ab7ef25ea25::t_2d49ff2e61c176 73,81-91
+  s_df1ab7ef25ea25::t_5af1bc890acdf7 2
+packages/signature/test/profile.test.ts
+  s_df1ab7ef25ea25::t_33e5d489655766 1-31,33-38,41-50,54-237
+  s_df1ab7ef25ea25::t_aadd713792a418 32,39-40,51-53
+packages/signature/src/signature.ts
+  s_df1ab7ef25ea25::t_40aa698b60e70d 269-271
+  s_df1ab7ef25ea25::t_bd3f1809c79a5c 69-88,101-110,114,137-138,150-151,153-157,162-163,166-171,173-177,180-181,185-186,190-192,194,197,201,204,209,213-223,225-239,242-248,252-253,266-268,272-295,299,304-305,309-311,320,328,330,333,338-340,358-361,365-366,387,391,422-457,460-465,498-511,516,538,549-552,574,576
+  s_df1ab7ef25ea25::t_04e537f90d1e5f 577
+packages/signature/src/index.ts
+  s_df1ab7ef25ea25::t_78dae574642a6b 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50e7baf380d0f1f1f35501c7bdcdca4f57124ca8",
+  "prompts": {},
+  "sessions": {
+    "s_df1ab7ef25ea25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e37be3d-890d-478c-bb60-14d6871a3789",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
