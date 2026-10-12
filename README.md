@@ -17,3 +17,23 @@ Keycard Auth can be used for for everything from:
   - AI agent authentication and run-time authorization, ensuring agents have
     only the permissions needed to perform their task and revert to zero
     standing privileges upon completion.
+
+## Getting Started
+
+Install the main `@keycardai/auth` package:
+
+```sh
+npm install @keycardai/auth
+```
+
+```
+TODO: Code example here
+```
+
+## Frameworks
+
+- [@keycardai/](./frameworks/h3) - Adapter for use with [H3](https://h3.dev/).
+
+## Schemes
+
+- [@keycardai/auth-http-bearer](./packages/http-bearer) - HTTP Bearer scheme.
