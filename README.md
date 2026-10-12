@@ -3,9 +3,9 @@
 > Seamless authentication for TypeScript.
 
 Keycard Auth is an HTTP authentication framework built on top of web standards
-for flexibility and composability.  It is designed around a simple challenge-
-response model that supports an ecosystem of authentication schemes implemented
-as plugins.
+for flexibility and composability.  It is designed around a simple
+challenge-response model that supports an ecosystem of authentication schemes
+implemented as plugins.
 
 Keycard Auth can be used for for everything from:
 
