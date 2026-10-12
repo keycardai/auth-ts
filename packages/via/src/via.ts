@@ -91,14 +91,9 @@ export type EntityType = 'user' | 'application' | 'agent'
  * roles) lives on {@link AuthContext} — either on a normalized field
  * or reachable via `context.raw`.
  */
-export class Entity {
+export type Entity = {
   readonly type: EntityType
   readonly id: string
-
-  constructor(type: EntityType, id: string) {
-    this.type = type
-    this.id = id
-  }
 }
 
 /**
@@ -425,7 +420,7 @@ function toEntity(claims: JWTClaims): Entity {
   const sub = claims.sub ?? ''
   const kind: EntityType =
     clientId !== undefined && sub === clientId ? 'application' : 'user'
-  return new Entity(kind, sub)
+  return { type: kind, id: sub }
 }
 
 /**
@@ -471,10 +466,10 @@ function toAuthContext(claims: JWTClaims): AuthContext {
  */
 function toAAuthEntity(credential: AAuthCredential): Entity {
   if (credential.type === 'agent') {
-    return new Entity('agent', credential.claims.sub)
+    return { type: 'agent', id: credential.claims.sub }
   }
   const person = personIdentity(credential.claims)
-  return new Entity('user', `${person.issuer}#${person.subject}`)
+  return { type: 'user', id: `${person.issuer}#${person.subject}` }
 }
 
 /**

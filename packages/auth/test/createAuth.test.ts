@@ -18,8 +18,8 @@ import {
   mintToken,
   signRequest,
 } from '../../aauth/test/harness.js'
-import { createAuth, Entity, ForbiddenError } from '../src/index.js'
-import type { AuthContext, CreateAuthOptions } from '../src/index.js'
+import { createAuth, ForbiddenError } from '../src/index.js'
+import type { AuthContext, CreateAuthOptions, Entity } from '../src/index.js'
 
 const ISSUER = 'https://id.example'
 const RESOURCE = 'https://api.example'
@@ -119,7 +119,6 @@ describe('the authenticated request', () => {
     })(await authorized('data.read data.write'))
 
     expect(res.status).toBe(200)
-    expect(seen?.subject).toBeInstanceOf(Entity)
     expect(seen?.subject.type).toBe('user')
     expect(seen?.context?.scope).toEqual(['data.read', 'data.write'])
     expect(seen?.context?.issuer).toBe(as.url)

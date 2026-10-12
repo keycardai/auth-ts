@@ -27,8 +27,8 @@ import {
   mintToken,
   signRequest,
 } from '../../aauth/test/harness.js'
-import { Entity, via } from '../src/via.js'
-import type { AuthContext, ViaSchemes } from '../src/via.js'
+import { via } from '../src/via.js'
+import type { AuthContext, Entity, ViaSchemes } from '../src/via.js'
 
 const ISSUER = 'https://id.example'
 const RESOURCE = 'https://api.example'
@@ -169,10 +169,9 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     })
 
     expect(status).toBe(200)
-    expect(subject).toBeInstanceOf(Entity)
-    expect(subject?.type).toBe('agent')
-    // The agent identifier, stable across the agent's key rotations.
-    expect(subject?.id).toBe('aauth:bot@ap.example')
+    // The id is the agent identifier, stable across the agent's key
+    // rotations — and an Entity carries nothing else.
+    expect(subject).toEqual({ type: 'agent', id: 'aauth:bot@ap.example' })
     expect(context?.issuer).toBe(ap.url)
     // An agent token has no `aud`; the resource that accepted it is
     // the honest answer.

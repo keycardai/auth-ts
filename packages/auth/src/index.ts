@@ -50,8 +50,8 @@ import type {
   Handler,
   Scheme,
 } from '@keycardai/auth-core'
-import { Entity, via } from '@keycardai/auth-via'
-import type { AuthContext, ViaSchemes } from '@keycardai/auth-via'
+import { via } from '@keycardai/auth-via'
+import type { AuthContext, Entity, ViaSchemes } from '@keycardai/auth-via'
 
 // Errors and the structural type-guard travel with the bundle — these
 // are the pieces users interact with in their route handlers. Anyone
@@ -72,9 +72,9 @@ export type {
 // come from `@keycardai/auth-via` — via owns the identity-provider
 // abstraction. Re-exported here so a typical bundle-only app has a
 // single import surface.
-export { Entity } from '@keycardai/auth-via'
 export type {
   AuthContext,
+  Entity,
   EntityType,
   ViaAAuthOptions,
   ViaSchemes,

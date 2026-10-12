@@ -1,7 +1,7 @@
 export {
   via,
-  Entity,
   type AuthContext,
+  type Entity,
   type EntityType,
   type ViaAAuthOptions,
   type ViaOptions,
