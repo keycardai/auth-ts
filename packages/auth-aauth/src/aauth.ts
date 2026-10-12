@@ -122,6 +122,14 @@ export type AAuthCredential =
   | {
       type: "agent";
       claims: AgentTokenClaims;
+      /**
+       * The presented token's compact serialization, verbatim. This is
+       * the token the `claims` were verified from — useful when the
+       * credential travels onward (delegation, token exchange, audit).
+       * Distinct from `session`, which is a separate resource-managed
+       * credential.
+       */
+      token: string;
       /** RFC 7638 thumbprint of the key that signed this request. */
       jkt: string;
       /** Session token from `Authorization: AAuth`, when one was presented and signed over. */
@@ -132,6 +140,7 @@ export type AAuthCredential =
   | {
       type: "person";
       claims: PersonTokenClaims;
+      token: string;
       jkt: string;
       session?: string;
       capabilities: ReadonlySet<string>;
@@ -139,6 +148,7 @@ export type AAuthCredential =
   | {
       type: "auth";
       claims: AuthTokenClaims;
+      token: string;
       jkt: string;
       session?: string;
       capabilities: ReadonlySet<string>;
@@ -457,6 +467,7 @@ export function aauth<TSubject, TContext = void>(
     return await options.verify(
       {
         ...credential,
+        token: raw,
         jkt: proof.jwkThumbprint,
         capabilities: parseCapabilities(ctx.request.headers.get("aauth-capabilities")),
         ...(session.present && "token" in session && { session: session.token }),
@@ -600,7 +611,7 @@ async function trustToken(
      */
     issueChallenge?: (person: PersonReference) => Promise<Error>;
   },
-): Promise<Omit<AAuthCredential, "capabilities" | "session" | "jkt">> {
+): Promise<Omit<AAuthCredential, "capabilities" | "session" | "jkt" | "token">> {
   const { accept, resource, resolver, clockSkewSec, issueChallenge } = options;
   const typ = peekTyp(raw);
 

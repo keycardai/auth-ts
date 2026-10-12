@@ -116,6 +116,13 @@ export type Entity = {
  *   server(s) this authentication is valid for.
  * @property expiresAt - When this authentication expires. Absent for
  *   non-expiring authentications.
+ * @property token - The presented credential's compact serialization,
+ *   verbatim: the Bearer access token, or the AAuth token (agent,
+ *   person, or auth). Populated by every token-based scheme; a future
+ *   non-token via implementation (session-cookie, SAML) would leave it
+ *   absent. Carrying the verified token forward is what lets a
+ *   resource act as a client in turn — delegation chains, token
+ *   exchange (RFC 8693), audit trails.
  * @property raw - Escape hatch. The underlying scheme's raw payload:
  *   the JWT claims object for bearer
  *   (`import type { JWTClaims } from '@keycardai/oauth/jwt/signer'`
@@ -129,6 +136,7 @@ export type AuthContext = {
   issuer: string
   audience: string | readonly string[]
   expiresAt?: Date
+  token?: string
   raw: unknown
 }
 
@@ -383,7 +391,7 @@ function buildBearer(options: {
       }
       return {
         subject: toEntity(claims),
-        context: toAuthContext(claims),
+        context: toAuthContext(claims, token),
       }
     },
   })
@@ -426,10 +434,11 @@ function toEntity(claims: JWTClaims): Entity {
 /**
  * Derive an {@link AuthContext} from an OAuth 2.0 access token's JWT
  * claims. Normalizes `scope` / `exp` into idiomatic JS shapes
- * (space-split array, `Date`); stashes the raw claims on `raw` for
- * callers who need scheme-specific access.
+ * (space-split array, `Date`); carries the presented token on `token`;
+ * stashes the raw claims on `raw` for callers who need scheme-specific
+ * access.
  */
-function toAuthContext(claims: JWTClaims): AuthContext {
+function toAuthContext(claims: JWTClaims, token: string): AuthContext {
   const rawScope = typeof claims.scope === 'string' ? claims.scope : ''
   const scope = rawScope.split(' ').filter(Boolean)
 
@@ -437,6 +446,7 @@ function toAuthContext(claims: JWTClaims): AuthContext {
     scope,
     issuer: claims.iss ?? '',
     audience: claims.aud ?? '',
+    token,
     raw: claims,
   }
   if (typeof claims.client_id === 'string') {
@@ -515,6 +525,7 @@ function toAAuthContext(
     issuer: claims.iss,
     audience: audienceOf(credential, resource),
     expiresAt: new Date(claims.exp * 1000),
+    token: credential.token,
     raw: credential,
   }
 

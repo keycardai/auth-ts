@@ -28,7 +28,7 @@ import {
   signRequest,
 } from '../../aauth/test/harness.js'
 import { via } from '../src/via.js'
-import type { AuthContext, Entity, ViaSchemes } from '../src/via.js'
+import type { AuthContext, Entity, ViaOptions } from '../src/via.js'
 
 const ISSUER = 'https://id.example'
 const RESOURCE = 'https://api.example'
@@ -116,6 +116,26 @@ describe('scheme selection', () => {
   })
 })
 
+/**
+ * Run a request through the middleware and hand back what landed on
+ * the store — which is the whole observable surface of the mapping.
+ */
+async function resolve(
+  request: Request,
+  options: ViaOptions,
+): Promise<{ status: number; subject?: Entity; context?: AuthContext }> {
+  const auth = createAuth<Entity, AuthContext>({ onError: () => undefined })
+  let captured: { subject: Entity; context: AuthContext | undefined } | undefined
+  const res = await auth.authenticate(via(options), async () => {
+    captured = { subject: auth.subject(), context: auth.context() }
+    return new Response('ok')
+  })(request)
+  return {
+    status: res.status,
+    ...(captured && { subject: captured.subject, ...(captured.context && { context: captured.context }) }),
+  }
+}
+
 describe('AAuth credentials map onto Entity and AuthContext', () => {
   const agentToken = (claims: Record<string, unknown> = {}) =>
     mintToken(ap, {
@@ -141,37 +161,19 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
       },
     })
 
-  /**
-   * Run a signed request through the middleware and hand back what
-   * landed on the store — which is the whole observable surface of
-   * the mapping.
-   */
-  async function resolve(
-    request: Request,
-    schemes: ViaSchemes,
-  ): Promise<{ status: number; subject?: Entity; context?: AuthContext }> {
-    const auth = createAuth<Entity, AuthContext>({ onError: () => undefined })
-    let captured: { subject: Entity; context: AuthContext | undefined } | undefined
-    const res = await auth.authenticate(via({ schemes }), async () => {
-      captured = { subject: auth.subject(), context: auth.context() }
-      return new Response('ok')
-    })(request)
-    return {
-      status: res.status,
-      ...(captured && { subject: captured.subject, ...(captured.context && { context: captured.context }) }),
-    }
-  }
-
   it('resolves an agent token to an agent Entity', async () => {
-    const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await agentToken() })
+    const token = await agentToken()
+    const request = await signRequest(URL_UNDER_TEST, { key: agent, token })
     const { status, subject, context } = await resolve(request, {
-      aauth: { resource: RESOURCE },
+      schemes: { aauth: { resource: RESOURCE } },
     })
 
     expect(status).toBe(200)
     // The id is the agent identifier, stable across the agent's key
     // rotations — and an Entity carries nothing else.
     expect(subject).toEqual({ type: 'agent', id: 'aauth:bot@ap.example' })
+    // The presented token, verbatim — what a delegation chain forwards.
+    expect(context?.token).toBe(token)
     expect(context?.issuer).toBe(ap.url)
     // An agent token has no `aud`; the resource that accepted it is
     // the honest answer.
@@ -188,7 +190,7 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
   it('resolves a person token to a user Entity keyed by (issuer, sub)', async () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await personToken() })
     const { status, subject, context } = await resolve(request, {
-      aauth: { resource: RESOURCE, accept: ['person-token'] },
+      schemes: { aauth: { resource: RESOURCE, accept: ['person-token'] } },
     })
 
     expect(status).toBe(200)
@@ -201,12 +203,10 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
   })
 
   it('resolves an auth token to a user Entity and surfaces its scope', async () => {
-    const request = await signRequest(URL_UNDER_TEST, {
-      key: agent,
-      token: await authToken(as, { scope: 'data.read data.write' }),
-    })
+    const token = await authToken(as, { scope: 'data.read data.write' })
+    const request = await signRequest(URL_UNDER_TEST, { key: agent, token })
     const { status, subject, context } = await resolve(request, {
-      aauth: { resource: RESOURCE, accept: ['auth-token'] },
+      schemes: { aauth: { resource: RESOURCE, accept: ['auth-token'] } },
     })
 
     expect(status).toBe(200)
@@ -216,5 +216,82 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     expect(subject?.id).toBe(`${ps.url}#person-42`)
     expect(context?.scope).toEqual(['data.read', 'data.write'])
     expect(context?.audience).toBe(RESOURCE)
+    expect(context?.token).toBe(token)
+  })
+})
+
+describe('Bearer credentials map onto Entity and AuthContext', () => {
+  const AUDIENCE = RESOURCE
+
+  let idp: Issuer
+  let restoreIdp: () => void
+
+  // The harness's key generator covers AAuth's algorithms
+  // (Ed25519/ES*), but `JWTVerifier` implements RS256 only, so the
+  // bearer issuer's pair is generated here. `mintToken` signs with
+  // whatever the issuer's `publicJwk.alg` names, and the fetch stub
+  // serves RFC 8414 metadata under whatever well-known name `dwk`
+  // gives it — which is exactly where `JWKSOAuthKeyring` discovers.
+  beforeEach(async () => {
+    const kid = 'key-1'
+    const pair = (await crypto.subtle.generateKey(
+      {
+        name: 'RSASSA-PKCS1-v1_5',
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: 'SHA-256',
+      },
+      true,
+      ['sign', 'verify'],
+    )) as CryptoKeyPair
+    const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey)
+    idp = {
+      url: ISSUER,
+      dwk: 'oauth-authorization-server',
+      kid,
+      privateKey: pair.privateKey,
+      publicJwk: { ...jwk, alg: 'RS256', kid },
+    }
+    restoreIdp = installFetchStub([idp])
+  })
+
+  afterEach(() => restoreIdp())
+
+  const accessToken = (claims: Record<string, unknown>) =>
+    mintToken(idp, { typ: 'at+jwt', claims: { aud: AUDIENCE, ...claims } })
+
+  const bearerRequest = (token: string) =>
+    new Request(URL_UNDER_TEST, { headers: { authorization: `Bearer ${token}` } })
+
+  const options: ViaOptions = {
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    schemes: { bearer: true },
+  }
+
+  it('resolves a delegated-user token to a user Entity', async () => {
+    const token = await accessToken({ sub: 'user-7', client_id: 'client-1', scope: 'data.read' })
+    const { status, subject, context } = await resolve(bearerRequest(token), options)
+
+    expect(status).toBe(200)
+    expect(subject).toEqual({ type: 'user', id: 'user-7' })
+    // The presented token, verbatim — what a delegation chain forwards.
+    expect(context?.token).toBe(token)
+    expect(context?.scope).toEqual(['data.read'])
+    expect(context?.clientId).toBe('client-1')
+    expect(context?.issuer).toBe(ISSUER)
+    expect(context?.audience).toBe(AUDIENCE)
+    expect(context?.expiresAt).toBeInstanceOf(Date)
+  })
+
+  // RFC 9068 §2.1: `sub === client_id` marks a client acting on its
+  // own behalf.
+  it('resolves a client-credentials token to an application Entity', async () => {
+    const token = await accessToken({ sub: 'client-1', client_id: 'client-1' })
+    const { status, subject, context } = await resolve(bearerRequest(token), options)
+
+    expect(status).toBe(200)
+    expect(subject).toEqual({ type: 'application', id: 'client-1' })
+    expect(context?.token).toBe(token)
   })
 })
