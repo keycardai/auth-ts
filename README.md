@@ -32,7 +32,7 @@ TODO: Code example here
 
 ## Frameworks
 
-- [@keycardai/](./frameworks/h3) - Adapter for use with [H3](https://h3.dev/).
+- [@keycardai/h3-auth](./frameworks/h3) - Adapter for use with [H3](https://h3.dev/).
 
 ## Schemes
 
