@@ -14,8 +14,8 @@
   "dependencies": {
     "@hellocoop/httpsig": "^2.2.0",
     "@keycardai/aauth": "file:../../../packages/aauth",
+    "@keycardai/auth": "file:../../../packages/auth",
     "@keycardai/auth-aauth": "file:../../../packages/auth-aauth",
-    "@keycardai/auth-core": "file:../../../packages/core",
     "@keycardai/h3-auth": "file:../../../frameworks/h3",
     "h3": "^2.0.1-rc.25"
   }

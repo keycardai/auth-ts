@@ -32,26 +32,17 @@
 
 import "./env.ts";
 import { generateKeyPair } from "@hellocoop/httpsig";
-import { aauth } from "@keycardai/auth-aauth";
-import type { AAuthCredential, AAuthTokenKind } from "@keycardai/auth-aauth";
+import type { AAuthTokenKind } from "@keycardai/auth-aauth";
 import {
   createResourceSigner,
   JwksKeyResolver,
-  personIdentity,
   publishJwks,
   resourceMetadata,
 } from "@keycardai/aauth";
-import { createAuth } from "@keycardai/auth-core";
-import { ForbiddenError } from "@keycardai/auth-core";
+import { createAuth, ForbiddenError } from "@keycardai/auth";
 import { authenticate } from "@keycardai/h3-auth";
 import { H3, serve } from "h3";
 import { AP_ISSUER, RESOURCE } from "./demo-ap.ts";
-
-/** What this resource knows about a caller: its AAuth agent identity. */
-type Agent = {
-  id: string;
-  provider: string;
-};
 
 /**
  * The agents this resource will serve, and what each may do.
@@ -139,81 +130,43 @@ function scopeFor(req: Request): string[] {
   return PLATONIC.includes(sides) ? ["dice.roll"] : ["dice.roll", "dice.roll.exotic"];
 }
 
-const scheme = aauth<Agent, AAuthCredential>({
+/**
+ * The batteries-included bundle, AAuth-only. `createAuth` instantiates
+ * core, mounts via's AAuth scheme, and curries the result into the
+ * `Auth` shape `@keycardai/h3-auth` expects — the wiring an earlier
+ * version of this example composed from `@keycardai/auth-core` by hand.
+ * No `issuer` is needed: that is Bearer configuration, and AAuth
+ * discovers each token issuer's keys itself.
+ *
+ * There is no `verify` to write either — resolving a credential to a
+ * subject is via's whole job. Every verified credential maps onto the
+ * normalized `Entity`/`AuthContext` pair: an agent token's subject is
+ * the `aauth:local@domain` identifier, verbatim; a person or auth
+ * token's is the person as their person server named them. `scope` is
+ * populated only from an auth token — the one AAuth token that carries
+ * authorization — so `requireScope` is unmet by construction under
+ * agent-identity access.
+ *
+ * What via deliberately does NOT decide is trust: it hands back every
+ * agent whose provider's signature checks out, whoever that provider
+ * is. The hand-written `verify` rejected issuers other than AP_ISSUER
+ * right here; that is authorization policy, not credential mapping, so
+ * it now lives in the route handler, next to the allowlist it guards.
+ */
+const auth = createAuth({
   resource: RESOURCE,
-  accept: [ACCESS_MODE],
-  resolver,
-  // Only meaningful when auth tokens are accepted, and the scheme
-  // refuses the combination otherwise — so it is attached only in that
-  // mode rather than being quietly ignored in the other.
-  ...(ACCESS_MODE === "auth-token" && {
-    resourceToken: { signer, scope: scopeFor },
-  }),
-  verify: async (credential) => {
-    // The credential is a discriminated union, so narrowing is how you
-    // get typed claims — and it keeps this callback honest if `accept`
-    // widens later.
-    if (credential.type === "agent") {
-      // Trust is scoped to the provider as well as the agent. `sub` is
-      // only meaningful relative to the agent provider that issued it,
-      // and any provider can mint any `sub` in its own namespace.
-      if (credential.claims.iss !== AP_ISSUER) return null;
-      return {
-        subject: { id: credential.claims.sub, provider: credential.claims.iss },
-        context: credential,
-      };
-    }
-
-    if (credential.type === "auth") {
-      // Here the subject is a person, not an agent, and `(iss, sub)` is
-      // the identifier — `sub` alone is unique only within the issuer,
-      // so two person servers can hand out the same string for
-      // different people. `personIdentity` returns that pair.
-      const identity = personIdentity(credential.claims);
-
-      return {
-        subject: { id: identity.subject, provider: identity.issuer },
-        context: credential,
-      };
-    }
-
-    return null;
+  schemes: ["aauth"],
+  aauth: {
+    accept: [ACCESS_MODE],
+    resolver,
+    // Only meaningful when auth tokens are accepted, and the scheme
+    // refuses the combination otherwise — so it is attached only in
+    // that mode rather than being quietly ignored in the other.
+    ...(ACCESS_MODE === "auth-token" && {
+      resourceToken: { signer, scope: scopeFor },
+    }),
   },
 });
-
-// `@keycardai/h3-auth` takes a curried `Auth`, which the batteries-
-// included `@keycardai/auth` bundle produces for its own Bearer setup.
-// Composing core with a scheme by hand means supplying that shape
-// directly: bind the schemes, then forward the accessors.
-const core = createAuth<Agent, AAuthCredential>();
-const auth = {
-  // The adapter's `Auth` carries the resource identifier the schemes
-  // enforce, so a hand-composed one declares the same value it built
-  // the scheme with — one fact, named once.
-  resource: RESOURCE,
-  authenticate: (handler: Parameters<typeof core.authenticate>[1]) =>
-    core.authenticate([scheme], handler),
-  subject: () => core.subject(),
-  scheme: () => core.scheme(),
-  context: () => core.context(),
-  // The adapter's `Auth` includes `requireScope`, so a hand-composed
-  // one has to supply it too. Only an auth token carries `scope` — an
-  // agent token conveys identity and nothing else — so under
-  // agent-identity access every scope requirement is unmet, and saying
-  // so beats silently passing.
-  requireScope: (required: readonly string[]) => {
-    const credential = core.context();
-    const granted =
-      credential?.type === "auth" ? (credential.claims.scope?.split(" ") ?? []) : [];
-    const missing = required.filter((s) => !granted.includes(s));
-    if (missing.length > 0) {
-      throw new ForbiddenError(`missing scope: ${missing.join(" ")}`, {
-        code: "insufficient_scope",
-        scope: missing,
-      });
-    }
-  },
-};
 
 const app = new H3();
 
@@ -252,6 +205,20 @@ const PLATONIC = [4, 6, 8, 12, 20];
 
 app.get("/roll/:sides", (event) => {
   const subject = auth.subject();
+
+  // Trust is scoped to the provider as well as the agent. The agent
+  // identifier's domain half names the vouching provider, and any
+  // provider can mint any local part in its own namespace — so an
+  // identity is only as meaningful as the provider behind it, and this
+  // resource trusts exactly one. `context().issuer` is that provider's
+  // identifier, the verified `iss` of the agent token. A 403, not a
+  // challenge: the signature verified and the credential is genuine —
+  // there is nothing the agent could go and fetch that would change
+  // the answer.
+  if (ACCESS_MODE === "agent-token" && auth.context()?.issuer !== AP_ISSUER) {
+    throw new ForbiddenError("your agent provider is not trusted here");
+  }
+
   const sides = Number.parseInt(event.context.params!["sides"]!, 10);
 
   if (!PLATONIC.includes(sides)) {
