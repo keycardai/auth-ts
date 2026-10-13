@@ -26,6 +26,8 @@ Install the main `@keycardai/auth` package:
 npm install @keycardai/auth
 ```
 
+Protect your API or MCP with [Keycard](https://www.keycard.ai/):
+
 ```js
 import { createAuth } from '@keycardai/auth';
 
