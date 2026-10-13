@@ -439,11 +439,11 @@ export function aauth<TSubject, TContext = void>(
    * makes it trustworthy happens here.
    */
   async function trust(
-    raw: string,
+    token: string,
     proof: JwtProof,
     ctx: SignatureVerifyContext,
   ): Promise<Verified<TSubject, TContext>> {
-    const credential = await trustToken(raw, {
+    const credential = await trustToken(token, {
       accept,
       resource: options.resource,
       resolver,
@@ -467,7 +467,7 @@ export function aauth<TSubject, TContext = void>(
     return await options.verify(
       {
         ...credential,
-        token: raw,
+        token,
         jkt: proof.jwkThumbprint,
         capabilities: parseCapabilities(ctx.request.headers.get("aauth-capabilities")),
         ...(session.present && "token" in session && { session: session.token }),
