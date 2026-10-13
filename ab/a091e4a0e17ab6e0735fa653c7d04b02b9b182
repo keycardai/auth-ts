@@ -1,0 +1,22 @@
+packages/via/src/via.ts
+  s_c5bee9e2f3d678::t_86ea2d0ce9b2a7 50
+  s_c5bee9e2f3d678::t_47c1555d827c06 535-536,538-540
+  s_c5bee9e2f3d678::t_482784bd9a3df8 463
+  s_c5bee9e2f3d678::t_fe90132a047917 574,595-598,600
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aba091e4a0e17ab6e0735fa653c7d04b02b9b182",
+  "prompts": {},
+  "sessions": {
+    "s_c5bee9e2f3d678": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ad3268b7-134d-4902-af31-cdb9780fc8d2",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
