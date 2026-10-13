@@ -163,7 +163,7 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
  * and hands it the schemes `via` builds from `options.schemes`.
  *
  * The resolved subject is always an `Entity` — via's normalized
- * "user, application, or agent" identity. The underlying payload
+ * "user or agent" identity. The underlying payload
  * (when the caller needs scheme-specific data) lives on
  * `AuthContext.raw`: JWT claims for bearer, the verified
  * `AAuthCredential` for AAuth.

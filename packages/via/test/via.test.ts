@@ -299,7 +299,7 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     expect(context?.scope).toEqual(['data.read'])
     // The client the user acts through, distinct from the subject.
     expect(context?.client).toEqual({
-      type: 'application',
+      type: 'agent',
       id: 'client-1',
       identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'client-1' }],
     })
@@ -310,13 +310,13 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
 
   // RFC 9068 §2.1: `sub === client_id` marks a client acting on its
   // own behalf.
-  it('resolves a client-credentials token to an application Entity', async () => {
+  it('resolves a client-credentials token to an agent Entity', async () => {
     const token = await accessToken({ sub: 'client-1', client_id: 'client-1' })
     const { status, subject, context } = await resolve(bearerRequest(token), options)
 
     expect(status).toBe(200)
     expect(subject).toEqual({
-      type: 'application',
+      type: 'agent',
       id: 'client-1',
       identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'client-1' }],
     })

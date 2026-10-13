@@ -18,7 +18,8 @@
  *
  * The types this factory exposes — {@link Entity} and
  * {@link AuthContext} — are transport-agnostic. `Entity` describes
- * WHO is authenticated (a user, an application, or an agent);
+ * WHO is authenticated (a user, or an agent acting on its own
+ * behalf — a service, application, or autonomous agent);
  * `AuthContext` describes what the authentication itself carries
  * (scope, issuer, expiration). Neither type leaks which wire protocol
  * produced it. `AuthContext.raw` is an `unknown` escape hatch for
@@ -68,20 +69,22 @@ import { JWKSOAuthKeyring } from '@keycardai/oauth/keyring'
  * - `'user'` — a human identity acting through a client (typical
  *   OAuth authorization-code / OIDC login flow, or an AAuth person or
  *   auth token, both of which name a person).
- * - `'application'` — a client acting on its own behalf (OAuth
- *   client-credentials, service-to-service). RFC 9068 §2.1 identifies
- *   this case by `sub === client_id` on the access token.
- * - `'agent'` — an autonomous agent acting under its own identity,
- *   established by an AAuth agent token.
+ * - `'agent'` — any party acting on its own behalf: a service or
+ *   application presenting OAuth client-credentials (RFC 9068 §2.1
+ *   identifies this case by `sub === client_id` on the access token),
+ *   or an autonomous agent established by an AAuth agent token.
  *
- * An agent is its own kind rather than a flavour of `'application'`
- * because the distinction is the whole point of AAuth: an agent has a
- * stable identifier (`aauth:local@domain`), a provider that vouches
- * for it, and — crucially — no authorization. Collapsing it into
- * `'application'` would make `type === 'application'` mean two
- * different things and lose the only signal that tells them apart.
+ * One non-human kind, not two: which protocol authenticated the actor
+ * is not a property of the actor — the same agent is the same entity
+ * whether it presented an OAuth client-credentials token or an AAuth
+ * agent token. The credential's provenance lives on the identifier
+ * (`iss_sub` vs `aauth` format) and on `context.raw`; what carries no
+ * authorization is the *token*, which is `context.scope`'s job to
+ * say. The type answers what kind of thing this is; role — the
+ * subject, or the client it acts through — is encoded by position on
+ * {@link AuthContext}, never by the type.
  */
-export type EntityType = 'user' | 'application' | 'agent'
+export type EntityType = 'user' | 'agent'
 
 /**
  * A Subject Identifier (RFC 9493) — a structured, format-tagged
@@ -492,15 +495,15 @@ function userEntity(iss: string, sub: string): Entity {
 }
 
 /**
- * A client acting as (or on behalf of) a subject. `iss_sub` is used
- * one step off-label — RFC 9493 defines it over the `iss`/`sub`
- * *claims*, and this is the issuer's `client_id` namespace — but a
- * client id is only meaningful within its issuer, and in the
- * client-credentials case `sub === client_id` makes the reading
- * literal (RFC 9068 §2.1).
+ * An OAuth client, as an agent — a non-human actor named by its
+ * `client_id` within the issuer's namespace. `iss_sub` is used one
+ * step off-label — RFC 9493 defines it over the `iss`/`sub` *claims*,
+ * and this is the issuer's `client_id` namespace — but a client id is
+ * only meaningful within its issuer, and in the client-credentials
+ * case `sub === client_id` makes the reading literal (RFC 9068 §2.1).
  */
-function applicationEntity(iss: string, clientId: string): Entity {
-  return issSubEntity('application', iss, clientId)
+function clientEntity(iss: string, clientId: string): Entity {
+  return issSubEntity('agent', iss, clientId)
 }
 
 /**
@@ -527,7 +530,7 @@ function agentEntity(agentId: string): Entity {
  */
 function toEntity(claims: VerifiedAccessClaims): Entity {
   return claims.sub === claims.client_id
-    ? applicationEntity(claims.iss, claims.client_id)
+    ? clientEntity(claims.iss, claims.client_id)
     : userEntity(claims.iss, claims.sub)
 }
 
@@ -543,7 +546,7 @@ function toAuthContext(claims: VerifiedAccessClaims, token: string): AuthContext
 
   return {
     scope: rawScope.split(' ').filter(Boolean),
-    client: applicationEntity(claims.iss, claims.client_id),
+    client: clientEntity(claims.iss, claims.client_id),
     issuer: claims.iss,
     audience: typeof claims.aud === 'string' ? [claims.aud] : claims.aud,
     expiresAt: new Date(claims.exp * 1000),
