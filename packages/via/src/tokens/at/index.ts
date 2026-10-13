@@ -24,6 +24,7 @@
  * verification) rather than inside one of them.
  */
 
+import type { AuthContext, Entity } from '../../entity.js'
 import type { Dialect, VerifiedJWTClaims } from './dialect.js'
 import { standard } from './standard.js'
 import { keycard202606 } from './kc-202606.js'
@@ -40,11 +41,33 @@ const DIALECTS: readonly Dialect[] = [keycard202606, standard]
 
 /**
  * Detect which dialect `claims` are in. Total: the standard dialect
- * recognizes everything, so the caller always gets an answer and
- * derives both the subject and the context from it.
+ * recognizes everything, so the caller always gets an answer.
  */
 export function dialectOf(claims: VerifiedJWTClaims): Dialect {
   // The non-null assertion is the list's invariant: `standard`
   // detects unconditionally and is always present as the last entry.
   return DIALECTS.find((dialect) => dialect.detect(claims))!
+}
+
+/**
+ * The directory's front door: detect the dialect once and assemble
+ * the verify result from its three derivations. Assembly lives here
+ * alone so that dialect methods stay independently borrowable — no
+ * derivation reaches into a sibling — and so that every scheme
+ * presenting these claims composes `client` the same way instead of
+ * re-remembering to merge it.
+ */
+export function toVerified(
+  claims: VerifiedJWTClaims,
+  token: string,
+): { subject: Entity; context: AuthContext } {
+  const dialect = dialectOf(claims)
+  const client = dialect.toClient(claims)
+  return {
+    subject: dialect.toSubject(claims),
+    context: {
+      ...dialect.toAuthContext(claims, token),
+      ...(client !== undefined && { client }),
+    },
+  }
 }

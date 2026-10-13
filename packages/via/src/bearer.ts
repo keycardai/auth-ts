@@ -16,7 +16,7 @@ import { bearer } from '@keycardai/auth-http-bearer'
 import { InvalidTokenError } from '@keycardai/oauth/errors'
 import { JWTVerifier } from '@keycardai/oauth/jwt/verifier'
 import { JWKSOAuthKeyring } from '@keycardai/oauth/keyring'
-import { dialectOf } from './tokens/at/index.js'
+import { toVerified } from './tokens/at/index.js'
 import type { VerifiedJWTClaims } from './tokens/at/index.js'
 import type { AuthContext, Entity } from './entity.js'
 
@@ -28,8 +28,9 @@ import type { AuthContext, Entity } from './entity.js'
  * `JWKSOAuthKeyring`'s discovery + key caches.
  *
  * Verification maps to the Bearer verify contract as follows:
- * - Success → `{ subject: Entity, context: AuthContext }` derived by
- *   the dialect `dialectOf` detects from the verified claims payload.
+ * - Success → `{ subject: Entity, context: AuthContext }` assembled
+ *   by `toVerified` from the dialect it detects on the verified
+ *   claims payload.
  * - `InvalidTokenError` (bad signature, wrong issuer, expired,
  *   audience mismatch, malformed JWT, etc.) → throw
  *   `UnauthorizedError` with the RFC 6750 §3.1 `invalid_token` code.
@@ -66,11 +67,7 @@ export function buildBearer(options: {
         }
         throw err
       }
-      const dialect = dialectOf(claims)
-      return {
-        subject: dialect.toEntity(claims),
-        context: dialect.toAuthContext(claims, token),
-      }
+      return toVerified(claims, token)
     },
   })
 }

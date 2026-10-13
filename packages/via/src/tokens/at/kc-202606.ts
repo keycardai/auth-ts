@@ -25,21 +25,23 @@ import { standard } from './standard.js'
  *   the standard reading rather than guessed at. The token is still
  *   Keycard's; we just don't know this profile yet.
  *
- * The context derivation is the standard one, by reference: this
- * dialect has nothing to say about scope, expiry, or the client.
+ * The client and context derivations are the standard ones, by
+ * reference: this dialect has nothing to say about the client,
+ * scope, or expiry.
  */
 export const keycard202606: Dialect = {
   name: 'vnd.kc.at-202606',
   detect: (claims) => typeof claims.keycard_app_id === 'string',
-  toEntity(claims) {
+  toSubject(claims) {
     switch (claims.sub_profile) {
       case 'app':
         return issSubEntity('agent', claims.iss, claims.sub)
       case 'user':
         return userEntity(claims.iss, claims.sub)
       default:
-        return standard.toEntity(claims)
+        return standard.toSubject(claims)
     }
   },
+  toClient: standard.toClient,
   toAuthContext: standard.toAuthContext,
 }
