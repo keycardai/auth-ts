@@ -348,4 +348,70 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     expect(context?.client).toEqual(subject)
     expect(context?.token).toBe(token)
   })
+
+  // Dialects: issuers whose claims the RFC 9068 convention misreads.
+  // Detection and mapping live in src/dialects.ts; these drive them
+  // through the full bearer path.
+  describe('keycard dialect (detected by keycard_app_id)', () => {
+    // The motivating case: an application subject whose `sub` is the
+    // app identifier, not the OAuth client_id — the convention would
+    // call this a delegated user.
+    it("maps sub_profile 'app' to an agent subject", async () => {
+      const token = await accessToken({
+        sub: 'urn:fetch',
+        sub_profile: 'app',
+        keycard_app_id: 'urn:fetch',
+        client_id: 'oplY4cV5jj0noRKhUxRtL',
+      })
+      const { status, subject, context } = await resolve(bearerRequest(token), options)
+
+      expect(status).toBe(200)
+      expect(subject).toEqual({
+        type: 'agent',
+        id: 'urn:fetch',
+        identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'urn:fetch' }],
+      })
+      // The client stays the OAuth client registration the app
+      // presented through — subject and client are different facts
+      // even when both are agents.
+      expect(context?.client).toEqual({
+        type: 'agent',
+        id: 'oplY4cV5jj0noRKhUxRtL',
+        identifiers: [
+          { format: 'iss_sub', iss: ISSUER, sub: 'oplY4cV5jj0noRKhUxRtL' },
+        ],
+      })
+    })
+
+    it("maps sub_profile 'user' to a user subject", async () => {
+      const token = await accessToken({
+        sub: 'user-7',
+        sub_profile: 'user',
+        keycard_app_id: 'urn:fetch',
+        client_id: 'client-1',
+      })
+      const { subject } = await resolve(bearerRequest(token), options)
+
+      expect(subject).toEqual({
+        type: 'user',
+        id: 'user-7',
+        identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'user-7' }],
+      })
+    })
+
+    // A profile this code has not learned degrades to the standard
+    // reading, not to a guess about the dialect's intent.
+    it('falls back to the convention for an unknown sub_profile', async () => {
+      const token = await accessToken({
+        sub: 'something-new',
+        sub_profile: 'org',
+        keycard_app_id: 'urn:fetch',
+        client_id: 'client-1',
+      })
+      const { subject } = await resolve(bearerRequest(token), options)
+
+      expect(subject?.type).toBe('user')
+      expect(subject?.id).toBe('something-new')
+    })
+  })
 })

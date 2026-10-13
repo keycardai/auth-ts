@@ -130,7 +130,7 @@ export type AuthContext = {
  * key builds it from the `iss_sub` pair, which RFC 9493 §3.2.3
  * defines as jointly identifying the subject.
  */
-function issSubEntity(type: EntityType, iss: string, sub: string): Entity {
+export function issSubEntity(type: EntityType, iss: string, sub: string): Entity {
   return {
     type,
     id: sub,
