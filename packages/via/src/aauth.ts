@@ -48,10 +48,11 @@ export function buildAAuth(
   return aauth<Entity, AuthContext>({
     ...config,
     resource,
-    verify: async (credential) => ({
-      subject: toAAuthEntity(credential),
-      context: toAAuthContext(credential),
-    }),
+    verify: async (credential, proof) => {
+      const subject = toAAuthEntity(credential)
+      const context = toAAuthContext(credential)
+      return { subject, context }
+    },
   })
 }
 
@@ -64,9 +65,6 @@ export function buildAAuth(
  * `iss` (the access server); `personIdentity` encodes that rule.
  */
 function toAAuthEntity(credential: AAuthCredential): Entity {
-  console.log("VERIFIED AAUTH CREDENTIAL");
-  console.log(credential);
-
   if (credential.type === 'agent') {
     return agentEntity(credential.claims.sub)
   }
