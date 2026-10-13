@@ -47,14 +47,8 @@
  */
 
 import { personIdentity } from '@keycardai/aauth'
-import type { KeyResolver } from '@keycardai/aauth'
 import { aauth } from '@keycardai/auth-aauth'
-import type {
-  AAuthCredential,
-  AAuthOptions,
-  AAuthTokenKind,
-  ResourceTokenOptions,
-} from '@keycardai/auth-aauth'
+import type { AAuthCredential, AAuthOptions } from '@keycardai/auth-aauth'
 import { UnauthorizedError } from '@keycardai/auth-core'
 import type { Scheme } from '@keycardai/auth-core'
 import { bearer } from '@keycardai/auth-http-bearer'
@@ -181,65 +175,24 @@ export type AuthContext = {
 export type ViaScheme = 'bearer' | 'aauth'
 
 /**
- * AAuth configuration. Every field is optional — the resource's own
- * identifier comes from {@link ViaOptions.resource} — and the
- * defaults land on identity-only agent access: the mode that replaces
- * an API key and needs neither a person server nor an access server.
+ * AAuth configuration: `AAuthOptions` from `@keycardai/auth-aauth`
+ * minus the two fields `via` owns. `verify` is via's whole job —
+ * resolving a credential to an {@link Entity} is what makes this a
+ * `via` scheme rather than a hand-wired one — and `resource` is the
+ * shared fact every scheme enforces, supplied by
+ * {@link ViaOptions.resource}.
  *
- * These mirror `AAuthOptions` from `@keycardai/auth-aauth` minus
- * `verify`, which `via` owns: resolving a credential to an
- * {@link Entity} is precisely what makes this a `via` scheme rather
- * than a hand-wired one. See that package for the full semantics of
- * each field; the summaries here are deliberately short.
+ * Derived rather than mirrored so the surfaces cannot drift: every
+ * other `AAuthOptions` field — `accept`, `require`, `resourceToken`,
+ * `authority`, and the rest — flows through with its documentation,
+ * present and future. Every field is optional, and the defaults land
+ * on identity-only agent access: the mode that replaces an API key
+ * and needs neither a person server nor an access server.
  */
-export type ViaAAuthOptions = {
-  /**
-   * Token types this resource honors. Defaults to `['agent-token']`.
-   */
-  accept?: readonly AAuthTokenKind[]
-
-  /**
-   * What to challenge for when no acceptable credential was
-   * presented. Defaults to the first entry in `accept`.
-   */
-  require?: AAuthTokenKind
-
-  /**
-   * Resource token issuance, enabling a spec-complete
-   * `requirement=auth-token` challenge.
-   *
-   * Without it the scheme can name the requirement but encloses no
-   * resource token, which tells an agent what kind of credential is
-   * missing while giving it no way to go and get one. Requires
-   * `accept` to include `'auth-token'`.
-   */
-  resourceToken?: ResourceTokenOptions
-
-  /**
-   * Component identifiers the signature must cover beyond AAuth's
-   * four mandates. A resource that reads request bodies should
-   * require `content-digest`.
-   */
-  additionalComponents?: readonly string[]
-
-  /**
-   * How far the signature's `created` timestamp may be from our
-   * clock, in seconds. Default 60.
-   */
-  signatureWindow?: number
-
-  /**
-   * Signature algorithms this resource accepts, as fully-specified
-   * JOSE identifiers. Defaults to `['Ed25519', 'ES256']`.
-   */
-  algorithms?: NonNullable<AAuthOptions<Entity, AuthContext>['algorithms']>
-
-  /**
-   * Resolver for issuer signing keys. Pass a shared instance when
-   * several schemes coexist so they share one JWKS cache.
-   */
-  resolver?: KeyResolver
-}
+export type ViaAAuthOptions = Omit<
+  AAuthOptions<Entity, AuthContext>,
+  'resource' | 'verify'
+>
 
 /**
  * Options for the `via` factory.
