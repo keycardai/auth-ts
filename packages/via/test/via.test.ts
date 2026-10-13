@@ -202,7 +202,9 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     expect(status).toBe(200)
     expect(subject).toEqual({
       type: 'user',
-      id: `${ps.url}#person-42`,
+      // The id is `sub` as the person server minted it; the issuer
+      // qualification lives on the identifier.
+      id: 'person-42',
       identifiers: [{ format: 'iss_sub', iss: ps.url, sub: 'person-42' }],
     })
     expect(context?.scope).toEqual([])
@@ -223,7 +225,7 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     // to the person server's namespace — the identifier's `iss` is
     // the `ps` claim, not the token's `iss`.
     expect(context?.issuer).toBe(as.url)
-    expect(subject?.id).toBe(`${ps.url}#person-42`)
+    expect(subject?.id).toBe('person-42')
     expect(subject?.identifiers).toEqual([
       { format: 'iss_sub', iss: ps.url, sub: 'person-42' },
     ])
@@ -287,11 +289,9 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     const { status, subject, context } = await resolve(bearerRequest(token), options)
 
     expect(status).toBe(200)
-    // Issuer-qualified id, same rule as every other scheme: bare
-    // `sub` collides across issuers.
     expect(subject).toEqual({
       type: 'user',
-      id: `${ISSUER}#user-7`,
+      id: 'user-7',
       identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'user-7' }],
     })
     // The presented token, verbatim — what a delegation chain forwards.
@@ -300,7 +300,7 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     // The client the user acts through, distinct from the subject.
     expect(context?.client).toEqual({
       type: 'application',
-      id: `${ISSUER}#client-1`,
+      id: 'client-1',
       identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'client-1' }],
     })
     expect(context?.issuer).toBe(ISSUER)
@@ -317,7 +317,7 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     expect(status).toBe(200)
     expect(subject).toEqual({
       type: 'application',
-      id: `${ISSUER}#client-1`,
+      id: 'client-1',
       identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'client-1' }],
     })
     // The client acts on its own behalf, so the client IS the subject.

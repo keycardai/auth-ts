@@ -105,11 +105,14 @@ export type SubjectIdentifier =
 /**
  * The authenticated principal — who this request is for.
  *
- * `id` is an opaque, collision-safe key: derived from the primary
- * identifier by one rule regardless of scheme (`iss_sub` →
- * `${iss}#${sub}`, `aauth` → the agent URI), so records keyed by it
- * cannot collide across issuers. Treat it as opaque; `identifiers`
- * is the structured form for anything that needs the parts.
+ * `id` is opaque and unqualified: the subject identifier as its
+ * issuer minted it, unique within that issuer's namespace and no
+ * further. The namespace is {@link AuthContext.issuer} for most
+ * tokens; `identifiers` carries it exactly — including the one case
+ * where they differ, a four-party AAuth auth token, whose person
+ * belongs to the `ps` claim's namespace rather than the vouching
+ * access server's. Anything keying records across issuers should key
+ * on an identifier, not on `id` alone.
  *
  * Anything scheme-specific beyond identity (email, service metadata,
  * granted roles) lives on {@link AuthContext} — either on a
@@ -466,22 +469,19 @@ function buildAAuth(config: ViaAAuthOptions): Scheme<Entity, AuthContext> {
 /**
  * The single {@link Entity} construction rule, shared by every scheme
  * mapping below so the subject shape cannot drift between schemes:
- * the id is derived from the entity's primary identifier, and the
- * identifier itself rides along in structured form.
+ * the id is the subject identifier as the issuer minted it, and the
+ * issuer-qualified form rides along on `identifiers`.
  *
- * The id is the `(iss, sub)` pair joined by `#`, never `sub` alone:
- * a subject identifier is unique only within its issuer (RFC 9493
- * §3.2.3; AAuth §Person Token Verification), so two issuers may
- * legitimately hand out the same string for different subjects.
- * Keying records by `sub` alone is an account collision waiting to
- * happen, and an id that cannot be safely used as a key is worse
- * than no id. The `#` is unambiguous because an issuer is a bare
- * https origin, which has no fragment.
+ * The id is deliberately not issuer-qualified — no synthetic
+ * composite. The namespace is already on the context (`issuer`) and
+ * on the identifier (`iss`); a consumer that needs a cross-issuer
+ * key builds it from the `iss_sub` pair, which RFC 9493 §3.2.3
+ * defines as jointly identifying the subject.
  */
 function issSubEntity(type: EntityType, iss: string, sub: string): Entity {
   return {
     type,
-    id: `${iss}#${sub}`,
+    id: sub,
     identifiers: [{ format: 'iss_sub', iss, sub }],
   }
 }
@@ -577,8 +577,9 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  *   authentication, which is the agent provider, person server, or
  *   access server depending on the token type. For a four-party auth
  *   token that is the access server, while the *person's* namespace
- *   is `ps`; the latter is already folded into the `Entity` id, and
- *   both are on `raw` for anyone who needs them apart.
+ *   is `ps`; the latter is carried as the `iss` of the subject's
+ *   `iss_sub` identifier, and both are on `raw` for anyone who needs
+ *   them apart.
  * - `audience` falls back to this resource's own identifier. An agent
  *   token has no `aud` — it is the one AAuth token not directed at a
  *   single resource — but it was nonetheless accepted *here*, so
