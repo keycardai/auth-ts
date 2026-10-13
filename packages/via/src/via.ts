@@ -133,10 +133,8 @@ export type Entity = {
  * transport-agnostic so that non-JWT via implementations can populate
  * the same shape.
  *
- * @property scope - Granted scope tokens. Empty array if none. Named
- *   after the OAuth 2.0 `scope` parameter (RFC 6749 §3.3) but
- *   normalized to a native array of individual tokens. Always empty
- *   for an AAuth agent or person token: neither carries authorization.
+ * @property issuer - The identity provider that vouches for this
+ *   authentication.
  * @property client - The client the subject acts through: the OAuth
  *   client for bearer (always present — RFC 9068 §2.2 makes
  *   `client_id` mandatory), the calling agent for an AAuth agent
@@ -145,8 +143,10 @@ export type Entity = {
  *   person and auth tokens by design: AAuth keeps the agent
  *   identifier out of them — it is the same at every resource and
  *   would correlate the person across all of them.
- * @property issuer - The identity provider that vouches for this
- *   authentication.
+ * @property scope - Granted scope tokens. Empty array if none. Named
+ *   after the OAuth 2.0 `scope` parameter (RFC 6749 §3.3) but
+ *   normalized to a native array of individual tokens. Always empty
+ *   for an AAuth agent or person token: neither carries authorization.
  * @property expiresAt - When this authentication expires. Absent for
  *   non-expiring authentications.
  * @property token - The presented credential's compact serialization,
@@ -164,9 +164,9 @@ export type Entity = {
  *   transport.
  */
 export type AuthContext = {
-  scope: readonly string[]
-  client?: Entity
   issuer: string
+  client?: Entity
+  scope: readonly string[]
   expiresAt?: Date
   token?: string
   raw: unknown
@@ -527,9 +527,9 @@ function toAuthContext(claims: VerifiedAccessClaims, token: string): AuthContext
   const rawScope = typeof claims.scope === 'string' ? claims.scope : ''
 
   return {
-    scope: rawScope.split(' ').filter(Boolean),
-    client: clientEntity(claims.iss, claims.client_id),
     issuer: claims.iss,
+    client: clientEntity(claims.iss, claims.client_id),
+    scope: rawScope.split(' ').filter(Boolean),
     expiresAt: new Date(claims.exp * 1000),
     token,
     raw: claims,
@@ -589,8 +589,8 @@ function toAAuthContext(credential: AAuthCredential): AuthContext {
       : []
 
   const context: AuthContext = {
-    scope,
     issuer: claims.iss,
+    scope,
     expiresAt: new Date(claims.exp * 1000),
     token: credential.token,
     raw: credential,
