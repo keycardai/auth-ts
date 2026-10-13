@@ -24,11 +24,11 @@
  * verification) rather than inside one of them.
  */
 
-import type { Dialect, VerifiedAccessClaims } from './dialect.js'
+import type { Dialect, VerifiedJWTClaims } from './dialect.js'
 import { standard } from './standard.js'
 import { keycard202606 } from './kc-202606.js'
 
-export type { Dialect, VerifiedAccessClaims } from './dialect.js'
+export type { Dialect, VerifiedJWTClaims } from './dialect.js'
 
 /**
  * Dialects in detection order, most specific first. The standard
@@ -43,7 +43,7 @@ const DIALECTS: readonly Dialect[] = [keycard202606, standard]
  * recognizes everything, so the caller always gets an answer and
  * derives both the subject and the context from it.
  */
-export function dialectOf(claims: VerifiedAccessClaims): Dialect {
+export function dialectOf(claims: VerifiedJWTClaims): Dialect {
   // The non-null assertion is the list's invariant: `standard`
   // detects unconditionally and is always present as the last entry.
   return DIALECTS.find((dialect) => dialect.detect(claims))!

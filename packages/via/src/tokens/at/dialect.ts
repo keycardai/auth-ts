@@ -11,7 +11,7 @@ import type { AuthContext, Entity } from '../../entity.js'
  * `JWTClaims` after `JWTVerifier.verify` has enforced RFC 9068 §2.2:
  * the claims the type marks optional but the verifier requires.
  */
-export type VerifiedAccessClaims = JWTClaims & {
+export type VerifiedJWTClaims = JWTClaims & {
   iss: string
   sub: string
   aud: string | string[]
@@ -28,9 +28,9 @@ export type VerifiedAccessClaims = JWTClaims & {
 export type Dialect = {
   name: string
   /** Whether these claims are in this dialect. */
-  detect(claims: VerifiedAccessClaims): boolean
+  detect(claims: VerifiedJWTClaims): boolean
   /** The subject these claims denote. */
-  toEntity(claims: VerifiedAccessClaims): Entity
+  toEntity(claims: VerifiedJWTClaims): Entity
   /** The authentication artifact these claims carry. */
-  toAuthContext(claims: VerifiedAccessClaims, token: string): AuthContext
+  toAuthContext(claims: VerifiedJWTClaims, token: string): AuthContext
 }

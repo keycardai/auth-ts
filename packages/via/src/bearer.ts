@@ -17,7 +17,7 @@ import { InvalidTokenError } from '@keycardai/oauth/errors'
 import { JWTVerifier } from '@keycardai/oauth/jwt/verifier'
 import { JWKSOAuthKeyring } from '@keycardai/oauth/keyring'
 import { dialectOf } from './tokens/at/index.js'
-import type { VerifiedAccessClaims } from './tokens/at/index.js'
+import type { VerifiedJWTClaims } from './tokens/at/index.js'
 import type { AuthContext, Entity } from './entity.js'
 
 /**
@@ -53,13 +53,13 @@ export function buildBearer(options: {
 
   return bearer<Entity, AuthContext>({
     verify: async (token) => {
-      let claims: VerifiedAccessClaims
+      let claims: VerifiedJWTClaims
       try {
         // The cast is the verifier's postcondition: RFC 9068 §2.2
         // claims are required, and `verify` rejects tokens missing
         // any of them. Narrowing once here is what lets the mapping
         // functions avoid fallbacks for states that cannot occur.
-        claims = (await verifier.verify(token)) as VerifiedAccessClaims
+        claims = (await verifier.verify(token)) as VerifiedJWTClaims
       } catch (err) {
         if (err instanceof InvalidTokenError) {
           throw new UnauthorizedError(err.message, { code: 'invalid_token' })
