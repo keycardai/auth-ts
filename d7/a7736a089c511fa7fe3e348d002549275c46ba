@@ -1,0 +1,19 @@
+examples/bun/hello/fetch.sh
+  s_4ab61c301bed27::t_0262afa8b77f3d 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7a7736a089c511fa7fe3e348d002549275c46ba",
+  "prompts": {},
+  "sessions": {
+    "s_4ab61c301bed27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e32131b-0c1d-4b00-a5ec-24323ab95b1d",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
