@@ -187,6 +187,10 @@ const scheme = aauth<Agent, AAuthCredential>({
 // directly: bind the schemes, then forward the accessors.
 const core = createAuth<Agent, AAuthCredential>();
 const auth = {
+  // The adapter's `Auth` carries the resource identifier the schemes
+  // enforce, so a hand-composed one declares the same value it built
+  // the scheme with — one fact, named once.
+  resource: RESOURCE,
   authenticate: (handler: Parameters<typeof core.authenticate>[1]) =>
     core.authenticate([scheme], handler),
   subject: () => core.subject(),

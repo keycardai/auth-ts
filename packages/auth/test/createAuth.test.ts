@@ -78,6 +78,22 @@ describe('scheme wiring', () => {
  * are: a regression to `context<T>()` would let every call site
  * assert a different shape over the same store.
  */
+describe('the resource identifier', () => {
+  it('is readable off the instance, verbatim', () => {
+    expect(createAuth({ issuer: ISSUER, resource: RESOURCE }).resource).toBe(RESOURCE)
+  })
+
+  // Consumers that advertise the identifier — RFC 9728 metadata, a
+  // challenge's `resource_metadata`, an RFC 8707 indicator — must name
+  // what the schemes enforce. Reading it outside a request is the point:
+  // mounting happens before any request exists.
+  it('is readable outside an authenticated request, unlike subject()', () => {
+    const auth = createAuth({ issuer: ISSUER, resource: RESOURCE })
+    expect(auth.resource).toBe(RESOURCE)
+    expect(() => auth.subject()).toThrow()
+  })
+})
+
 describe('the authenticated request', () => {
   let ps: Issuer
   let as: Issuer

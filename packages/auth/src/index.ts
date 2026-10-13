@@ -136,6 +136,27 @@ export type CreateAuthOptions = CoreCreateAuthOptions & {
  * the cast to be written where it is actually being made.
  */
 export type Auth<TSubject = Entity, TContext = AuthContext> = {
+  /**
+   * This resource's own identifier — the `resource` the instance was
+   * built with, verbatim.
+   *
+   * A property rather than a method because it is construction-time
+   * configuration, not request state: `subject()`, `scheme()` and
+   * `context()` read the per-request store and throw outside an
+   * authenticated handler, while this is always safe to read.
+   *
+   * Exposed because the identifier is not only an input to
+   * verification. Anything that *advertises* it — RFC 9728 protected
+   * resource metadata, the `resource_metadata` parameter on a
+   * `WWW-Authenticate` challenge, an RFC 8707 `resource` indicator —
+   * must name exactly what the schemes validate against, or a client
+   * obtains a token for the identifier it was told and the gate
+   * rejects it for not matching the one it enforces. Without this,
+   * such a consumer has to be handed the resource a second time, or
+   * re-derive it from the request — which is precisely what making
+   * `resource` required was meant to stop.
+   */
+  readonly resource: string
   authenticate(handler: Handler): Handler
   subject(): TSubject
   scheme(): Scheme<TSubject, TContext>
@@ -198,6 +219,7 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext
   })
 
   return {
+    resource: options.resource,
     authenticate: (handler) => auth.authenticate(schemes, handler),
     subject: () => auth.subject(),
     scheme: () => auth.scheme(),
