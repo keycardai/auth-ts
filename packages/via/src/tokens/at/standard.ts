@@ -19,11 +19,10 @@ import type { Dialect } from './dialect.js'
  * standard reading never returns `undefined` here.
  *
  * The context derivation normalizes `scope` / `exp` into idiomatic JS
- * shapes (space-split array, `Date`) and stashes the raw claims on
- * `raw` for callers who need scheme-specific access. The token's
- * `aud` is deliberately not surfaced: the scheme already enforced it,
- * so downstream it is post-decision metadata, reachable via `raw` by
- * the rare consumer.
+ * shapes (space-split array, `Date`). The token's `aud` — and any
+ * other claim — is deliberately not surfaced: the scheme already
+ * enforced it, so downstream it is post-decision metadata, and the
+ * rare consumer decodes the already-verified `context.token`.
  *
  * Detects unconditionally: this dialect is the registry's last entry,
  * which is what makes `dialectOf` total.
@@ -46,7 +45,6 @@ export const standard: Dialect = {
       issuer: claims.iss,
       scope: rawScope.split(' ').filter(Boolean),
       expiresAt: new Date(claims.exp * 1000),
-      raw: claims,
     }
   },
 }

@@ -24,7 +24,7 @@
  * is not a property of the actor — the same agent is the same entity
  * whether it presented an OAuth client-credentials token or an AAuth
  * agent token. The credential's provenance lives on the identifier
- * (`iss_sub` vs `aauth` format) and on `context.raw`; what carries no
+ * (`iss_sub` vs `aauth` format); what carries no
  * authorization is the *token*, which is `context.scope`'s job to
  * say. The type answers what kind of thing this is; role — the
  * subject, or the client it acts through — is encoded by position on
@@ -64,8 +64,8 @@ export type SubjectIdentifier =
  * on an identifier, not on `id` alone.
  *
  * Anything scheme-specific beyond identity (email, service metadata,
- * granted roles) lives on {@link AuthContext} — either on a
- * normalized field or reachable via `context.raw`.
+ * granted roles) belongs on {@link AuthContext}'s normalized fields,
+ * or stays with the scheme that knows it.
  */
 export type Entity = {
   readonly type: EntityType
@@ -101,13 +101,12 @@ export type Entity = {
  *   non-token via implementation (session-cookie, SAML) would leave it
  *   absent. Carrying the verified token forward is what lets a
  *   resource act as a client in turn — delegation chains, token
- *   exchange (RFC 8693), audit trails.
- * @property raw - Escape hatch. The underlying scheme's raw payload:
- *   the JWT claims object for bearer
- *   (`import type { JWTClaims } from '@keycardai/oauth/jwt/signer'`
- *   for typing), the verified `AAuthCredential` for AAuth.
- *   Typed as `unknown` because via is not committed to any single
- *   transport.
+ *   exchange (RFC 8693), audit trails. It is also the escape hatch:
+ *   the token is already verified, so a caller needing a
+ *   scheme-specific claim decodes it. There is deliberately no `raw`
+ *   field — an `unknown`-typed blob is an API that cannot be taken
+ *   back, and a deployment needing a scheme's verification artifacts
+ *   wires that scheme directly instead of going through via.
  */
 export type AuthContext = {
   issuer: string
@@ -115,7 +114,6 @@ export type AuthContext = {
   scope: readonly string[]
   expiresAt?: Date
   token?: string
-  raw: unknown
 }
 
 /**

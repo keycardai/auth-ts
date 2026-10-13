@@ -131,9 +131,9 @@ export type CreateAuthOptions = CoreCreateAuthOptions & {
  * per-call generic. The generic form let every call site assert a
  * different shape over the same store, which is an assertion nothing
  * checks; core dropped it for that reason and this follows. Reaching
- * past the normalized fields to scheme-specific data goes through
- * `AuthContext.raw`, which is honestly typed `unknown` and so forces
- * the cast to be written where it is actually being made.
+ * past the normalized fields means decoding the already-verified
+ * `AuthContext.token`, or wiring the scheme directly — there is
+ * deliberately no raw escape hatch to cast through.
  */
 export type Auth<TSubject = Entity, TContext = AuthContext> = {
   /**
@@ -192,10 +192,9 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
  * and hands it the schemes `via` builds from `options.schemes`.
  *
  * The resolved subject is always an `Entity` — via's normalized
- * "user or agent" identity. The underlying payload
- * (when the caller needs scheme-specific data) lives on
- * `AuthContext.raw`: JWT claims for bearer, the verified
- * `AAuthCredential` for AAuth.
+ * "user or agent" identity. A caller needing scheme-specific data
+ * decodes the already-verified `AuthContext.token`, or drops down to
+ * the scheme package and wires its own `verify`.
  *
  * @throws Error on a configuration that cannot produce a working
  *   scheme — notably `schemes` with everything disabled, or Bearer

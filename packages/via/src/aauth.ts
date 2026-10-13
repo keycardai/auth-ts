@@ -81,8 +81,7 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  *   access server depending on the token type. For a four-party auth
  *   token that is the access server, while the *person's* namespace
  *   is `ps`; the latter is carried as the `iss` of the subject's
- *   `iss_sub` identifier, and both are on `raw` for anyone who needs
- *   them apart.
+ *   `iss_sub` identifier, so both remain readable apart.
  * - `client` carries the calling agent for an agent token, which is
  *   the only token that names one: AAuth deliberately keeps the agent
  *   identifier out of person and auth tokens — it is the same at
@@ -98,7 +97,11 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  *
  * The token's `aud` is deliberately not surfaced — the scheme already
  * enforced it against this resource's identifier, and an agent token
- * has none at all; `raw` serves the rare consumer.
+ * has none at all. The claims remain readable by decoding the
+ * already-verified `context.token`; the verification artifacts the
+ * credential carries beyond them (`jkt`, `capabilities`, `session`)
+ * are deliberately not exposed through via — a deployment that needs
+ * them wires `@keycardai/auth-aauth` directly with its own `verify`.
  */
 function toAAuthContext(credential: AAuthCredential): AuthContext {
   const claims = credential.claims
@@ -112,7 +115,6 @@ function toAAuthContext(credential: AAuthCredential): AuthContext {
     scope,
     expiresAt: new Date(claims.exp * 1000),
     token: credential.token,
-    raw: credential,
   }
 
   if (credential.type === 'agent') {

@@ -22,10 +22,11 @@
  * user, or an agent acting on its own behalf — a service,
  * application, or autonomous agent); `AuthContext` describes what the
  * authentication itself carries (scope, issuer, expiration). Neither
- * type leaks which wire protocol produced it. `AuthContext.raw` is an
- * `unknown` escape hatch for callers who want to reach
- * scheme-specific data — JWT claims for bearer, the verified
- * `AAuthCredential` for AAuth.
+ * type leaks which wire protocol produced it, and there is
+ * deliberately no raw escape hatch: a caller needing a scheme-specific
+ * claim decodes the already-verified `AuthContext.token`, and a
+ * deployment needing a scheme's verification artifacts wires that
+ * scheme directly instead of going through via.
  *
  * Two schemes ship today, one module each:
  *
