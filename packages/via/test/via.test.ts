@@ -180,9 +180,6 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     // The presented token, verbatim — what a delegation chain forwards.
     expect(context?.token).toBe(token)
     expect(context?.issuer).toBe(ap.url)
-    // An agent token has no `aud`; the resource that accepted it is
-    // the honest answer.
-    expect(context?.audience).toEqual([RESOURCE])
     // An agent acts on its own behalf, so the client IS the subject.
     expect(context?.client).toEqual(subject)
     // Identity, never authorization.
@@ -230,7 +227,6 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
       { format: 'iss_sub', iss: ps.url, sub: 'person-42' },
     ])
     expect(context?.scope).toEqual(['data.read', 'data.write'])
-    expect(context?.audience).toEqual([RESOURCE])
     expect(context?.token).toBe(token)
   })
 })
@@ -304,7 +300,6 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
       identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'client-1' }],
     })
     expect(context?.issuer).toBe(ISSUER)
-    expect(context?.audience).toEqual([AUDIENCE])
     expect(context?.expiresAt).toBeInstanceOf(Date)
   })
 

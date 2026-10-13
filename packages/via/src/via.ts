@@ -47,7 +47,7 @@
  */
 
 import { personIdentity } from '@keycardai/aauth'
-import type { AuthTokenClaims, KeyResolver, PersonTokenClaims } from '@keycardai/aauth'
+import type { KeyResolver } from '@keycardai/aauth'
 import { aauth } from '@keycardai/auth-aauth'
 import type {
   AAuthCredential,
@@ -147,9 +147,6 @@ export type Entity = {
  *   would correlate the person across all of them.
  * @property issuer - The identity provider that vouches for this
  *   authentication.
- * @property audience - The intended recipient(s) — the resource
- *   server(s) this authentication is valid for. Normalized to an
- *   array, like `scope`.
  * @property expiresAt - When this authentication expires. Absent for
  *   non-expiring authentications.
  * @property token - The presented credential's compact serialization,
@@ -170,7 +167,6 @@ export type AuthContext = {
   scope: readonly string[]
   client?: Entity
   issuer: string
-  audience: readonly string[]
   expiresAt?: Date
   token?: string
   raw: unknown
@@ -464,7 +460,7 @@ function buildAAuth(config: ViaAAuthOptions): Scheme<Entity, AuthContext> {
     ...config,
     verify: async (credential) => ({
       subject: toAAuthEntity(credential),
-      context: toAAuthContext(credential, config.resource),
+      context: toAAuthContext(credential),
     }),
   })
 }
@@ -536,10 +532,12 @@ function toEntity(claims: VerifiedAccessClaims): Entity {
 
 /**
  * Derive an {@link AuthContext} from an OAuth 2.0 access token's JWT
- * claims. Normalizes `scope` / `aud` / `exp` into idiomatic JS shapes
- * (space-split array, array, `Date`); carries the presented token on
+ * claims. Normalizes `scope` / `exp` into idiomatic JS shapes
+ * (space-split array, `Date`); carries the presented token on
  * `token`; stashes the raw claims on `raw` for callers who need
- * scheme-specific access.
+ * scheme-specific access. The token's `aud` is deliberately not
+ * surfaced: the scheme already enforced it, so downstream it is
+ * post-decision metadata, reachable via `raw` by the rare consumer.
  */
 function toAuthContext(claims: VerifiedAccessClaims, token: string): AuthContext {
   const rawScope = typeof claims.scope === 'string' ? claims.scope : ''
@@ -548,7 +546,6 @@ function toAuthContext(claims: VerifiedAccessClaims, token: string): AuthContext
     scope: rawScope.split(' ').filter(Boolean),
     client: clientEntity(claims.iss, claims.client_id),
     issuer: claims.iss,
-    audience: typeof claims.aud === 'string' ? [claims.aud] : claims.aud,
     expiresAt: new Date(claims.exp * 1000),
     token,
     raw: claims,
@@ -574,7 +571,7 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
 /**
  * Derive an {@link AuthContext} from a verified AAuth credential.
  *
- * Three mappings are worth stating outright:
+ * Two mappings are worth stating outright:
  *
  * - `issuer` is the token's `iss` — the party that vouches for this
  *   authentication, which is the agent provider, person server, or
@@ -583,11 +580,6 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  *   is `ps`; the latter is carried as the `iss` of the subject's
  *   `iss_sub` identifier, and both are on `raw` for anyone who needs
  *   them apart.
- * - `audience` falls back to this resource's own identifier. An agent
- *   token has no `aud` — it is the one AAuth token not directed at a
- *   single resource — but it was nonetheless accepted *here*, so
- *   naming this resource is more useful than an empty string and no
- *   less true.
  * - `client` carries the calling agent for an agent token, which is
  *   the only token that names one: AAuth deliberately keeps the agent
  *   identifier out of person and auth tokens — it is the same at
@@ -600,11 +592,12 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  * tokens carry no authorization at all, and reporting anything but an
  * empty array for them would invite `requireScope` to pass on a
  * credential that grants nothing.
+ *
+ * The token's `aud` is deliberately not surfaced — the scheme already
+ * enforced it against this resource's identifier, and an agent token
+ * has none at all; `raw` serves the rare consumer.
  */
-function toAAuthContext(
-  credential: AAuthCredential,
-  resource: string,
-): AuthContext {
+function toAAuthContext(credential: AAuthCredential): AuthContext {
   const claims = credential.claims
   const scope =
     credential.type === 'auth' && typeof claims.scope === 'string'
@@ -614,7 +607,6 @@ function toAAuthContext(
   const context: AuthContext = {
     scope,
     issuer: claims.iss,
-    audience: [audienceOf(credential, resource)],
     expiresAt: new Date(claims.exp * 1000),
     token: credential.token,
     raw: credential,
@@ -625,16 +617,4 @@ function toAAuthContext(
   }
 
   return context
-}
-
-/**
- * The resource this credential is directed at. Person and auth tokens
- * carry it in `aud`, which the scheme has already checked against our
- * own identifier; agent tokens have no `aud`, so we report the
- * resource that accepted it.
- */
-function audienceOf(credential: AAuthCredential, resource: string): string {
-  if (credential.type === 'agent') return resource
-  const aud = (credential.claims as PersonTokenClaims | AuthTokenClaims).aud
-  return typeof aud === 'string' ? aud : resource
 }
