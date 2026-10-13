@@ -1,0 +1,32 @@
+packages/via/src/tokens/at/dialect.ts
+  s_c5bee9e2f3d678::t_f30fea9bdd4036 1-36
+packages/via/src/tokens/at/index.ts
+  s_c5bee9e2f3d678::t_86e3b96bcd9a64 2-6,13-17,19,22,26-28,30,33-36,38,41-43,45-48
+packages/via/src/bearer.ts
+  s_c5bee9e2f3d678::t_ba09a369817526 31-32
+  s_c5bee9e2f3d678::t_53fb75c56be622 69,71-72
+  s_c5bee9e2f3d678::t_51bffb911c27e1 9
+  s_c5bee9e2f3d678::t_cae7b39328fb8e 19-20
+packages/via/src/tokens/at/standard.ts
+  s_c5bee9e2f3d678::t_52f1e40d64c8c2 1-49
+packages/via/src/tokens/at/vnd.kc.at-202606.ts
+  s_c5bee9e2f3d678::t_2a96b8437e1990 1-44
+packages/via/test/via.test.ts
+  s_c5bee9e2f3d678::t_dd65983210735a 353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c3dd7d92c75f01fc7822475efc3c5b98f590df1",
+  "prompts": {},
+  "sessions": {
+    "s_c5bee9e2f3d678": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ad3268b7-134d-4902-af31-cdb9780fc8d2",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
