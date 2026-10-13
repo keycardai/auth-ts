@@ -1,0 +1,23 @@
+examples/h3/aauth/server.ts
+  s_3cd2f7c8b05c71::t_0c376364a203a6 190-193
+packages/auth/src/index.ts
+  s_3cd2f7c8b05c71::t_482a1b547e49d5 139-159,222
+packages/auth/test/createAuth.test.ts
+  s_3cd2f7c8b05c71::t_a461de0ffb1032 81-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "84b34e5cf8cfdfc42f97ce161babe9f9d04c0d5f",
+  "prompts": {},
+  "sessions": {
+    "s_3cd2f7c8b05c71": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "868784ec-0fa7-4d8b-b2d6-de7d486a8a81",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
