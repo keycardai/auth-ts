@@ -1,0 +1,16 @@
+packages/via/README.md
+  h_e96400b5b9f79e 14-17
+packages/via/src/aauth.ts
+  h_e96400b5b9f79e 67-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1fce7a77f3b1e2fa8628c95a479edbe9234e12f2",
+  "prompts": {},
+  "humans": {
+    "h_e96400b5b9f79e": {
+      "author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
