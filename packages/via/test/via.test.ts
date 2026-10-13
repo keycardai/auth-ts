@@ -353,10 +353,13 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
   // Detection and mapping live in src/tokens/at/; these drive them
   // through the full bearer path.
   describe('keycard dialect (detected by keycard_app_id)', () => {
-    // The motivating case: an application subject whose `sub` is the
-    // app identifier, not the OAuth client_id — the convention would
-    // call this a delegated user.
-    it("maps sub_profile 'app' to an agent subject", async () => {
+    // The motivating case: an application acting on its own behalf,
+    // but with a Keycard-internal identifier in `sub` — so the
+    // standard sub === client_id rule would call this a delegated
+    // user. The profile claim, not the comparison, says self-acting,
+    // and the subject is the client_id entity: `sub` has no standard
+    // representation and names nothing portable.
+    it("maps sub_profile 'app' to the client_id agent", async () => {
       const token = await accessToken({
         sub: 'urn:fetch',
         sub_profile: 'app',
@@ -368,19 +371,14 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
       expect(status).toBe(200)
       expect(subject).toEqual({
         type: 'agent',
-        id: 'urn:fetch',
-        identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'urn:fetch' }],
-      })
-      // The client stays the OAuth client registration the app
-      // presented through — subject and client are different facts
-      // even when both are agents.
-      expect(context?.client).toEqual({
-        type: 'agent',
         id: 'oplY4cV5jj0noRKhUxRtL',
         identifiers: [
           { format: 'iss_sub', iss: ISSUER, sub: 'oplY4cV5jj0noRKhUxRtL' },
         ],
       })
+      // Self-acting, so the client IS the subject — the same equality
+      // as standard client-credentials.
+      expect(context?.client).toEqual(subject)
     })
 
     it("maps sub_profile 'user' to a user subject", async () => {
