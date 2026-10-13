@@ -1,7 +1,7 @@
 # @keycardai/auth-via
 
-[`@keycardai/auth-via`](.) composes all token-based authentication
-schemes against a single authorization server (AS).
+[`@keycardai/auth-via`](.) composes token-based authentication schemes against a
+single authorization server (AS).
 
 This has the effect of delegating authentication and authorization from your
 APIs and MCPs (also known as resources) to the configured AS.  The AS prompts
