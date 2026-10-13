@@ -20,7 +20,7 @@ Keycard Auth can be used for for everything from:
 
 ## Getting Started
 
-Install the main `@keycardai/auth` package:
+Install the main [`@keycardai/auth`](./packages/auth) package:
 
 ```sh
 npm install @keycardai/auth
@@ -41,7 +41,7 @@ Bun.serve({
   fetch: auth.authenticate((req) => {
     const subject = auth.subject();
     return new Response(`Hello, ${subject.name || subject.id}!`);
-  }),
+  })
 });
 ```
 
