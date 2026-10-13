@@ -26,7 +26,7 @@
 
 import type { Dialect, VerifiedAccessClaims } from './dialect.js'
 import { standard } from './standard.js'
-import { keycard } from './kc-202606.js'
+import { keycard202606 } from './kc-202606.js'
 
 export type { Dialect, VerifiedAccessClaims } from './dialect.js'
 
@@ -36,7 +36,7 @@ export type { Dialect, VerifiedAccessClaims } from './dialect.js'
  * total — a dialect earlier in the list only ever needs to express
  * where it *differs* from the standard reading.
  */
-const DIALECTS: readonly Dialect[] = [keycard, standard]
+const DIALECTS: readonly Dialect[] = [keycard202606, standard]
 
 /**
  * Detect which dialect `claims` are in. Total: the standard dialect

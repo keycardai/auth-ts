@@ -28,7 +28,7 @@ import { standard } from './standard.js'
  * The context derivation is the standard one, by reference: this
  * dialect has nothing to say about scope, expiry, or the client.
  */
-export const keycard: Dialect = {
+export const keycard202606: Dialect = {
   name: 'vnd.kc.at-202606',
   detect: (claims) => typeof claims.keycard_app_id === 'string',
   toEntity(claims) {
