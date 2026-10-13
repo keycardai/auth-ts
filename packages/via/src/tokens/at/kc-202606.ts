@@ -1,7 +1,8 @@
 /**
  * The Keycard access-token dialect, `vnd.kc.at-202606` — vendor-tree
  * naming for Keycard's access-token claims as of the 2026-06
- * revision.
+ * revision. The file is named by the shorthand: the vendor tree and
+ * `at` are implied by living in `tokens/at/`.
  */
 
 import { issSubEntity, userEntity } from '../../entity.js'

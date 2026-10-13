@@ -1,9 +1,10 @@
 /**
  * Access-token ("at") claims → `Entity` / `AuthContext`, with dialect
  * detection. One file per dialect, named for the token format it
- * reads: `standard.ts` is the spec-conventional reading, and
- * vendor-tree files (`vnd.kc.at-202606.ts`) each cover one issuer
- * family's deviation from it.
+ * reads: `standard.ts` is the spec-conventional reading, and vendor
+ * files (`kc-202606.ts`, shorthand for `vnd.kc.at-202606` — the
+ * vendor tree and `at` are implied by this directory) each cover one
+ * issuer family's deviation from it.
  *
  * The conventional reading of an OAuth 2.0 access token is RFC 9068
  * §2.1: `sub === client_id` marks a client acting on its own behalf,
@@ -25,7 +26,7 @@
 
 import type { Dialect, VerifiedAccessClaims } from './dialect.js'
 import { standard } from './standard.js'
-import { keycard } from './vnd.kc.at-202606.js'
+import { keycard } from './kc-202606.js'
 
 export type { Dialect, VerifiedAccessClaims } from './dialect.js'
 
