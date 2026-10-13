@@ -17,23 +17,24 @@
  * ```
  *
  * The types this factory exposes — {@link Entity} and
- * {@link AuthContext} — are transport-agnostic. `Entity` describes
- * WHO is authenticated (a user, or an agent acting on its own
- * behalf — a service, application, or autonomous agent);
- * `AuthContext` describes what the authentication itself carries
- * (scope, issuer, expiration). Neither type leaks which wire protocol
- * produced it. `AuthContext.raw` is an `unknown` escape hatch for
- * callers who want to reach scheme-specific data — JWT claims for
- * bearer, the verified {@link AAuthCredential} for AAuth.
+ * {@link AuthContext}, defined in `./entity.ts` — are
+ * transport-agnostic. `Entity` describes WHO is authenticated (a
+ * user, or an agent acting on its own behalf — a service,
+ * application, or autonomous agent); `AuthContext` describes what the
+ * authentication itself carries (scope, issuer, expiration). Neither
+ * type leaks which wire protocol produced it. `AuthContext.raw` is an
+ * `unknown` escape hatch for callers who want to reach
+ * scheme-specific data — JWT claims for bearer, the verified
+ * `AAuthCredential` for AAuth.
  *
- * Two schemes ship today:
+ * Two schemes ship today, one module each:
  *
- * - `bearer` — RFC 9068 OAuth 2.0 access tokens verified with
- *   `@keycardai/oauth`'s JWKS-backed `JWTVerifier` (discovery + JWKS
- *   both cached in-process).
- * - `aauth` — the AAuth protocol (`@keycardai/auth-aauth`): an
- *   HTTP-message-signed request presenting an agent, person, or auth
- *   token.
+ * - `bearer` (`./bearer.ts`) — RFC 9068 OAuth 2.0 access tokens
+ *   verified with `@keycardai/oauth`'s JWKS-backed `JWTVerifier`
+ *   (discovery + JWKS both cached in-process).
+ * - `aauth` (`./aauth.ts`) — the AAuth protocol
+ *   (`@keycardai/auth-aauth`): an HTTP-message-signed request
+ *   presenting an agent, person, or auth token.
  *
  * They are deliberately composable. A resource that serves both
  * browser-delegated OAuth clients and AAuth agents mounts both, and
@@ -43,128 +44,16 @@
  *
  * Future `via` implementations (session-backed, opaque token
  * introspection, SAML) would produce the same `Entity` /
- * `AuthContext` shapes with different underlying transports.
+ * `AuthContext` shapes with different underlying transports — a new
+ * scheme is a new module beside the existing two, a name on
+ * {@link ViaScheme}, and a case in the factory.
  */
 
-import { personIdentity } from '@keycardai/aauth'
-import { aauth } from '@keycardai/auth-aauth'
-import type { AAuthCredential, AAuthOptions } from '@keycardai/auth-aauth'
-import { UnauthorizedError } from '@keycardai/auth-core'
 import type { Scheme } from '@keycardai/auth-core'
-import { bearer } from '@keycardai/auth-http-bearer'
-import { InvalidTokenError } from '@keycardai/oauth/errors'
-import type { JWTClaims } from '@keycardai/oauth/jwt/signer'
-import { JWTVerifier } from '@keycardai/oauth/jwt/verifier'
-import { JWKSOAuthKeyring } from '@keycardai/oauth/keyring'
-
-/**
- * The type of authenticated principal.
- *
- * - `'user'` — a human identity acting through a client (typical
- *   OAuth authorization-code / OIDC login flow, or an AAuth person or
- *   auth token, both of which name a person).
- * - `'agent'` — any party acting on its own behalf: a service or
- *   application presenting OAuth client-credentials (RFC 9068 §2.1
- *   identifies this case by `sub === client_id` on the access token),
- *   or an autonomous agent established by an AAuth agent token.
- *
- * One non-human kind, not two: which protocol authenticated the actor
- * is not a property of the actor — the same agent is the same entity
- * whether it presented an OAuth client-credentials token or an AAuth
- * agent token. The credential's provenance lives on the identifier
- * (`iss_sub` vs `aauth` format) and on `context.raw`; what carries no
- * authorization is the *token*, which is `context.scope`'s job to
- * say. The type answers what kind of thing this is; role — the
- * subject, or the client it acts through — is encoded by position on
- * {@link AuthContext}, never by the type.
- */
-export type EntityType = 'user' | 'agent'
-
-/**
- * A Subject Identifier (RFC 9493) — a structured, format-tagged
- * identifier for an {@link Entity}.
- *
- * - `iss_sub` (RFC 9493 §3.2.3) identifies a subject within an
- *   issuer's namespace. The pair is the identifier: the same `sub`
- *   from a different `iss` is a different subject.
- * - `aauth` identifies an agent by its AAuth agent identifier
- *   (`aauth:local@domain`), which is globally unique on its own —
- *   the domain names the vouching provider. The member is `uri`,
- *   matching RFC 9493's `account` format (§3.2.1), since an agent
- *   identifier is a URI. Not yet in the IANA Security Event Subject
- *   Identifier Formats registry; registration is AAuth's problem,
- *   not this package's.
- */
-export type SubjectIdentifier =
-  | { format: 'iss_sub'; iss: string; sub: string }
-  | { format: 'aauth'; uri: string }
-
-/**
- * The authenticated principal — who this request is for.
- *
- * `id` is opaque and unqualified: the subject identifier as its
- * issuer minted it, unique within that issuer's namespace and no
- * further. The namespace is {@link AuthContext.issuer} for most
- * tokens; `identifiers` carries it exactly — including the one case
- * where they differ, a four-party AAuth auth token, whose person
- * belongs to the `ps` claim's namespace rather than the vouching
- * access server's. Anything keying records across issuers should key
- * on an identifier, not on `id` alone.
- *
- * Anything scheme-specific beyond identity (email, service metadata,
- * granted roles) lives on {@link AuthContext} — either on a
- * normalized field or reachable via `context.raw`.
- */
-export type Entity = {
-  readonly type: EntityType
-  readonly id: string
-  readonly identifiers: readonly SubjectIdentifier[]
-}
-
-/**
- * The authentication artifact — the "what does this authentication
- * carry" companion to {@link Entity}. Field names and types are
- * transport-agnostic so that non-JWT via implementations can populate
- * the same shape.
- *
- * @property issuer - The identity provider that vouches for this
- *   authentication.
- * @property client - The client the subject acts through: the OAuth
- *   client for bearer (always present — RFC 9068 §2.2 makes
- *   `client_id` mandatory), the calling agent for an AAuth agent
- *   token. Equals the subject when the client acts on its own behalf
- *   (client-credentials, agent identity access). Absent for AAuth
- *   person and auth tokens by design: AAuth keeps the agent
- *   identifier out of them — it is the same at every resource and
- *   would correlate the person across all of them.
- * @property scope - Granted scope tokens. Empty array if none. Named
- *   after the OAuth 2.0 `scope` parameter (RFC 6749 §3.3) but
- *   normalized to a native array of individual tokens. Always empty
- *   for an AAuth agent or person token: neither carries authorization.
- * @property expiresAt - When this authentication expires. Absent for
- *   non-expiring authentications.
- * @property token - The presented credential's compact serialization,
- *   verbatim: the Bearer access token, or the AAuth token (agent,
- *   person, or auth). Populated by every token-based scheme; a future
- *   non-token via implementation (session-cookie, SAML) would leave it
- *   absent. Carrying the verified token forward is what lets a
- *   resource act as a client in turn — delegation chains, token
- *   exchange (RFC 8693), audit trails.
- * @property raw - Escape hatch. The underlying scheme's raw payload:
- *   the JWT claims object for bearer
- *   (`import type { JWTClaims } from '@keycardai/oauth/jwt/signer'`
- *   for typing), the verified {@link AAuthCredential} for AAuth.
- *   Typed as `unknown` because via is not committed to any single
- *   transport.
- */
-export type AuthContext = {
-  issuer: string
-  client?: Entity
-  scope: readonly string[]
-  expiresAt?: Date
-  token?: string
-  raw: unknown
-}
+import { buildAAuth } from './aauth.js'
+import type { ViaAAuthOptions } from './aauth.js'
+import { buildBearer } from './bearer.js'
+import type { AuthContext, Entity } from './entity.js'
 
 /**
  * The set of schemes `via` knows how to instantiate.
@@ -173,26 +62,6 @@ export type AuthContext = {
  * be a natural future addition (`'oidc'` or similar).
  */
 export type ViaScheme = 'bearer' | 'aauth'
-
-/**
- * AAuth configuration: `AAuthOptions` from `@keycardai/auth-aauth`
- * minus the two fields `via` owns. `verify` is via's whole job —
- * resolving a credential to an {@link Entity} is what makes this a
- * `via` scheme rather than a hand-wired one — and `resource` is the
- * shared fact every scheme enforces, supplied by
- * {@link ViaOptions.resource}.
- *
- * Derived rather than mirrored so the surfaces cannot drift: every
- * other `AAuthOptions` field — `accept`, `require`, `resourceToken`,
- * `authority`, and the rest — flows through with its documentation,
- * present and future. Every field is optional, and the defaults land
- * on identity-only agent access: the mode that replaces an API key
- * and needs neither a person server nor an access server.
- */
-export type ViaAAuthOptions = Omit<
-  AAuthOptions<Entity, AuthContext>,
-  'resource' | 'verify'
->
 
 /**
  * Options for the `via` factory.
@@ -308,250 +177,4 @@ export function via(
   }
 
   return schemes
-}
-
-/**
- * Constructs the Bearer scheme with a JWKS-backed verify.
- *
- * The keyring and verifier are constructed once per factory call and
- * closed over by the returned scheme, so all requests share the
- * `JWKSOAuthKeyring`'s discovery + key caches.
- *
- * Verification maps to the Bearer verify contract as follows:
- * - Success → `{ subject: Entity, context: AuthContext }` produced
- *   by {@link toEntity} + {@link toAuthContext} from the verified
- *   claims payload.
- * - `InvalidTokenError` (bad signature, wrong issuer, expired,
- *   audience mismatch, malformed JWT, etc.) → throw
- *   `UnauthorizedError` with the RFC 6750 §3.1 `invalid_token` code.
- *   The specific reason surfaces to the client as
- *   `error_description=` on the `WWW-Authenticate` challenge.
- * - Anything else (JWKS discovery failure, network timeout,
- *   underlying keyring exception) — let it propagate. The core
- *   middleware treats these as unexpected (fail-forward via
- *   `onError`), so a downed IdP doesn't get papered over as an
- *   authentication failure.
- */
-function buildBearer(options: {
-  issuer: string
-  audience: string
-}): Scheme<Entity, AuthContext> {
-  const keyring = new JWKSOAuthKeyring()
-  const verifier = new JWTVerifier(keyring, {
-    issuers: options.issuer,
-    audiences: options.audience,
-  })
-
-  return bearer<Entity, AuthContext>({
-    verify: async (token) => {
-      let claims: VerifiedAccessClaims
-      try {
-        // The cast is the verifier's postcondition: RFC 9068 §2.2
-        // claims are required, and `verify` rejects tokens missing
-        // any of them. Narrowing once here is what lets the mapping
-        // functions below avoid fallbacks for states that cannot
-        // occur.
-        claims = (await verifier.verify(token)) as VerifiedAccessClaims
-      } catch (err) {
-        if (err instanceof InvalidTokenError) {
-          throw new UnauthorizedError(err.message, { code: 'invalid_token' })
-        }
-        throw err
-      }
-      return {
-        subject: toEntity(claims),
-        context: toAuthContext(claims, token),
-      }
-    },
-  })
-}
-
-/**
- * `JWTClaims` after `JWTVerifier.verify` has enforced RFC 9068 §2.2:
- * the claims the type marks optional but the verifier requires.
- */
-type VerifiedAccessClaims = JWTClaims & {
-  iss: string
-  sub: string
-  aud: string | string[]
-  exp: number
-  client_id: string
-}
-
-/**
- * Constructs the AAuth scheme, mapping verified credentials onto
- * via's `Entity` / `AuthContext` pair.
- *
- * Everything in `config` is forwarded verbatim; `via` supplies only
- * `resource` (the factory-level fact every scheme enforces) and
- * `verify`. The scheme itself decides whether a credential is
- * trustworthy — signature, issuer keys, audience, claim rules — so by
- * the time this callback runs the question is purely one of mapping.
- */
-function buildAAuth(
-  config: ViaAAuthOptions,
-  resource: string,
-): Scheme<Entity, AuthContext> {
-  return aauth<Entity, AuthContext>({
-    ...config,
-    resource,
-    verify: async (credential) => ({
-      subject: toAAuthEntity(credential),
-      context: toAAuthContext(credential),
-    }),
-  })
-}
-
-/**
- * The single {@link Entity} construction rule, shared by every scheme
- * mapping below so the subject shape cannot drift between schemes:
- * the id is the subject identifier as the issuer minted it, and the
- * issuer-qualified form rides along on `identifiers`.
- *
- * The id is deliberately not issuer-qualified — no synthetic
- * composite. The namespace is already on the context (`issuer`) and
- * on the identifier (`iss`); a consumer that needs a cross-issuer
- * key builds it from the `iss_sub` pair, which RFC 9493 §3.2.3
- * defines as jointly identifying the subject.
- */
-function issSubEntity(type: EntityType, iss: string, sub: string): Entity {
-  return {
-    type,
-    id: sub,
-    identifiers: [{ format: 'iss_sub', iss, sub }],
-  }
-}
-
-/** A human subject, identified within an issuer's namespace. */
-function userEntity(iss: string, sub: string): Entity {
-  return issSubEntity('user', iss, sub)
-}
-
-/**
- * An OAuth client, as an agent — a non-human actor named by its
- * `client_id` within the issuer's namespace. `iss_sub` is used one
- * step off-label — RFC 9493 defines it over the `iss`/`sub` *claims*,
- * and this is the issuer's `client_id` namespace — but a client id is
- * only meaningful within its issuer, and in the client-credentials
- * case `sub === client_id` makes the reading literal (RFC 9068 §2.1).
- */
-function clientEntity(iss: string, clientId: string): Entity {
-  return issSubEntity('agent', iss, clientId)
-}
-
-/**
- * An autonomous agent. The AAuth agent identifier
- * (`aauth:local@domain`) is globally unique on its own — the domain
- * names the vouching provider — and stable across the agent's key
- * rotations, so it is the id verbatim. Never decomposed: §Agent
- * Identifiers forbids parsing `local` for protocol decisions, and
- * the local part alone collides across providers.
- */
-function agentEntity(agentId: string): Entity {
-  return {
-    type: 'agent',
-    id: agentId,
-    identifiers: [{ format: 'aauth', uri: agentId }],
-  }
-}
-
-/**
- * Derive an {@link Entity} from an OAuth 2.0 access token's JWT
- * claims. RFC 9068 §2.1: when `sub === client_id`, the token was
- * issued to a client acting on its own behalf (client-credentials).
- * Otherwise `sub` identifies a delegated user.
- */
-function toEntity(claims: VerifiedAccessClaims): Entity {
-  return claims.sub === claims.client_id
-    ? clientEntity(claims.iss, claims.client_id)
-    : userEntity(claims.iss, claims.sub)
-}
-
-/**
- * Derive an {@link AuthContext} from an OAuth 2.0 access token's JWT
- * claims. Normalizes `scope` / `exp` into idiomatic JS shapes
- * (space-split array, `Date`); carries the presented token on
- * `token`; stashes the raw claims on `raw` for callers who need
- * scheme-specific access. The token's `aud` is deliberately not
- * surfaced: the scheme already enforced it, so downstream it is
- * post-decision metadata, reachable via `raw` by the rare consumer.
- */
-function toAuthContext(claims: VerifiedAccessClaims, token: string): AuthContext {
-  const rawScope = typeof claims.scope === 'string' ? claims.scope : ''
-
-  return {
-    issuer: claims.iss,
-    client: clientEntity(claims.iss, claims.client_id),
-    scope: rawScope.split(' ').filter(Boolean),
-    expiresAt: new Date(claims.exp * 1000),
-    token,
-    raw: claims,
-  }
-}
-
-/**
- * Derive an {@link Entity} from a verified AAuth credential.
- *
- * An agent token names an agent. A person or auth token names a
- * person, whose identifier namespace is the *person server* — which
- * for a four-party auth token is the `ps` claim, not the token's
- * `iss` (the access server); `personIdentity` encodes that rule.
- */
-function toAAuthEntity(credential: AAuthCredential): Entity {
-  if (credential.type === 'agent') {
-    return agentEntity(credential.claims.sub)
-  }
-  const person = personIdentity(credential.claims)
-  return userEntity(person.issuer, person.subject)
-}
-
-/**
- * Derive an {@link AuthContext} from a verified AAuth credential.
- *
- * Two mappings are worth stating outright:
- *
- * - `issuer` is the token's `iss` — the party that vouches for this
- *   authentication, which is the agent provider, person server, or
- *   access server depending on the token type. For a four-party auth
- *   token that is the access server, while the *person's* namespace
- *   is `ps`; the latter is carried as the `iss` of the subject's
- *   `iss_sub` identifier, and both are on `raw` for anyone who needs
- *   them apart.
- * - `client` carries the calling agent for an agent token, which is
- *   the only token that names one: AAuth deliberately keeps the agent
- *   identifier out of person and auth tokens — it is the same at
- *   every resource and so would correlate the person across all of
- *   them — so the field is absent there rather than guessed at. For
- *   an agent token the client *is* the subject, the same equality
- *   bearer's client-credentials case has.
- *
- * `scope` is populated only from an auth token. Agent and person
- * tokens carry no authorization at all, and reporting anything but an
- * empty array for them would invite `requireScope` to pass on a
- * credential that grants nothing.
- *
- * The token's `aud` is deliberately not surfaced — the scheme already
- * enforced it against this resource's identifier, and an agent token
- * has none at all; `raw` serves the rare consumer.
- */
-function toAAuthContext(credential: AAuthCredential): AuthContext {
-  const claims = credential.claims
-  const scope =
-    credential.type === 'auth' && typeof claims.scope === 'string'
-      ? claims.scope.split(' ').filter(Boolean)
-      : []
-
-  const context: AuthContext = {
-    issuer: claims.iss,
-    scope,
-    expiresAt: new Date(claims.exp * 1000),
-    token: credential.token,
-    raw: credential,
-  }
-
-  if (credential.type === 'agent') {
-    context.client = agentEntity(credential.claims.sub)
-  }
-
-  return context
 }

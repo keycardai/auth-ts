@@ -1,0 +1,172 @@
+/**
+ * The transport-agnostic vocabulary every `via` scheme produces:
+ * {@link Entity} (WHO is authenticated) and {@link AuthContext} (what
+ * the authentication carries), plus the shared constructors that keep
+ * entity construction identical across schemes.
+ *
+ * Scheme modules (`./bearer.ts`, `./aauth.ts`) map their verified
+ * credentials onto these shapes; nothing here knows which wire
+ * protocol produced a value.
+ */
+
+/**
+ * The type of authenticated principal.
+ *
+ * - `'user'` — a human identity acting through a client (typical
+ *   OAuth authorization-code / OIDC login flow, or an AAuth person or
+ *   auth token, both of which name a person).
+ * - `'agent'` — any party acting on its own behalf: a service or
+ *   application presenting OAuth client-credentials (RFC 9068 §2.1
+ *   identifies this case by `sub === client_id` on the access token),
+ *   or an autonomous agent established by an AAuth agent token.
+ *
+ * One non-human kind, not two: which protocol authenticated the actor
+ * is not a property of the actor — the same agent is the same entity
+ * whether it presented an OAuth client-credentials token or an AAuth
+ * agent token. The credential's provenance lives on the identifier
+ * (`iss_sub` vs `aauth` format) and on `context.raw`; what carries no
+ * authorization is the *token*, which is `context.scope`'s job to
+ * say. The type answers what kind of thing this is; role — the
+ * subject, or the client it acts through — is encoded by position on
+ * {@link AuthContext}, never by the type.
+ */
+export type EntityType = 'user' | 'agent'
+
+/**
+ * A Subject Identifier (RFC 9493) — a structured, format-tagged
+ * identifier for an {@link Entity}.
+ *
+ * - `iss_sub` (RFC 9493 §3.2.3) identifies a subject within an
+ *   issuer's namespace. The pair is the identifier: the same `sub`
+ *   from a different `iss` is a different subject.
+ * - `aauth` identifies an agent by its AAuth agent identifier
+ *   (`aauth:local@domain`), which is globally unique on its own —
+ *   the domain names the vouching provider. The member is `uri`,
+ *   matching RFC 9493's `account` format (§3.2.1), since an agent
+ *   identifier is a URI. Not yet in the IANA Security Event Subject
+ *   Identifier Formats registry; registration is AAuth's problem,
+ *   not this package's.
+ */
+export type SubjectIdentifier =
+  | { format: 'iss_sub'; iss: string; sub: string }
+  | { format: 'aauth'; uri: string }
+
+/**
+ * The authenticated principal — who this request is for.
+ *
+ * `id` is opaque and unqualified: the subject identifier as its
+ * issuer minted it, unique within that issuer's namespace and no
+ * further. The namespace is {@link AuthContext.issuer} for most
+ * tokens; `identifiers` carries it exactly — including the one case
+ * where they differ, a four-party AAuth auth token, whose person
+ * belongs to the `ps` claim's namespace rather than the vouching
+ * access server's. Anything keying records across issuers should key
+ * on an identifier, not on `id` alone.
+ *
+ * Anything scheme-specific beyond identity (email, service metadata,
+ * granted roles) lives on {@link AuthContext} — either on a
+ * normalized field or reachable via `context.raw`.
+ */
+export type Entity = {
+  readonly type: EntityType
+  readonly id: string
+  readonly identifiers: readonly SubjectIdentifier[]
+}
+
+/**
+ * The authentication artifact — the "what does this authentication
+ * carry" companion to {@link Entity}. Field names and types are
+ * transport-agnostic so that non-JWT via implementations can populate
+ * the same shape.
+ *
+ * @property issuer - The identity provider that vouches for this
+ *   authentication.
+ * @property client - The client the subject acts through: the OAuth
+ *   client for bearer (always present — RFC 9068 §2.2 makes
+ *   `client_id` mandatory), the calling agent for an AAuth agent
+ *   token. Equals the subject when the client acts on its own behalf
+ *   (client-credentials, agent identity access). Absent for AAuth
+ *   person and auth tokens by design: AAuth keeps the agent
+ *   identifier out of them — it is the same at every resource and
+ *   would correlate the person across all of them.
+ * @property scope - Granted scope tokens. Empty array if none. Named
+ *   after the OAuth 2.0 `scope` parameter (RFC 6749 §3.3) but
+ *   normalized to a native array of individual tokens. Always empty
+ *   for an AAuth agent or person token: neither carries authorization.
+ * @property expiresAt - When this authentication expires. Absent for
+ *   non-expiring authentications.
+ * @property token - The presented credential's compact serialization,
+ *   verbatim: the Bearer access token, or the AAuth token (agent,
+ *   person, or auth). Populated by every token-based scheme; a future
+ *   non-token via implementation (session-cookie, SAML) would leave it
+ *   absent. Carrying the verified token forward is what lets a
+ *   resource act as a client in turn — delegation chains, token
+ *   exchange (RFC 8693), audit trails.
+ * @property raw - Escape hatch. The underlying scheme's raw payload:
+ *   the JWT claims object for bearer
+ *   (`import type { JWTClaims } from '@keycardai/oauth/jwt/signer'`
+ *   for typing), the verified `AAuthCredential` for AAuth.
+ *   Typed as `unknown` because via is not committed to any single
+ *   transport.
+ */
+export type AuthContext = {
+  issuer: string
+  client?: Entity
+  scope: readonly string[]
+  expiresAt?: Date
+  token?: string
+  raw: unknown
+}
+
+/**
+ * The single {@link Entity} construction rule, shared by every scheme
+ * mapping so the subject shape cannot drift between schemes: the id
+ * is the subject identifier as the issuer minted it, and the
+ * issuer-qualified form rides along on `identifiers`.
+ *
+ * The id is deliberately not issuer-qualified — no synthetic
+ * composite. The namespace is already on the context (`issuer`) and
+ * on the identifier (`iss`); a consumer that needs a cross-issuer
+ * key builds it from the `iss_sub` pair, which RFC 9493 §3.2.3
+ * defines as jointly identifying the subject.
+ */
+function issSubEntity(type: EntityType, iss: string, sub: string): Entity {
+  return {
+    type,
+    id: sub,
+    identifiers: [{ format: 'iss_sub', iss, sub }],
+  }
+}
+
+/** A human subject, identified within an issuer's namespace. */
+export function userEntity(iss: string, sub: string): Entity {
+  return issSubEntity('user', iss, sub)
+}
+
+/**
+ * An OAuth client, as an agent — a non-human actor named by its
+ * `client_id` within the issuer's namespace. `iss_sub` is used one
+ * step off-label — RFC 9493 defines it over the `iss`/`sub` *claims*,
+ * and this is the issuer's `client_id` namespace — but a client id is
+ * only meaningful within its issuer, and in the client-credentials
+ * case `sub === client_id` makes the reading literal (RFC 9068 §2.1).
+ */
+export function clientEntity(iss: string, clientId: string): Entity {
+  return issSubEntity('agent', iss, clientId)
+}
+
+/**
+ * An autonomous agent. The AAuth agent identifier
+ * (`aauth:local@domain`) is globally unique on its own — the domain
+ * names the vouching provider — and stable across the agent's key
+ * rotations, so it is the id verbatim. Never decomposed: §Agent
+ * Identifiers forbids parsing `local` for protocol decisions, and
+ * the local part alone collides across providers.
+ */
+export function agentEntity(agentId: string): Entity {
+  return {
+    type: 'agent',
+    id: agentId,
+    identifiers: [{ format: 'aauth', uri: agentId }],
+  }
+}

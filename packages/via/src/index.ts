@@ -1,10 +1,8 @@
-export {
-  via,
-  type AuthContext,
-  type Entity,
-  type EntityType,
-  type SubjectIdentifier,
-  type ViaAAuthOptions,
-  type ViaOptions,
-  type ViaScheme,
-} from './via.js'
+export { via, type ViaOptions, type ViaScheme } from './via.js'
+export type {
+  AuthContext,
+  Entity,
+  EntityType,
+  SubjectIdentifier,
+} from './entity.js'
+export type { ViaAAuthOptions } from './aauth.js'

@@ -27,8 +27,8 @@ import {
   mintToken,
   signRequest,
 } from '../../aauth/test/harness.js'
-import { via } from '../src/via.js'
-import type { AuthContext, Entity, ViaOptions } from '../src/via.js'
+import { via } from '../src/index.js'
+import type { AuthContext, Entity, ViaOptions } from '../src/index.js'
 
 const ISSUER = 'https://id.example'
 const RESOURCE = 'https://api.example'
