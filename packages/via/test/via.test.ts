@@ -350,7 +350,7 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
   })
 
   // Dialects: issuers whose claims the RFC 9068 convention misreads.
-  // Detection and mapping live in src/dialects.ts; these drive them
+  // Detection and mapping live in src/tokens/at/; these drive them
   // through the full bearer path.
   describe('keycard dialect (detected by keycard_app_id)', () => {
     // The motivating case: an application subject whose `sub` is the
