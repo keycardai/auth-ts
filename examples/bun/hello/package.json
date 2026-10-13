@@ -1,0 +1,14 @@
+{
+  "name": "bun-hello-example",
+  "version": "0.0.0",
+  "description": "",
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "scripts": {
+    "start": "bun run server.ts"
+  },
+  "dependencies": {
+    "@keycardai/auth": "file:../../../packages/auth"
+  }
+}

@@ -1,0 +1,5 @@
+# The linked @keycardai/auth package declares its sibling workspace
+# packages as peers; they resolve through the monorepo root's
+# node_modules, so don't try to fetch them from the registry.
+[install]
+peer = false
