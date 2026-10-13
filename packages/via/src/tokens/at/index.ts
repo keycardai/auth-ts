@@ -66,7 +66,8 @@ export function toVerified(
   return {
     subject: dialect.toSubject(claims),
     context: {
-      ...dialect.toAuthContext(claims, token),
+      ...dialect.toAuthContext(claims),
+      token,
       ...(client !== undefined && { client }),
     },
   }

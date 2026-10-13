@@ -29,10 +29,11 @@ export type VerifiedJWTClaims = JWTClaims & {
  * in `toVerified` alone: a dialect may borrow any of them from
  * another by reference (`toClient: standard.toClient`) and every
  * combination composes correctly, because no derivation reaches into
- * a sibling. The cost of that independence is that `toAuthContext`
- * yields everything *except* the entities — `client` is merged in by
- * the assembler — so schemes go through `toVerified` rather than
- * calling a dialect's methods piecemeal.
+ * a sibling. Each is a pure claims interpreter — the presented token
+ * and the `client` entity are merged in by the assembler, so a
+ * dialect cannot misplace the one or transform the other — and the
+ * cost of that independence is that schemes go through `toVerified`
+ * rather than calling a dialect's methods piecemeal.
  */
 export type Dialect = {
   name: string
@@ -47,8 +48,8 @@ export type Dialect = {
   toClient(claims: VerifiedJWTClaims): Entity | undefined
   /**
    * The authentication artifact these claims carry — every field
-   * except the entities, which the assembler supplies from
-   * {@link Dialect.toSubject} and {@link Dialect.toClient}.
+   * except the entities and the presented token, which the assembler
+   * supplies.
    */
-  toAuthContext(claims: VerifiedJWTClaims, token: string): AuthContext
+  toAuthContext(claims: VerifiedJWTClaims): AuthContext
 }
