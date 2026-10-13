@@ -21,6 +21,8 @@ Install the package:
 npm install @keycardai/auth-via
 ```
 
+Protect your API or MCP with the configured AS and schemes.
+
 ```ts
 import { createAuth } from '@keycardai/auth-core';
 import { via } from '@keycardai/auth-via';
