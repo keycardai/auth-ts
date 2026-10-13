@@ -163,7 +163,7 @@ const DEFAULT_LIFETIME_SECONDS = 300;
  *   signer,
  *   issuer: 'https://api.example',
  *   person: personClaims,   // the person token this resource verified
- *   agentJkt: credential.jkt,
+ *   agentJkt: proof.jwkThumbprint,
  *   scope: ['data.read', 'data.write'],
  * })
  * ```

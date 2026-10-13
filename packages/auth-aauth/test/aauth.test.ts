@@ -22,6 +22,7 @@ import {
   mintToken,
   signRequest,
 } from "../../aauth/test/harness.js";
+import type { JwtProof } from "@keycardai/auth-signature";
 import { aauth } from "../src/aauth.js";
 import type { AAuthCredential } from "../src/aauth.js";
 
@@ -112,15 +113,17 @@ describe("agent identity access", () => {
   });
 
   it("hands the verified credential to verify, discriminated by token type", async () => {
-    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
+    const verify = vi.fn(async (c: AAuthCredential, _proof: JwtProof) => ({
+      subject: { id: c.claims.sub },
+    }));
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await agentToken() });
     await run(scheme({ verify }), request);
 
-    const credential = verify.mock.calls[0]![0];
+    const [credential, proof] = verify.mock.calls[0]!;
     expect(credential.type).toBe("agent");
     expect(credential.claims.sub).toBe("aauth:bot@ap.example");
     // The thumbprint of the key that actually signed the request.
-    expect(credential.jkt).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(proof.jwkThumbprint).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
   it("surfaces the subject downstream through the auth context", async () => {
