@@ -92,8 +92,10 @@ export type {
  *   in the type rather than required because an AAuth-only bundle
  *   has no OIDC issuer to name; `via` throws at construction if
  *   Bearer is on without one.
- * @property audience - Expected `aud` claim value. Rejects bearer
- *   tokens whose audience doesn't match.
+ * @property resource - This resource's own identifier — the audience
+ *   presented credentials must name. Required; see
+ *   `ViaOptions.resource` in `@keycardai/auth-via` for why it is
+ *   neither inferred nor optional.
  * @property schemes - Which schemes to enable, and how. Defaults to
  *   `{ bearer: true }` — the historical behaviour. See `ViaSchemes`
  *   in `@keycardai/auth-via`.
@@ -103,7 +105,7 @@ export type {
  */
 export type CreateAuthOptions = CoreCreateAuthOptions & {
   issuer?: string
-  audience?: string
+  resource: string
   schemes?: ViaSchemes
 }
 
@@ -184,7 +186,7 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext
 
   const schemes = via({
     ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
-    ...(options.audience !== undefined ? { audience: options.audience } : {}),
+    resource: options.resource,
     schemes: options.schemes ?? { bearer: true },
   })
 

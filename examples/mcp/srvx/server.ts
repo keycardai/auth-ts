@@ -6,7 +6,7 @@ process.loadEnvFile();
 
 const auth = createAuth({
   issuer: process.env["KEYCARD_ISSUER"],
-  audience: process.env["KEYCARD_CLIENT_ID"],
+  resource: process.env["KEYCARD_RESOURCE"],
 })
 
 const PLATONIC = [4, 6, 8, 12, 20];

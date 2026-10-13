@@ -36,7 +36,7 @@ async function challenged(options: CreateAuthOptions): Promise<Headers> {
 
 describe('scheme wiring', () => {
   it('defaults to Bearer alone', async () => {
-    const headers = await challenged({ issuer: ISSUER })
+    const headers = await challenged({ issuer: ISSUER, resource: RESOURCE })
     expect(headers.get('www-authenticate')).toMatch(/^Bearer/)
     expect(headers.has('aauth-requirement')).toBe(false)
   })
@@ -44,14 +44,15 @@ describe('scheme wiring', () => {
   it('wires both when asked, so one resource serves clients and agents', async () => {
     const headers = await challenged({
       issuer: ISSUER,
-      schemes: { bearer: true, aauth: { resource: RESOURCE } },
+      resource: RESOURCE,
+      schemes: { bearer: true, aauth: true },
     })
     expect(headers.get('www-authenticate')).toMatch(/^Bearer/)
     expect(headers.get('aauth-requirement')).toContain('agent-token')
   })
 
   it('serves AAuth alone, with no OIDC issuer to name', async () => {
-    const headers = await challenged({ schemes: { aauth: { resource: RESOURCE } } })
+    const headers = await challenged({ resource: RESOURCE, schemes: { aauth: true } })
     expect(headers.has('www-authenticate')).toBe(false)
     expect(headers.get('aauth-requirement')).toContain('agent-token')
   })
@@ -60,11 +61,11 @@ describe('scheme wiring', () => {
   // cannot authenticate anyone fails to start rather than failing
   // every request.
   it('throws when Bearer is enabled without an issuer', () => {
-    expect(() => createAuth({ schemes: { bearer: true } })).toThrow(/requires an `issuer`/)
+    expect(() => createAuth({ resource: RESOURCE, schemes: { bearer: true } })).toThrow(/requires an `issuer`/)
   })
 
   it('throws when every scheme is disabled', () => {
-    expect(() => createAuth({ issuer: ISSUER, schemes: { bearer: false } })).toThrow(
+    expect(() => createAuth({ issuer: ISSUER, resource: RESOURCE, schemes: { bearer: false } })).toThrow(
       /no schemes/,
     )
   })
@@ -107,7 +108,7 @@ describe('the authenticated request', () => {
   }
 
   const serving = () =>
-    createAuth({ schemes: { aauth: { resource: RESOURCE, accept: ['auth-token'] } } })
+    createAuth({ resource: RESOURCE, schemes: { aauth: { accept: ['auth-token'] } } })
 
   it('carries an Entity and an AuthContext through to the handler', async () => {
     const auth = serving()

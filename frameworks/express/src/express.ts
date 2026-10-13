@@ -143,7 +143,7 @@ export function authenticate<TSubject, TContext>(
  *
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
- *   audience: 'my-client-id',
+ *   resource: 'https://api.example',
  * })
  *
  * const app = express()

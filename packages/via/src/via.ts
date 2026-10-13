@@ -9,7 +9,7 @@
  * export default auth.authenticate(
  *   via({
  *     issuer: 'https://accounts.google.com',
- *     audience: 'my-client-id',
+ *     resource: 'https://api.example',
  *     schemes: { bearer: true },
  *   }),
  *   async (req) => Response.json(auth.subject()),
@@ -181,10 +181,10 @@ export type AuthContext = {
 export type ViaScheme = 'bearer' | 'aauth'
 
 /**
- * AAuth configuration. Every field but `resource` is optional, and
- * the defaults land on identity-only agent access — the mode that
- * replaces an API key and needs neither a person server nor an access
- * server.
+ * AAuth configuration. Every field is optional — the resource's own
+ * identifier comes from {@link ViaOptions.resource} — and the
+ * defaults land on identity-only agent access: the mode that replaces
+ * an API key and needs neither a person server nor an access server.
  *
  * These mirror `AAuthOptions` from `@keycardai/auth-aauth` minus
  * `verify`, which `via` owns: resolving a credential to an
@@ -193,17 +193,6 @@ export type ViaScheme = 'bearer' | 'aauth'
  * each field; the summaries here are deliberately short.
  */
 export type ViaAAuthOptions = {
-  /**
-   * This resource's own identifier, as a bare https origin — no port,
-   * path, or trailing slash. Every person and auth token must name it
-   * in `aud`.
-   *
-   * Required, and deliberately not inferred from the request: taking
-   * it from the `Host` header would let a caller behind a permissive
-   * proxy choose which audience we accept.
-   */
-  resource: string
-
   /**
    * Token types this resource honors. Defaults to `['agent-token']`.
    */
@@ -255,9 +244,9 @@ export type ViaAAuthOptions = {
 /**
  * Which schemes to instantiate, and how.
  *
- * A record rather than a list because the two schemes do not need the
- * same configuration — AAuth cannot be enabled without a `resource` —
- * and because "enabled or not" then reads literally at the call site:
+ * A record rather than a list because the schemes do not need the
+ * same configuration, and because "enabled or not" then reads
+ * literally at the call site:
  *
  * ```ts
  * schemes: { bearer: true, aauth: false }
@@ -271,13 +260,13 @@ export type ViaAAuthOptions = {
  *
  * @property bearer - Enable the JWKS-backed Bearer scheme. Requires
  *   {@link ViaOptions.issuer}.
- * @property aauth - Enable the AAuth scheme with this configuration,
- *   or `false` to disable it. There is no `true` form: AAuth has no
- *   usable default for `resource`.
+ * @property aauth - Enable the AAuth scheme: `true` for the
+ *   identity-only defaults, or a {@link ViaAAuthOptions} to
+ *   configure it.
  */
 export type ViaSchemes = {
   bearer?: boolean
-  aauth?: ViaAAuthOptions | false
+  aauth?: boolean | ViaAAuthOptions
 }
 
 /**
@@ -288,18 +277,22 @@ export type ViaSchemes = {
  *   (`${issuer}/.well-known/openid-configuration` → `jwks_uri`).
  *   Required when `bearer` is enabled; AAuth discovers issuer keys
  *   per token instead, so an AAuth-only `via` has no use for it.
- * @property audience - Expected `aud` claim value for bearer tokens;
- *   tokens whose audience doesn't match are rejected. Typically your
- *   OIDC `client_id` (for ID tokens) or the resource server
- *   identifier (for access tokens). AAuth takes its audience from
- *   {@link ViaAAuthOptions.resource}, which is mandatory, so this
- *   does not apply to it.
+ * @property resource - This resource's own identifier — the audience
+ *   presented credentials must name. One fact, enforced by every
+ *   scheme in its own vocabulary: bearer requires it of the token's
+ *   `aud` (RFC 9068 §4), AAuth of a person or auth token's `aud` and
+ *   as the basis of its challenges (§Server Identifiers: a bare https
+ *   origin — no port, path, or trailing slash). Required, twice over:
+ *   not inferred from the request, because `Host` behind a permissive
+ *   proxy would let the caller choose which audience we accept; and
+ *   not optional, because a resource that skips audience validation
+ *   accepts every token its issuer ever minted, for anyone.
  * @property schemes - Which schemes to instantiate. See
  *   {@link ViaSchemes}.
  */
 export type ViaOptions = {
   issuer?: string
-  audience?: string
+  resource: string
   schemes: ViaSchemes
 }
 
@@ -315,11 +308,8 @@ export type ViaOptions = {
  * auth.authenticate(
  *   via({
  *     issuer: 'https://id.example',
- *     audience: 'https://api.example',
- *     schemes: {
- *       bearer: true,
- *       aauth: { resource: 'https://api.example' },
- *     },
+ *     resource: 'https://api.example',
+ *     schemes: { bearer: true, aauth: true },
  *   }),
  *   handler,
  * )
@@ -348,17 +338,14 @@ export function via(
           )
         }
         schemes.push(
-          buildBearer({
-            issuer: options.issuer,
-            ...(options.audience !== undefined ? { audience: options.audience } : {}),
-          }),
+          buildBearer({ issuer: options.issuer, audience: options.resource }),
         )
         break
       }
       case 'aauth': {
         const config = options.schemes.aauth
         if (!config) break
-        schemes.push(buildAAuth(config))
+        schemes.push(buildAAuth(config === true ? {} : config, options.resource))
         break
       }
       default:
@@ -402,12 +389,12 @@ export function via(
  */
 function buildBearer(options: {
   issuer: string
-  audience?: string
+  audience: string
 }): Scheme<Entity, AuthContext> {
   const keyring = new JWKSOAuthKeyring()
   const verifier = new JWTVerifier(keyring, {
     issuers: options.issuer,
-    ...(options.audience !== undefined ? { audiences: options.audience } : {}),
+    audiences: options.audience,
   })
 
   return bearer<Entity, AuthContext>({
@@ -450,14 +437,19 @@ type VerifiedAccessClaims = JWTClaims & {
  * Constructs the AAuth scheme, mapping verified credentials onto
  * via's `Entity` / `AuthContext` pair.
  *
- * Everything in `config` is forwarded verbatim; only `verify` is
- * supplied here. The scheme itself decides whether a credential is
+ * Everything in `config` is forwarded verbatim; `via` supplies only
+ * `resource` (the factory-level fact every scheme enforces) and
+ * `verify`. The scheme itself decides whether a credential is
  * trustworthy — signature, issuer keys, audience, claim rules — so by
  * the time this callback runs the question is purely one of mapping.
  */
-function buildAAuth(config: ViaAAuthOptions): Scheme<Entity, AuthContext> {
+function buildAAuth(
+  config: ViaAAuthOptions,
+  resource: string,
+): Scheme<Entity, AuthContext> {
   return aauth<Entity, AuthContext>({
     ...config,
+    resource,
     verify: async (credential) => ({
       subject: toAAuthEntity(credential),
       context: toAAuthContext(credential),

@@ -51,7 +51,7 @@ import type { Middleware as H3Middleware } from "h3";
  *
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
- *   audience: 'my-client-id',
+ *   resource: 'https://api.example',
  * })
  *
  * const app = new H3()

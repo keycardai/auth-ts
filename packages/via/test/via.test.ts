@@ -74,7 +74,8 @@ describe('scheme selection', () => {
   it('instantiates only the schemes that are enabled', async () => {
     const schemes = via({
       issuer: ISSUER,
-      schemes: { bearer: true, aauth: { resource: RESOURCE } },
+      resource: RESOURCE,
+      schemes: { bearer: true, aauth: true },
     })
     expect(await kinds(schemes)).toEqual(['bearer', 'aauth'])
   })
@@ -85,33 +86,34 @@ describe('scheme selection', () => {
   it('preserves declaration order', async () => {
     const schemes = via({
       issuer: ISSUER,
-      schemes: { aauth: { resource: RESOURCE }, bearer: true },
+      resource: RESOURCE,
+      schemes: { aauth: true, bearer: true },
     })
     expect(await kinds(schemes)).toEqual(['aauth', 'bearer'])
   })
 
   it('treats `false` and omission alike as disabled', async () => {
-    const off = via({ issuer: ISSUER, schemes: { bearer: true, aauth: false } })
-    const absent = via({ issuer: ISSUER, schemes: { bearer: true } })
+    const off = via({ issuer: ISSUER, resource: RESOURCE, schemes: { bearer: true, aauth: false } })
+    const absent = via({ issuer: ISSUER, resource: RESOURCE, schemes: { bearer: true } })
     expect(await kinds(off)).toEqual(['bearer'])
     expect(await kinds(absent)).toEqual(['bearer'])
   })
 
   it('needs no issuer when only AAuth is enabled', async () => {
-    const schemes = via({ schemes: { aauth: { resource: RESOURCE } } })
+    const schemes = via({ resource: RESOURCE, schemes: { aauth: true } })
     expect(await kinds(schemes)).toEqual(['aauth'])
   })
 
   // A startup failure, not a per-request one: a resource whose auth
   // cannot work should not come up.
   it('refuses to build Bearer without an issuer', () => {
-    expect(() => via({ schemes: { bearer: true } })).toThrow(/requires an `issuer`/)
+    expect(() => via({ resource: RESOURCE, schemes: { bearer: true } })).toThrow(/requires an `issuer`/)
   })
 
   it('refuses a configuration that enables nothing', () => {
-    expect(() => via({ issuer: ISSUER, schemes: {} })).toThrow(/no schemes/)
+    expect(() => via({ issuer: ISSUER, resource: RESOURCE, schemes: {} })).toThrow(/no schemes/)
     expect(() =>
-      via({ issuer: ISSUER, schemes: { bearer: false, aauth: false } }),
+      via({ issuer: ISSUER, resource: RESOURCE, schemes: { bearer: false, aauth: false } }),
     ).toThrow(/no schemes/)
   })
 })
@@ -165,7 +167,8 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     const token = await agentToken()
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token })
     const { status, subject, context } = await resolve(request, {
-      schemes: { aauth: { resource: RESOURCE } },
+      resource: RESOURCE,
+      schemes: { aauth: true },
     })
 
     expect(status).toBe(200)
@@ -188,12 +191,12 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
   })
 
   // §Person Token Verification: `sub` is unique only within its
-  // issuer, so the id has to carry both halves or it is unsafe to key
-  // records by.
-  it('resolves a person token to a user Entity keyed by (issuer, sub)', async () => {
+  // issuer, so the `iss_sub` identifier carries both halves.
+  it('resolves a person token to a user Entity with an iss_sub identifier', async () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await personToken() })
     const { status, subject, context } = await resolve(request, {
-      schemes: { aauth: { resource: RESOURCE, accept: ['person-token'] } },
+      resource: RESOURCE,
+      schemes: { aauth: { accept: ['person-token'] } },
     })
 
     expect(status).toBe(200)
@@ -214,7 +217,8 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     const token = await authToken(as, { scope: 'data.read data.write' })
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token })
     const { status, subject, context } = await resolve(request, {
-      schemes: { aauth: { resource: RESOURCE, accept: ['auth-token'] } },
+      resource: RESOURCE,
+      schemes: { aauth: { accept: ['auth-token'] } },
     })
 
     expect(status).toBe(200)
@@ -232,8 +236,6 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
 })
 
 describe('Bearer credentials map onto Entity and AuthContext', () => {
-  const AUDIENCE = RESOURCE
-
   let idp: Issuer
   let restoreIdp: () => void
 
@@ -269,14 +271,14 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
   afterEach(() => restoreIdp())
 
   const accessToken = (claims: Record<string, unknown>) =>
-    mintToken(idp, { typ: 'at+jwt', claims: { aud: AUDIENCE, ...claims } })
+    mintToken(idp, { typ: 'at+jwt', claims: { aud: RESOURCE, ...claims } })
 
   const bearerRequest = (token: string) =>
     new Request(URL_UNDER_TEST, { headers: { authorization: `Bearer ${token}` } })
 
   const options: ViaOptions = {
     issuer: ISSUER,
-    audience: AUDIENCE,
+    resource: RESOURCE,
     schemes: { bearer: true },
   }
 
@@ -301,6 +303,21 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     })
     expect(context?.issuer).toBe(ISSUER)
     expect(context?.expiresAt).toBeInstanceOf(Date)
+  })
+
+  // RFC 9068 §4: audience validation is not optional, and `resource`
+  // being required is what makes the unvalidated configuration
+  // unrepresentable. A token from the right issuer minted for a
+  // different resource must not authenticate here.
+  it('rejects a token whose audience names a different resource', async () => {
+    const token = await mintToken(idp, {
+      typ: 'at+jwt',
+      claims: { aud: 'https://other.example', sub: 'user-7', client_id: 'client-1' },
+    })
+    const { status, subject } = await resolve(bearerRequest(token), options)
+
+    expect(status).toBe(401)
+    expect(subject).toBeUndefined()
   })
 
   // RFC 9068 §2.1: `sub === client_id` marks a client acting on its
