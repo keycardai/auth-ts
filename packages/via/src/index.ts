@@ -7,5 +7,4 @@ export {
   type ViaAAuthOptions,
   type ViaOptions,
   type ViaScheme,
-  type ViaSchemes,
 } from './via.js'

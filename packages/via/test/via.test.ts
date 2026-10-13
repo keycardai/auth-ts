@@ -75,7 +75,7 @@ describe('scheme selection', () => {
     const schemes = via({
       issuer: ISSUER,
       resource: RESOURCE,
-      schemes: { bearer: true, aauth: true },
+      schemes: ['bearer', 'aauth'],
     })
     expect(await kinds(schemes)).toEqual(['bearer', 'aauth'])
   })
@@ -87,34 +87,44 @@ describe('scheme selection', () => {
     const schemes = via({
       issuer: ISSUER,
       resource: RESOURCE,
-      schemes: { aauth: true, bearer: true },
+      schemes: ['aauth', 'bearer'],
     })
     expect(await kinds(schemes)).toEqual(['aauth', 'bearer'])
   })
 
-  it('treats `false` and omission alike as disabled', async () => {
-    const off = via({ issuer: ISSUER, resource: RESOURCE, schemes: { bearer: true, aauth: false } })
-    const absent = via({ issuer: ISSUER, resource: RESOURCE, schemes: { bearer: true } })
-    expect(await kinds(off)).toEqual(['bearer'])
-    expect(await kinds(absent)).toEqual(['bearer'])
+  it('refuses a scheme named twice', () => {
+    expect(() =>
+      via({ issuer: ISSUER, resource: RESOURCE, schemes: ['bearer', 'bearer'] }),
+    ).toThrow(/twice/)
+  })
+
+  // Dangling configuration reads as intent — the caller expects AAuth
+  // to be on, and silently ignoring the options would make presence
+  // and absence of the scheme look alike.
+  it('refuses aauth options when aauth is not enabled', () => {
+    expect(() =>
+      via({
+        issuer: ISSUER,
+        resource: RESOURCE,
+        schemes: ['bearer'],
+        aauth: { accept: ['auth-token'] },
+      }),
+    ).toThrow(/does not name 'aauth'/)
   })
 
   it('needs no issuer when only AAuth is enabled', async () => {
-    const schemes = via({ resource: RESOURCE, schemes: { aauth: true } })
+    const schemes = via({ resource: RESOURCE, schemes: ['aauth'] })
     expect(await kinds(schemes)).toEqual(['aauth'])
   })
 
   // A startup failure, not a per-request one: a resource whose auth
   // cannot work should not come up.
   it('refuses to build Bearer without an issuer', () => {
-    expect(() => via({ resource: RESOURCE, schemes: { bearer: true } })).toThrow(/requires an `issuer`/)
+    expect(() => via({ resource: RESOURCE, schemes: ['bearer'] })).toThrow(/requires an `issuer`/)
   })
 
   it('refuses a configuration that enables nothing', () => {
-    expect(() => via({ issuer: ISSUER, resource: RESOURCE, schemes: {} })).toThrow(/no schemes/)
-    expect(() =>
-      via({ issuer: ISSUER, resource: RESOURCE, schemes: { bearer: false, aauth: false } }),
-    ).toThrow(/no schemes/)
+    expect(() => via({ issuer: ISSUER, resource: RESOURCE, schemes: [] })).toThrow(/no schemes/)
   })
 })
 
@@ -168,7 +178,7 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token })
     const { status, subject, context } = await resolve(request, {
       resource: RESOURCE,
-      schemes: { aauth: true },
+      schemes: ['aauth'],
     })
 
     expect(status).toBe(200)
@@ -196,7 +206,8 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await personToken() })
     const { status, subject, context } = await resolve(request, {
       resource: RESOURCE,
-      schemes: { aauth: { accept: ['person-token'] } },
+      schemes: ['aauth'],
+      aauth: { accept: ['person-token'] },
     })
 
     expect(status).toBe(200)
@@ -218,7 +229,8 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token })
     const { status, subject, context } = await resolve(request, {
       resource: RESOURCE,
-      schemes: { aauth: { accept: ['auth-token'] } },
+      schemes: ['aauth'],
+      aauth: { accept: ['auth-token'] },
     })
 
     expect(status).toBe(200)
@@ -279,7 +291,7 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
   const options: ViaOptions = {
     issuer: ISSUER,
     resource: RESOURCE,
-    schemes: { bearer: true },
+    schemes: ['bearer'],
   }
 
   it('resolves a delegated-user token to a user Entity', async () => {

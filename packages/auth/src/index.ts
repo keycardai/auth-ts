@@ -7,10 +7,10 @@
  * `authenticate(handler)` is pre-wired with a JWKS-backed Bearer
  * scheme.
  *
- * `schemes` opts in or out of each one. It defaults to
- * `{ bearer: true }`, so the zero-config path is unchanged; an
- * AAuth-serving resource names it explicitly, and a resource that
- * speaks only AAuth turns Bearer off and needs no `issuer` at all.
+ * `schemes` names which to enable, in challenge order. It defaults
+ * to `['bearer']`, so the zero-config path is unchanged; a resource
+ * that speaks only AAuth names `['aauth']` and needs no `issuer` at
+ * all.
  *
  * If your setup needs anything beyond this (multiple issuers, custom
  * scheme implementations, Basic alongside Bearer, non-OIDC JWKS
@@ -23,7 +23,7 @@
  *
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
- *   audience: 'my-client-id',
+ *   resource: 'https://api.example',
  * })
  *
  * export default auth.authenticate(async (req) =>
@@ -35,11 +35,8 @@
  * ```ts
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
- *   audience: 'https://api.example',
- *   schemes: {
- *     bearer: true,
- *     aauth: { resource: 'https://api.example' },
- *   },
+ *   resource: 'https://api.example',
+ *   schemes: ['bearer', 'aauth'],
  * })
  * ```
  */
@@ -51,7 +48,12 @@ import type {
   Scheme,
 } from '@keycardai/auth-core'
 import { via } from '@keycardai/auth-via'
-import type { AuthContext, Entity, ViaSchemes } from '@keycardai/auth-via'
+import type {
+  AuthContext,
+  Entity,
+  ViaAAuthOptions,
+  ViaScheme,
+} from '@keycardai/auth-via'
 
 // Errors and the structural type-guard travel with the bundle — these
 // are the pieces users interact with in their route handlers. Anyone
@@ -78,7 +80,7 @@ export type {
   EntityType,
   SubjectIdentifier,
   ViaAAuthOptions,
-  ViaSchemes,
+  ViaScheme,
 } from '@keycardai/auth-via'
 
 /**
@@ -96,9 +98,12 @@ export type {
  *   presented credentials must name. Required; see
  *   `ViaOptions.resource` in `@keycardai/auth-via` for why it is
  *   neither inferred nor optional.
- * @property schemes - Which schemes to enable, and how. Defaults to
- *   `{ bearer: true }` — the historical behaviour. See `ViaSchemes`
- *   in `@keycardai/auth-via`.
+ * @property schemes - Which schemes to enable, by name and in
+ *   challenge order. Defaults to `['bearer']` — the historical
+ *   behaviour.
+ * @property aauth - AAuth-specific configuration, applied when
+ *   `schemes` names `'aauth'`. See `ViaAAuthOptions` in
+ *   `@keycardai/auth-via`.
  * @property onError - Inherited from core. Fires when a scheme
  *   throws unexpectedly (5xx or non-`AuthError`). Defaults to
  *   `console.error`.
@@ -106,7 +111,8 @@ export type {
 export type CreateAuthOptions = CoreCreateAuthOptions & {
   issuer?: string
   resource: string
-  schemes?: ViaSchemes
+  schemes?: readonly ViaScheme[]
+  aauth?: ViaAAuthOptions
 }
 
 /**
@@ -187,7 +193,8 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext
   const schemes = via({
     ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
     resource: options.resource,
-    schemes: options.schemes ?? { bearer: true },
+    schemes: options.schemes ?? ['bearer'],
+    ...(options.aauth !== undefined ? { aauth: options.aauth } : {}),
   })
 
   return {

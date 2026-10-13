@@ -10,7 +10,7 @@
  *   via({
  *     issuer: 'https://accounts.google.com',
  *     resource: 'https://api.example',
- *     schemes: { bearer: true },
+ *     schemes: ['bearer'],
  *   }),
  *   async (req) => Response.json(auth.subject()),
  * )
@@ -242,35 +242,12 @@ export type ViaAAuthOptions = {
 }
 
 /**
- * Which schemes to instantiate, and how.
- *
- * A record rather than a list because the schemes do not need the
- * same configuration, and because "enabled or not" then reads
- * literally at the call site:
- *
- * ```ts
- * schemes: { bearer: true, aauth: false }
- * ```
- *
- * Declaration order is preserved. It matters twice: the core
- * middleware tries schemes in order and the first to authenticate
- * wins, and the aggregated `WWW-Authenticate` header lists each
- * scheme's challenge in the same order, which is what a client reads
- * to decide what to present next.
- *
- * @property bearer - Enable the JWKS-backed Bearer scheme. Requires
- *   {@link ViaOptions.issuer}.
- * @property aauth - Enable the AAuth scheme: `true` for the
- *   identity-only defaults, or a {@link ViaAAuthOptions} to
- *   configure it.
- */
-export type ViaSchemes = {
-  bearer?: boolean
-  aauth?: boolean | ViaAAuthOptions
-}
-
-/**
  * Options for the `via` factory.
+ *
+ * Configuration that several schemes enforce — `issuer`, `resource` —
+ * is stated once here, shared. A scheme that needs more than the
+ * shared facts takes it through a same-named property (`aauth`
+ * today); enabling stays in `schemes` either way.
  *
  * @property issuer - The OIDC issuer URL. The factory resolves the
  *   JWKS endpoint via OIDC discovery
@@ -287,13 +264,21 @@ export type ViaSchemes = {
  *   proxy would let the caller choose which audience we accept; and
  *   not optional, because a resource that skips audience validation
  *   accepts every token its issuer ever minted, for anyone.
- * @property schemes - Which schemes to instantiate. See
- *   {@link ViaSchemes}.
+ * @property schemes - Which schemes to instantiate, by name. Order
+ *   matters twice: the core middleware tries schemes in order and the
+ *   first to authenticate wins, and the aggregated `WWW-Authenticate`
+ *   header lists each scheme's challenge in the same order, which is
+ *   what a client reads to decide what to present next.
+ * @property aauth - AAuth-specific configuration, applied when
+ *   `schemes` names `'aauth'`. Omit it for the identity-only
+ *   defaults. Providing it without enabling the scheme is a
+ *   misconfiguration and throws.
  */
 export type ViaOptions = {
   issuer?: string
   resource: string
-  schemes: ViaSchemes
+  schemes: readonly ViaScheme[]
+  aauth?: ViaAAuthOptions
 }
 
 /**
@@ -309,29 +294,47 @@ export type ViaOptions = {
  *   via({
  *     issuer: 'https://id.example',
  *     resource: 'https://api.example',
- *     schemes: { bearer: true, aauth: true },
+ *     schemes: ['bearer', 'aauth'],
  *   }),
  *   handler,
  * )
  * ```
  *
  * @throws Error when the configuration cannot produce a working
- *   scheme — no scheme enabled, or `bearer` without an `issuer`.
- *   These are startup misconfigurations, so they fail at
+ *   scheme — an empty `schemes`, a scheme named twice, `bearer`
+ *   without an `issuer`, or scheme options for a scheme that is not
+ *   enabled. These are startup misconfigurations, so they fail at
  *   construction rather than on the first request.
  */
 export function via(
   options: ViaOptions,
 ): readonly Scheme<Entity, AuthContext>[] {
+  if (options.schemes.length === 0) {
+    // An empty scheme list is not a permissive configuration — the
+    // middleware would reject every request with a challenge naming
+    // nothing, which no client can act on. Far more likely the caller
+    // disabled everything by accident.
+    throw new Error('@keycardai/auth-via: `schemes` enabled no schemes')
+  }
+  if (new Set(options.schemes).size !== options.schemes.length) {
+    // A duplicate would mount the same scheme twice: tried twice per
+    // request, challenged twice per refusal. Nobody means that.
+    throw new Error('@keycardai/auth-via: `schemes` names a scheme twice')
+  }
+  if (options.aauth !== undefined && !options.schemes.includes('aauth')) {
+    // Dangling configuration reads as intent: the caller expects AAuth
+    // to be on. Silently ignoring it would be the quiet version of the
+    // audience hole — config whose absence and presence look alike.
+    throw new Error(
+      "@keycardai/auth-via: `aauth` options were provided but `schemes` does not name 'aauth'",
+    )
+  }
+
   const schemes: Scheme<Entity, AuthContext>[] = []
 
-  // Iterate the caller's keys, not a fixed list, so declaration order
-  // survives into the scheme array — and so into both the middleware's
-  // try order and the aggregated challenge.
-  for (const name of Object.keys(options.schemes) as ViaScheme[]) {
+  for (const name of options.schemes) {
     switch (name) {
       case 'bearer': {
-        if (!options.schemes.bearer) break
         if (options.issuer === undefined) {
           throw new Error(
             '@keycardai/auth-via: the bearer scheme requires an `issuer`',
@@ -342,24 +345,13 @@ export function via(
         )
         break
       }
-      case 'aauth': {
-        const config = options.schemes.aauth
-        if (!config) break
-        schemes.push(buildAAuth(config === true ? {} : config, options.resource))
+      case 'aauth':
+        schemes.push(buildAAuth(options.aauth ?? {}, options.resource))
         break
-      }
       default:
         name satisfies never
         throw new Error(`@keycardai/auth-via: unknown scheme '${String(name)}'`)
     }
-  }
-
-  if (schemes.length === 0) {
-    // An empty scheme list is not a permissive configuration — the
-    // middleware would reject every request with a challenge naming
-    // nothing, which no client can act on. Far more likely the caller
-    // disabled everything by accident.
-    throw new Error('@keycardai/auth-via: `schemes` enabled no schemes')
   }
 
   return schemes
