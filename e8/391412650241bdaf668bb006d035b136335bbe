@@ -1,0 +1,20 @@
+examples/bun/hello/server.ts
+  s_4ab61c301bed27::t_22604e7c22374c 3-4
+  s_4ab61c301bed27::t_ebebd65688d97c 18,23,30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e8391412650241bdaf668bb006d035b136335bbe",
+  "prompts": {},
+  "sessions": {
+    "s_4ab61c301bed27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e32131b-0c1d-4b00-a5ec-24323ab95b1d",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
