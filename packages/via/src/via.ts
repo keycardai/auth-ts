@@ -84,16 +84,41 @@ import { JWKSOAuthKeyring } from '@keycardai/oauth/keyring'
 export type EntityType = 'user' | 'application' | 'agent'
 
 /**
+ * A Subject Identifier (RFC 9493) — a structured, format-tagged
+ * identifier for an {@link Entity}.
+ *
+ * - `iss_sub` (RFC 9493 §3.2.3) identifies a subject within an
+ *   issuer's namespace. The pair is the identifier: the same `sub`
+ *   from a different `iss` is a different subject.
+ * - `aauth` identifies an agent by its AAuth agent identifier
+ *   (`aauth:local@domain`), which is globally unique on its own —
+ *   the domain names the vouching provider. The member is `uri`,
+ *   matching RFC 9493's `account` format (§3.2.1), since an agent
+ *   identifier is a URI. Not yet in the IANA Security Event Subject
+ *   Identifier Formats registry; registration is AAuth's problem,
+ *   not this package's.
+ */
+export type SubjectIdentifier =
+  | { format: 'iss_sub'; iss: string; sub: string }
+  | { format: 'aauth'; uri: string }
+
+/**
  * The authenticated principal — who this request is for.
  *
- * Deliberately minimal: just a `type` discriminator and an opaque
- * `id`. Anything scheme-specific (email, service metadata, granted
- * roles) lives on {@link AuthContext} — either on a normalized field
- * or reachable via `context.raw`.
+ * `id` is an opaque, collision-safe key: derived from the primary
+ * identifier by one rule regardless of scheme (`iss_sub` →
+ * `${iss}#${sub}`, `aauth` → the agent URI), so records keyed by it
+ * cannot collide across issuers. Treat it as opaque; `identifiers`
+ * is the structured form for anything that needs the parts.
+ *
+ * Anything scheme-specific beyond identity (email, service metadata,
+ * granted roles) lives on {@link AuthContext} — either on a
+ * normalized field or reachable via `context.raw`.
  */
 export type Entity = {
   readonly type: EntityType
   readonly id: string
+  readonly identifiers: readonly SubjectIdentifier[]
 }
 
 /**
@@ -106,14 +131,19 @@ export type Entity = {
  *   after the OAuth 2.0 `scope` parameter (RFC 6749 §3.3) but
  *   normalized to a native array of individual tokens. Always empty
  *   for an AAuth agent or person token: neither carries authorization.
- * @property clientId - The client (application) associated with this
- *   authentication, when applicable. For AAuth this is the calling
- *   agent's identifier, which is knowable only when the token names
- *   it — see {@link toAAuthContext}.
+ * @property client - The client the subject acts through: the OAuth
+ *   client for bearer (always present — RFC 9068 §2.2 makes
+ *   `client_id` mandatory), the calling agent for an AAuth agent
+ *   token. Equals the subject when the client acts on its own behalf
+ *   (client-credentials, agent identity access). Absent for AAuth
+ *   person and auth tokens by design: AAuth keeps the agent
+ *   identifier out of them — it is the same at every resource and
+ *   would correlate the person across all of them.
  * @property issuer - The identity provider that vouches for this
  *   authentication.
  * @property audience - The intended recipient(s) — the resource
- *   server(s) this authentication is valid for.
+ *   server(s) this authentication is valid for. Normalized to an
+ *   array, like `scope`.
  * @property expiresAt - When this authentication expires. Absent for
  *   non-expiring authentications.
  * @property token - The presented credential's compact serialization,
@@ -132,9 +162,9 @@ export type Entity = {
  */
 export type AuthContext = {
   scope: readonly string[]
-  clientId?: string
+  client?: Entity
   issuer: string
-  audience: string | readonly string[]
+  audience: readonly string[]
   expiresAt?: Date
   token?: string
   raw: unknown
@@ -380,9 +410,14 @@ function buildBearer(options: {
 
   return bearer<Entity, AuthContext>({
     verify: async (token) => {
-      let claims: JWTClaims
+      let claims: VerifiedAccessClaims
       try {
-        claims = await verifier.verify(token)
+        // The cast is the verifier's postcondition: RFC 9068 §2.2
+        // claims are required, and `verify` rejects tokens missing
+        // any of them. Narrowing once here is what lets the mapping
+        // functions below avoid fallbacks for states that cannot
+        // occur.
+        claims = (await verifier.verify(token)) as VerifiedAccessClaims
       } catch (err) {
         if (err instanceof InvalidTokenError) {
           throw new UnauthorizedError(err.message, { code: 'invalid_token' })
@@ -395,6 +430,18 @@ function buildBearer(options: {
       }
     },
   })
+}
+
+/**
+ * `JWTClaims` after `JWTVerifier.verify` has enforced RFC 9068 §2.2:
+ * the claims the type marks optional but the verifier requires.
+ */
+type VerifiedAccessClaims = JWTClaims & {
+  iss: string
+  sub: string
+  aud: string | string[]
+  exp: number
+  client_id: string
 }
 
 /**
@@ -417,69 +464,108 @@ function buildAAuth(config: ViaAAuthOptions): Scheme<Entity, AuthContext> {
 }
 
 /**
+ * The single {@link Entity} construction rule, shared by every scheme
+ * mapping below so the subject shape cannot drift between schemes:
+ * the id is derived from the entity's primary identifier, and the
+ * identifier itself rides along in structured form.
+ *
+ * The id is the `(iss, sub)` pair joined by `#`, never `sub` alone:
+ * a subject identifier is unique only within its issuer (RFC 9493
+ * §3.2.3; AAuth §Person Token Verification), so two issuers may
+ * legitimately hand out the same string for different subjects.
+ * Keying records by `sub` alone is an account collision waiting to
+ * happen, and an id that cannot be safely used as a key is worse
+ * than no id. The `#` is unambiguous because an issuer is a bare
+ * https origin, which has no fragment.
+ */
+function issSubEntity(type: EntityType, iss: string, sub: string): Entity {
+  return {
+    type,
+    id: `${iss}#${sub}`,
+    identifiers: [{ format: 'iss_sub', iss, sub }],
+  }
+}
+
+/** A human subject, identified within an issuer's namespace. */
+function userEntity(iss: string, sub: string): Entity {
+  return issSubEntity('user', iss, sub)
+}
+
+/**
+ * A client acting as (or on behalf of) a subject. `iss_sub` is used
+ * one step off-label — RFC 9493 defines it over the `iss`/`sub`
+ * *claims*, and this is the issuer's `client_id` namespace — but a
+ * client id is only meaningful within its issuer, and in the
+ * client-credentials case `sub === client_id` makes the reading
+ * literal (RFC 9068 §2.1).
+ */
+function applicationEntity(iss: string, clientId: string): Entity {
+  return issSubEntity('application', iss, clientId)
+}
+
+/**
+ * An autonomous agent. The AAuth agent identifier
+ * (`aauth:local@domain`) is globally unique on its own — the domain
+ * names the vouching provider — and stable across the agent's key
+ * rotations, so it is the id verbatim. Never decomposed: §Agent
+ * Identifiers forbids parsing `local` for protocol decisions, and
+ * the local part alone collides across providers.
+ */
+function agentEntity(agentId: string): Entity {
+  return {
+    type: 'agent',
+    id: agentId,
+    identifiers: [{ format: 'aauth', uri: agentId }],
+  }
+}
+
+/**
  * Derive an {@link Entity} from an OAuth 2.0 access token's JWT
  * claims. RFC 9068 §2.1: when `sub === client_id`, the token was
  * issued to a client acting on its own behalf (client-credentials).
  * Otherwise `sub` identifies a delegated user.
  */
-function toEntity(claims: JWTClaims): Entity {
-  const clientId =
-    typeof claims.client_id === 'string' ? claims.client_id : undefined
-  const sub = claims.sub ?? ''
-  const kind: EntityType =
-    clientId !== undefined && sub === clientId ? 'application' : 'user'
-  return { type: kind, id: sub }
+function toEntity(claims: VerifiedAccessClaims): Entity {
+  return claims.sub === claims.client_id
+    ? applicationEntity(claims.iss, claims.client_id)
+    : userEntity(claims.iss, claims.sub)
 }
 
 /**
  * Derive an {@link AuthContext} from an OAuth 2.0 access token's JWT
- * claims. Normalizes `scope` / `exp` into idiomatic JS shapes
- * (space-split array, `Date`); carries the presented token on `token`;
- * stashes the raw claims on `raw` for callers who need scheme-specific
- * access.
+ * claims. Normalizes `scope` / `aud` / `exp` into idiomatic JS shapes
+ * (space-split array, array, `Date`); carries the presented token on
+ * `token`; stashes the raw claims on `raw` for callers who need
+ * scheme-specific access.
  */
-function toAuthContext(claims: JWTClaims, token: string): AuthContext {
+function toAuthContext(claims: VerifiedAccessClaims, token: string): AuthContext {
   const rawScope = typeof claims.scope === 'string' ? claims.scope : ''
-  const scope = rawScope.split(' ').filter(Boolean)
 
-  const context: AuthContext = {
-    scope,
-    issuer: claims.iss ?? '',
-    audience: claims.aud ?? '',
+  return {
+    scope: rawScope.split(' ').filter(Boolean),
+    client: applicationEntity(claims.iss, claims.client_id),
+    issuer: claims.iss,
+    audience: typeof claims.aud === 'string' ? [claims.aud] : claims.aud,
+    expiresAt: new Date(claims.exp * 1000),
     token,
     raw: claims,
   }
-  if (typeof claims.client_id === 'string') {
-    context.clientId = claims.client_id
-  }
-  if (typeof claims.exp === 'number') {
-    context.expiresAt = new Date(claims.exp * 1000)
-  }
-  return context
 }
 
 /**
  * Derive an {@link Entity} from a verified AAuth credential.
  *
- * An agent token names an agent, so it yields `type: 'agent'` with
- * the agent identifier — `aauth:local@domain`, stable across the
- * agent's key rotations — as the id.
- *
- * A person or auth token names a person, so it yields `type: 'user'`.
- * The id is the `(issuer, subject)` pair joined by `#`, never `sub`
- * alone: §Person Token Verification makes `sub` unique only within
- * its issuer, so two person servers may legitimately hand out the
- * same string for different people. Keying records by `sub` alone is
- * an account collision waiting to happen, and an id that cannot be
- * safely used as a key is worse than no id. The `#` is unambiguous
- * because an issuer is a bare https origin, which has no fragment.
+ * An agent token names an agent. A person or auth token names a
+ * person, whose identifier namespace is the *person server* — which
+ * for a four-party auth token is the `ps` claim, not the token's
+ * `iss` (the access server); `personIdentity` encodes that rule.
  */
 function toAAuthEntity(credential: AAuthCredential): Entity {
   if (credential.type === 'agent') {
-    return { type: 'agent', id: credential.claims.sub }
+    return agentEntity(credential.claims.sub)
   }
   const person = personIdentity(credential.claims)
-  return { type: 'user', id: `${person.issuer}#${person.subject}` }
+  return userEntity(person.issuer, person.subject)
 }
 
 /**
@@ -498,12 +584,13 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  *   single resource — but it was nonetheless accepted *here*, so
  *   naming this resource is more useful than an empty string and no
  *   less true.
- * - `clientId` carries the calling agent's identifier for an agent
- *   token, which is the only token that names one: AAuth deliberately
- *   keeps the agent identifier out of person and auth tokens — it is
- *   the same at every resource and so would correlate the person
- *   across all of them — so the field is absent there rather than
- *   guessed at.
+ * - `client` carries the calling agent for an agent token, which is
+ *   the only token that names one: AAuth deliberately keeps the agent
+ *   identifier out of person and auth tokens — it is the same at
+ *   every resource and so would correlate the person across all of
+ *   them — so the field is absent there rather than guessed at. For
+ *   an agent token the client *is* the subject, the same equality
+ *   bearer's client-credentials case has.
  *
  * `scope` is populated only from an auth token. Agent and person
  * tokens carry no authorization at all, and reporting anything but an
@@ -523,14 +610,14 @@ function toAAuthContext(
   const context: AuthContext = {
     scope,
     issuer: claims.iss,
-    audience: audienceOf(credential, resource),
+    audience: [audienceOf(credential, resource)],
     expiresAt: new Date(claims.exp * 1000),
     token: credential.token,
     raw: credential,
   }
 
   if (credential.type === 'agent') {
-    context.clientId = credential.claims.sub
+    context.client = agentEntity(credential.claims.sub)
   }
 
   return context

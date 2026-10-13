@@ -76,6 +76,7 @@ export type {
   AuthContext,
   Entity,
   EntityType,
+  SubjectIdentifier,
   ViaAAuthOptions,
   ViaSchemes,
 } from '@keycardai/auth-via'

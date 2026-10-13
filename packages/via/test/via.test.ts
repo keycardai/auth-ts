@@ -169,16 +169,22 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     })
 
     expect(status).toBe(200)
-    // The id is the agent identifier, stable across the agent's key
-    // rotations — and an Entity carries nothing else.
-    expect(subject).toEqual({ type: 'agent', id: 'aauth:bot@ap.example' })
+    // The id is the agent identifier verbatim — stable across the
+    // agent's key rotations, never decomposed into its local part —
+    // and the structured form rides on `identifiers`.
+    expect(subject).toEqual({
+      type: 'agent',
+      id: 'aauth:bot@ap.example',
+      identifiers: [{ format: 'aauth', uri: 'aauth:bot@ap.example' }],
+    })
     // The presented token, verbatim — what a delegation chain forwards.
     expect(context?.token).toBe(token)
     expect(context?.issuer).toBe(ap.url)
     // An agent token has no `aud`; the resource that accepted it is
     // the honest answer.
-    expect(context?.audience).toBe(RESOURCE)
-    expect(context?.clientId).toBe('aauth:bot@ap.example')
+    expect(context?.audience).toEqual([RESOURCE])
+    // An agent acts on its own behalf, so the client IS the subject.
+    expect(context?.client).toEqual(subject)
     // Identity, never authorization.
     expect(context?.scope).toEqual([])
     expect(context?.expiresAt).toBeInstanceOf(Date)
@@ -194,12 +200,15 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     })
 
     expect(status).toBe(200)
-    expect(subject?.type).toBe('user')
-    expect(subject?.id).toBe(`${ps.url}#person-42`)
+    expect(subject).toEqual({
+      type: 'user',
+      id: `${ps.url}#person-42`,
+      identifiers: [{ format: 'iss_sub', iss: ps.url, sub: 'person-42' }],
+    })
     expect(context?.scope).toEqual([])
     // AAuth keeps the agent identifier out of person and auth tokens,
     // so there is nothing to report.
-    expect(context?.clientId).toBeUndefined()
+    expect(context?.client).toBeUndefined()
   })
 
   it('resolves an auth token to a user Entity and surfaces its scope', async () => {
@@ -211,11 +220,15 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
 
     expect(status).toBe(200)
     // Four-party: the access server vouches, but the person belongs
-    // to the person server's namespace.
+    // to the person server's namespace — the identifier's `iss` is
+    // the `ps` claim, not the token's `iss`.
     expect(context?.issuer).toBe(as.url)
     expect(subject?.id).toBe(`${ps.url}#person-42`)
+    expect(subject?.identifiers).toEqual([
+      { format: 'iss_sub', iss: ps.url, sub: 'person-42' },
+    ])
     expect(context?.scope).toEqual(['data.read', 'data.write'])
-    expect(context?.audience).toBe(RESOURCE)
+    expect(context?.audience).toEqual([RESOURCE])
     expect(context?.token).toBe(token)
   })
 })
@@ -274,13 +287,24 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     const { status, subject, context } = await resolve(bearerRequest(token), options)
 
     expect(status).toBe(200)
-    expect(subject).toEqual({ type: 'user', id: 'user-7' })
+    // Issuer-qualified id, same rule as every other scheme: bare
+    // `sub` collides across issuers.
+    expect(subject).toEqual({
+      type: 'user',
+      id: `${ISSUER}#user-7`,
+      identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'user-7' }],
+    })
     // The presented token, verbatim — what a delegation chain forwards.
     expect(context?.token).toBe(token)
     expect(context?.scope).toEqual(['data.read'])
-    expect(context?.clientId).toBe('client-1')
+    // The client the user acts through, distinct from the subject.
+    expect(context?.client).toEqual({
+      type: 'application',
+      id: `${ISSUER}#client-1`,
+      identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'client-1' }],
+    })
     expect(context?.issuer).toBe(ISSUER)
-    expect(context?.audience).toBe(AUDIENCE)
+    expect(context?.audience).toEqual([AUDIENCE])
     expect(context?.expiresAt).toBeInstanceOf(Date)
   })
 
@@ -291,7 +315,13 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     const { status, subject, context } = await resolve(bearerRequest(token), options)
 
     expect(status).toBe(200)
-    expect(subject).toEqual({ type: 'application', id: 'client-1' })
+    expect(subject).toEqual({
+      type: 'application',
+      id: `${ISSUER}#client-1`,
+      identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'client-1' }],
+    })
+    // The client acts on its own behalf, so the client IS the subject.
+    expect(context?.client).toEqual(subject)
     expect(context?.token).toBe(token)
   })
 })
