@@ -1,6 +1,6 @@
 # @keycardai/auth-via
 
-[`@keycardai/auth-via`](./packages/via) composes all token-based authentication
+[`@keycardai/auth-via`](.) composes all token-based authentication
 schemes against a single authorization server (AS).
 
 This has the effect of delegating authentication and authorization from your
