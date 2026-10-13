@@ -26,8 +26,21 @@ Install the main `@keycardai/auth` package:
 npm install @keycardai/auth
 ```
 
-```
-TODO: Code example here
+```js
+import { createAuth } from '@keycardai/auth';
+
+const auth = createAuth({
+  issuer: process.env["KEYCARD_ISSUER"],
+  resource: process.env["KEYCARD_RESOURCE"],
+});
+
+Bun.serve({
+  port: 3000,
+  fetch: auth.authenticate((req) => {
+    const subject = auth.subject();
+    return new Response(`Hello, ${subject.name || subject.id}!`);
+  }),
+});
 ```
 
 ## Frameworks
