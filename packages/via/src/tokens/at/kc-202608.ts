@@ -1,6 +1,6 @@
 /**
- * The Keycard access-token dialect, `vnd.kc.at-202606` — vendor-tree
- * naming for Keycard's access-token claims as of the 2026-06
+ * The Keycard access-token dialect, `vnd.kc.at-202608` — vendor-tree
+ * naming for Keycard's access-token claims as of the 2026-08
  * revision. The file is named by the shorthand: the vendor tree and
  * `at` are implied by living in `tokens/at/`.
  */
@@ -29,8 +29,8 @@ import { standard } from './standard.js'
  * reference: this dialect has nothing to say about the client,
  * scope, or expiry.
  */
-export const keycard202606: Dialect = {
-  name: 'vnd.kc.at-202606',
+export const keycard202608: Dialect = {
+  name: 'vnd.kc.at-202608',
   detect: (claims) => typeof claims.keycard_app_id === 'string',
   toSubject(claims) {
     switch (claims.sub_profile) {

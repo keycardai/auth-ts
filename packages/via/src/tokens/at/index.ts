@@ -2,7 +2,7 @@
  * Access-token ("at") claims → `Entity` / `AuthContext`, with dialect
  * detection. One file per dialect, named for the token format it
  * reads: `standard.ts` is the spec-conventional reading, and vendor
- * files (`kc-202606.ts`, shorthand for `vnd.kc.at-202606` — the
+ * files (`kc-202608.ts`, shorthand for `vnd.kc.at-202608` — the
  * vendor tree and `at` are implied by this directory) each cover one
  * issuer family's deviation from it.
  *
@@ -27,7 +27,7 @@
 import type { AuthContext, Entity } from '../../entity.js'
 import type { Dialect, VerifiedJWTClaims } from './dialect.js'
 import { standard } from './standard.js'
-import { keycard202606 } from './kc-202606.js'
+import { keycard202608 } from './kc-202608.js'
 
 export type { Dialect, VerifiedJWTClaims } from './dialect.js'
 
@@ -37,7 +37,7 @@ export type { Dialect, VerifiedJWTClaims } from './dialect.js'
  * total — a dialect earlier in the list only ever needs to express
  * where it *differs* from the standard reading.
  */
-const DIALECTS: readonly Dialect[] = [keycard202606, standard]
+const DIALECTS: readonly Dialect[] = [keycard202608, standard]
 
 /**
  * Detect which dialect `claims` are in. Total: the standard dialect
