@@ -11,6 +11,10 @@ authorized as needed by resource-specific policy.
 
 ## Getting Started
 
+> [!TIP]
+> Most applications should use [`@keycardai/auth`](../packages/auth), which is
+> a higher-level wrapper around this package.
+
 Install the package:
 
 ```sh

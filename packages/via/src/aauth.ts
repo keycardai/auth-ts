@@ -64,6 +64,9 @@ export function buildAAuth(
  * `iss` (the access server); `personIdentity` encodes that rule.
  */
 function toAAuthEntity(credential: AAuthCredential): Entity {
+  console.log("VERIFIED AAUTH CREDENTIAL");
+  console.log(credential);
+
   if (credential.type === 'agent') {
     return agentEntity(credential.claims.sub)
   }
