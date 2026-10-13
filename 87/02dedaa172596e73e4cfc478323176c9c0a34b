@@ -1,0 +1,26 @@
+examples/bun/hello/bunfig.toml
+  s_4ab61c301bed27::t_202f312519600b 1-5
+examples/bun/hello/README.md
+  s_4ab61c301bed27::t_91d36d2384dc19 1
+examples/bun/hello/server.ts
+  s_4ab61c301bed27::t_caa7932ab0f160 1-28
+examples/bun/hello/package.json
+  s_4ab61c301bed27::t_eea5db6df961e1 12
+  s_4ab61c301bed27::t_4b8167de546a3e 1-11,13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8702dedaa172596e73e4cfc478323176c9c0a34b",
+  "prompts": {},
+  "sessions": {
+    "s_4ab61c301bed27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e32131b-0c1d-4b00-a5ec-24323ab95b1d",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
