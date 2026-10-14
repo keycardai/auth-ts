@@ -480,16 +480,24 @@ describe("capabilities", () => {
       token: await agentToken(),
       headers: { "aauth-capabilities": "interaction, payment" },
     });
-    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
+    const verify = vi.fn(
+      async (c: AAuthCredential, _proof: JwtProof, _capabilities: ReadonlySet<string>) => ({
+        subject: { id: c.claims.sub },
+      }),
+    );
     await run(scheme({ verify }), request);
-    expect([...verify.mock.calls[0]![0].capabilities]).toEqual(["interaction", "payment"]);
+    expect([...verify.mock.calls[0]![2]]).toEqual(["interaction", "payment"]);
   });
 
   it("assumes none when the header is absent", async () => {
     const request = await signRequest(URL_UNDER_TEST, { key: agent, token: await agentToken() });
-    const verify = vi.fn(async (c: AAuthCredential) => ({ subject: { id: c.claims.sub } }));
+    const verify = vi.fn(
+      async (c: AAuthCredential, _proof: JwtProof, _capabilities: ReadonlySet<string>) => ({
+        subject: { id: c.claims.sub },
+      }),
+    );
     await run(scheme({ verify }), request);
-    expect(verify.mock.calls[0]![0].capabilities.size).toBe(0);
+    expect(verify.mock.calls[0]![2].size).toBe(0);
   });
 });
 

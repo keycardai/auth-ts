@@ -49,7 +49,7 @@ export function buildAAuth(
   return aauth<Entity, AuthContext>({
     ...config,
     resource,
-    verify: async (credential, proof, token) => {
+    verify: async (credential, proof, _capabilities, token) => {
       const subject = toAAuthEntity(credential)
       const context = toAAuthContext(credential, proof, token)
       return { subject, context }
