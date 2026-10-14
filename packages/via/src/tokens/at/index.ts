@@ -75,6 +75,8 @@ export function toVerified(
     context: {
       ...dialect.toAuthContext(claims),
       ...mechanism,
+      // OAuth has no capability vocabulary, so nothing was declared.
+      capabilities: new Set<string>(),
       token,
       ...(client !== undefined && { client }),
     },

@@ -165,6 +165,12 @@ export type PossessionProof = {
  *   after the OAuth 2.0 `scope` parameter (RFC 6749 §3.3) but
  *   normalized to a native array of individual tokens. Always empty
  *   for an AAuth agent or person token: neither carries authorization.
+ * @property capabilities - Capabilities the calling agent declared
+ *   (`AAuth-Capabilities`). A declaration, not a grant: what the agent
+ *   says it can do, vouched for by nobody — never an input to an
+ *   authorization decision, unlike `scope`. Empty when the agent
+ *   declared none, or when the scheme has no capability vocabulary at
+ *   all (bearer).
  * @property expiresAt - When this authentication expires. Absent for
  *   non-expiring authentications.
  * @property token - The presented credential's compact serialization,
@@ -184,6 +190,7 @@ export type AuthContext = AuthMechanism & {
   issuer: string
   client?: Entity
   scope: readonly string[]
+  capabilities: ReadonlySet<string>
   expiresAt?: Date
   token?: string
 }

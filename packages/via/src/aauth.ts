@@ -49,9 +49,9 @@ export function buildAAuth(
   return aauth<Entity, AuthContext>({
     ...config,
     resource,
-    verify: async (credential, proof, _capabilities, token) => {
+    verify: async (credential, proof, capabilities, token) => {
       const subject = toAAuthEntity(credential)
-      const context = toAAuthContext(credential, proof, token)
+      const context = toAAuthContext(credential, proof, capabilities, token)
       return { subject, context }
     },
   })
@@ -75,9 +75,9 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
 
 /**
  * Derive an {@link AuthContext} from a verified AAuth credential and
- * the signature layer's possession proof.
+ * the presentation facts that arrived alongside it.
  *
- * Four mappings are worth stating outright:
+ * Several mappings are worth stating outright:
  *
  * - `protocol`/`scheme` are `('signature', 'jwt')` — the mechanism
  *   the request actually used: an RFC 9421 message signature whose
@@ -107,17 +107,22 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  * empty array for them would invite `requireScope` to pass on a
  * credential that grants nothing.
  *
+ * `capabilities` passes through verbatim: a declaration the scheme
+ * already parsed, carried for what it is — what the agent says it can
+ * do, vouched for by nobody.
+ *
  * The token's `aud` is deliberately not surfaced — the scheme already
  * enforced it against this resource's identifier, and an agent token
  * has none at all. The claims remain readable by decoding the
- * already-verified `context.token`; the verification artifacts beyond
- * them (`capabilities`, `session`) are deliberately not exposed
- * through via — a deployment that needs them wires
- * `@keycardai/auth-aauth` directly with its own `verify`.
+ * already-verified `context.token`; the one verification artifact
+ * beyond them (`session`) is deliberately not exposed through via — a
+ * deployment that needs it wires `@keycardai/auth-aauth` directly
+ * with its own `verify`.
  */
 function toAAuthContext(
   credential: AAuthCredential,
   proof: JwtProof,
+  capabilities: ReadonlySet<string>,
   token: string,
 ): AuthContext {
   const claims = credential.claims
@@ -132,6 +137,7 @@ function toAAuthContext(
     proof,
     issuer: claims.iss,
     scope,
+    capabilities,
     expiresAt: new Date(claims.exp * 1000),
     token,
   }

@@ -175,7 +175,11 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
 
   it('resolves an agent token to an agent Entity', async () => {
     const token = await agentToken()
-    const request = await signRequest(URL_UNDER_TEST, { key: agent, token })
+    const request = await signRequest(URL_UNDER_TEST, {
+      key: agent,
+      token,
+      headers: { 'aauth-capabilities': 'interaction, payment' },
+    })
     const { status, subject, context } = await resolve(request, {
       resource: RESOURCE,
       schemes: ['aauth'],
@@ -206,6 +210,8 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     expect(context?.client).toEqual(subject)
     // Identity, never authorization.
     expect(context?.scope).toEqual([])
+    // Declared, not granted — carried for what it is.
+    expect(context?.capabilities).toEqual(new Set(['interaction', 'payment']))
     expect(context?.expiresAt).toBeInstanceOf(Date)
   })
 
@@ -318,6 +324,8 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     expect(context?.scheme).toBe('bearer')
     // Bearer proves nothing about possession, so there is no proof.
     expect(context?.proof).toBeUndefined()
+    // OAuth has no capability vocabulary, so nothing was declared.
+    expect(context?.capabilities).toEqual(new Set())
     // The presented token, verbatim — what a delegation chain forwards.
     expect(context?.token).toBe(token)
     expect(context?.scope).toEqual(['data.read'])
