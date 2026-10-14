@@ -5,7 +5,7 @@ single authorization server (AS).
 
 This has the effect of delegating authentication and authorization from your
 APIs and MCPs (also known as resources) to the configured AS.  The AS prompts
-the user to sign in, obtains consent, and issues an access token.  This access
+the user to sign in, obtains consent, and issues an access token.  The access
 token is presented by an agent to your API or MCP, verified by this package, and
 authorized as needed by resource-specific policy.
 
