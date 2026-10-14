@@ -9,6 +9,7 @@ import { personIdentity } from '@keycardai/aauth'
 import { aauth } from '@keycardai/auth-aauth'
 import type { AAuthCredential, AAuthOptions } from '@keycardai/auth-aauth'
 import type { Scheme } from '@keycardai/auth-core'
+import type { JwtProof } from '@keycardai/auth-signature'
 import { agentEntity, userEntity } from './entity.js'
 import type { AuthContext, Entity } from './entity.js'
 
@@ -50,7 +51,7 @@ export function buildAAuth(
     resource,
     verify: async (credential, proof) => {
       const subject = toAAuthEntity(credential)
-      const context = toAAuthContext(credential)
+      const context = toAAuthContext(credential, proof)
       return { subject, context }
     },
   })
@@ -73,9 +74,10 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
 }
 
 /**
- * Derive an {@link AuthContext} from a verified AAuth credential.
+ * Derive an {@link AuthContext} from a verified AAuth credential and
+ * the signature layer's possession proof.
  *
- * Three mappings are worth stating outright:
+ * Four mappings are worth stating outright:
  *
  * - `protocol`/`scheme` are `('signature', 'jwt')` — the mechanism
  *   the request actually used: an RFC 9421 message signature whose
@@ -83,6 +85,9 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  *   AAuth is the trust profile on top of that mechanism, deliberately
  *   a scheme in neither registry, and which AAuth token was presented
  *   remains readable from the verified `token`'s `typ`.
+ * - `proof` is the signature layer's `JwtProof`, verbatim — via's
+ *   `PossessionProof` keeps the same structure deliberately, so the
+ *   mapping is a passthrough rather than a second vocabulary.
  * - `issuer` is the token's `iss` — the party that vouches for this
  *   authentication, which is the agent provider, person server, or
  *   access server depending on the token type. For a four-party auth
@@ -106,11 +111,11 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  * enforced it against this resource's identifier, and an agent token
  * has none at all. The claims remain readable by decoding the
  * already-verified `context.token`; the verification artifacts beyond
- * them (the signature proof, `capabilities`, `session`) are
- * deliberately not exposed through via — a deployment that needs
- * them wires `@keycardai/auth-aauth` directly with its own `verify`.
+ * them (`capabilities`, `session`) are deliberately not exposed
+ * through via — a deployment that needs them wires
+ * `@keycardai/auth-aauth` directly with its own `verify`.
  */
-function toAAuthContext(credential: AAuthCredential): AuthContext {
+function toAAuthContext(credential: AAuthCredential, proof: JwtProof): AuthContext {
   const claims = credential.claims
   const scope =
     credential.type === 'auth' && typeof claims.scope === 'string'
@@ -120,6 +125,7 @@ function toAAuthContext(credential: AAuthCredential): AuthContext {
   const context: AuthContext = {
     protocol: 'signature',
     scheme: 'jwt',
+    proof,
     issuer: claims.iss,
     scope,
     expiresAt: new Date(claims.exp * 1000),

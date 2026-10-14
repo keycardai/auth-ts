@@ -4,6 +4,7 @@ export type {
   AuthMechanism,
   Entity,
   EntityType,
+  PossessionProof,
   SubjectIdentifier,
 } from './entity.js'
 export type { ViaAAuthOptions } from './aauth.js'

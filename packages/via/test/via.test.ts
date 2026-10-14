@@ -195,6 +195,10 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
     // profile on top, a scheme in neither registry.
     expect(context?.protocol).toBe('signature')
     expect(context?.scheme).toBe('jwt')
+    // Possession: the key that actually signed this request.
+    expect(context?.proof?.jwkThumbprint).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(context?.proof?.publicKey).toMatchObject({ kty: 'OKP' })
+    expect(context?.proof?.createdAt).toBeInstanceOf(Date)
     // The presented token, verbatim — what a delegation chain forwards.
     expect(context?.token).toBe(token)
     expect(context?.issuer).toBe(ap.url)
@@ -312,6 +316,8 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
     // Classic RFC 9110 §11 framework authentication, Bearer scheme.
     expect(context?.protocol).toBe('http')
     expect(context?.scheme).toBe('bearer')
+    // Bearer proves nothing about possession, so there is no proof.
+    expect(context?.proof).toBeUndefined()
     // The presented token, verbatim — what a delegation chain forwards.
     expect(context?.token).toBe(token)
     expect(context?.scope).toEqual(['data.read'])

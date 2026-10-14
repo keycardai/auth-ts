@@ -29,6 +29,7 @@
     "@keycardai/aauth": "*",
     "@keycardai/auth-aauth": "*",
     "@keycardai/auth-core": "*",
-    "@keycardai/auth-http-bearer": "*"
+    "@keycardai/auth-http-bearer": "*",
+    "@keycardai/auth-signature": "*"
   }
 }

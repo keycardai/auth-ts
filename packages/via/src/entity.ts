@@ -9,6 +9,8 @@
  * protocol produced a value.
  */
 
+import type { PublicJsonWebKey } from '@keycardai/auth-signature'
+
 /**
  * The type of authenticated principal.
  *
@@ -98,13 +100,44 @@ export type Entity = {
  * `Signature-Key` scheme the request actually used — AAuth is a
  * profile on top of it, deliberately a scheme in neither registry,
  * and which AAuth token was presented remains readable from the
- * verified `token`'s `typ`. `protocol` alone carries the possession
- * semantics: `'signature'` means the caller proved possession of a
- * key, `'http'` + `'bearer'` means whoever holds the token wields it.
+ * verified `token`'s `typ`.
+ *
+ * Possession semantics ride on `proof`, not on `protocol`: a
+ * mechanism that proves possession of a key carries a
+ * {@link PossessionProof} — required, because the mechanism cannot
+ * verify without one — and a mechanism that does not (`bearer`:
+ * whoever holds the token wields it) cannot carry one. The
+ * distinction cuts across protocols — a future DPoP arm would be
+ * `'http'`-carried yet proven (RFC 9449) — which is why each arm
+ * declares it rather than `protocol` implying it.
  */
 export type AuthMechanism =
-  | { protocol: 'http'; scheme: 'bearer' }
-  | { protocol: 'signature'; scheme: 'jwt' }
+  | { protocol: 'http'; scheme: 'bearer'; proof?: never }
+  | { protocol: 'signature'; scheme: 'jwt'; proof: PossessionProof }
+
+/**
+ * Proof of possession: the key the caller demonstrated control of
+ * while presenting the credential, normalized across mechanisms. An
+ * AAuth request proves possession by signing the request itself (RFC
+ * 9421) with the key its token names in `cnf` (RFC 7800); a future
+ * DPoP scheme would prove it by signing a proof JWT (RFC 9449).
+ * Either way, downstream code gets the same three facts.
+ */
+export type PossessionProof = {
+  /** The public key possession was proven of (RFC 7517). */
+  publicKey: PublicJsonWebKey
+  /**
+   * RFC 7638 JWK Thumbprint of {@link PossessionProof.publicKey} —
+   * the stable identifier for the key, and the value a `cnf` claim's
+   * `jkt` member binds to (RFC 9449 §6.1).
+   */
+  jwkThumbprint: string
+  /**
+   * When the proof was created: the message signature's `created`
+   * parameter (RFC 9421 §2.3), or a DPoP proof's `iat`.
+   */
+  createdAt: Date
+}
 
 /**
  * The authentication artifact — the "what does this authentication
@@ -116,6 +149,8 @@ export type AuthMechanism =
  *   over. See {@link AuthMechanism}.
  * @property scheme - The scheme within that protocol's registry,
  *   lowercased. See {@link AuthMechanism}.
+ * @property proof - Proof of possession, present exactly when the
+ *   mechanism proves it. See {@link PossessionProof}.
  * @property issuer - The identity provider that vouches for this
  *   authentication.
  * @property client - The client the subject acts through: the OAuth

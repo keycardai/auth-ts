@@ -10,6 +10,7 @@
     { "path": "../core" },
     { "path": "../http-bearer" },
     { "path": "../aauth" },
-    { "path": "../auth-aauth" }
+    { "path": "../auth-aauth" },
+    { "path": "../signature" }
   ]
 }

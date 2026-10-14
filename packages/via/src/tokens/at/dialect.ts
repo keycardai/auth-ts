@@ -53,5 +53,5 @@ export type Dialect = {
    * presented, and the same claims arrive as Bearer today and DPoP
    * tomorrow.
    */
-  toAuthContext(claims: VerifiedJWTClaims): Omit<AuthContext, 'protocol' | 'scheme'>
+  toAuthContext(claims: VerifiedJWTClaims): Omit<AuthContext, 'protocol' | 'scheme' | 'proof'>
 }
