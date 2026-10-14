@@ -49,9 +49,9 @@ export function buildAAuth(
   return aauth<Entity, AuthContext>({
     ...config,
     resource,
-    verify: async (credential, proof) => {
+    verify: async (credential, proof, token) => {
       const subject = toAAuthEntity(credential)
-      const context = toAAuthContext(credential, proof)
+      const context = toAAuthContext(credential, proof, token)
       return { subject, context }
     },
   })
@@ -115,7 +115,11 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  * through via — a deployment that needs them wires
  * `@keycardai/auth-aauth` directly with its own `verify`.
  */
-function toAAuthContext(credential: AAuthCredential, proof: JwtProof): AuthContext {
+function toAAuthContext(
+  credential: AAuthCredential,
+  proof: JwtProof,
+  token: string,
+): AuthContext {
   const claims = credential.claims
   const scope =
     credential.type === 'auth' && typeof claims.scope === 'string'
@@ -129,7 +133,7 @@ function toAAuthContext(credential: AAuthCredential, proof: JwtProof): AuthConte
     issuer: claims.iss,
     scope,
     expiresAt: new Date(claims.exp * 1000),
-    token: credential.token,
+    token,
   }
 
   if (credential.type === 'agent') {

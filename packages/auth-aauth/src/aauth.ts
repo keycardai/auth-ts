@@ -122,14 +122,6 @@ export type AAuthCredential =
   | {
       type: "agent";
       claims: AgentTokenClaims;
-      /**
-       * The presented token's compact serialization, verbatim. This is
-       * the token the `claims` were verified from — useful when the
-       * credential travels onward (delegation, token exchange, audit).
-       * Distinct from `session`, which is a separate resource-managed
-       * credential.
-       */
-      token: string;
       /** Session token from `Authorization: AAuth`, when one was presented and signed over. */
       session?: string;
       /** Capabilities the agent declared via `AAuth-Capabilities`. Empty when it declared none. */
@@ -138,14 +130,12 @@ export type AAuthCredential =
   | {
       type: "person";
       claims: PersonTokenClaims;
-      token: string;
       session?: string;
       capabilities: ReadonlySet<string>;
     }
   | {
       type: "auth";
       claims: AuthTokenClaims;
-      token: string;
       session?: string;
       capabilities: ReadonlySet<string>;
     };
@@ -172,11 +162,17 @@ export type AAuthCredential =
  *   key the token names (RFC 7800 `cnf`), kept apart from `credential`
  *   because the two answer different questions — the token says who the
  *   issuer vouched for, the proof says who is on the wire right now.
+ * @param token The presented token's compact serialization, verbatim —
+ *   the token `credential.claims` were verified from. Useful when the
+ *   credential travels onward (delegation, token exchange, audit).
+ *   Distinct from `credential.session`, which is a separate
+ *   resource-managed credential.
  * @param ctx The core verify context carrying the request.
  */
 export type AAuthVerify<TSubject, TContext = void> = (
   credential: AAuthCredential,
   proof: JwtProof,
+  token: string,
   ctx: VerifyContext,
 ) => Promise<Verified<TSubject, TContext>>;
 
@@ -471,11 +467,11 @@ export function aauth<TSubject, TContext = void>(
     return await options.verify(
       {
         ...credential,
-        token,
         capabilities: parseCapabilities(ctx.request.headers.get("aauth-capabilities")),
         ...(session.present && "token" in session && { session: session.token }),
       } as AAuthCredential,
       proof,
+      token,
       { req: ctx.request },
     );
   }
@@ -615,7 +611,7 @@ async function trustToken(
      */
     issueChallenge?: (person: PersonReference) => Promise<Error>;
   },
-): Promise<Omit<AAuthCredential, "capabilities" | "session" | "token">> {
+): Promise<Omit<AAuthCredential, "capabilities" | "session">> {
   const { accept, resource, resolver, clockSkewSec, issueChallenge } = options;
   const typ = peekTyp(raw);
 
