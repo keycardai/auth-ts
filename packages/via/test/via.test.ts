@@ -190,6 +190,11 @@ describe('AAuth credentials map onto Entity and AuthContext', () => {
       id: 'aauth:bot@ap.example',
       identifiers: [{ format: 'aauth', uri: 'aauth:bot@ap.example' }],
     })
+    // The mechanism, not the profile: an RFC 9421 signature whose key
+    // arrived via the `jwt` Signature-Key scheme — AAuth is the trust
+    // profile on top, a scheme in neither registry.
+    expect(context?.protocol).toBe('signature')
+    expect(context?.scheme).toBe('jwt')
     // The presented token, verbatim — what a delegation chain forwards.
     expect(context?.token).toBe(token)
     expect(context?.issuer).toBe(ap.url)
@@ -304,6 +309,9 @@ describe('Bearer credentials map onto Entity and AuthContext', () => {
       id: 'user-7',
       identifiers: [{ format: 'iss_sub', iss: ISSUER, sub: 'user-7' }],
     })
+    // Classic RFC 9110 §11 framework authentication, Bearer scheme.
+    expect(context?.protocol).toBe('http')
+    expect(context?.scheme).toBe('bearer')
     // The presented token, verbatim — what a delegation chain forwards.
     expect(context?.token).toBe(token)
     expect(context?.scope).toEqual(['data.read'])

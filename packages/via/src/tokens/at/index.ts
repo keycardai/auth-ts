@@ -24,7 +24,7 @@
  * verification) rather than inside one of them.
  */
 
-import type { AuthContext, Entity } from '../../entity.js'
+import type { AuthContext, AuthMechanism, Entity } from '../../entity.js'
 import type { Dialect, VerifiedJWTClaims } from './dialect.js'
 import { standard } from './standard.js'
 import { keycard202608 } from './kc-202608.js'
@@ -56,10 +56,17 @@ export function dialectOf(claims: VerifiedJWTClaims): Dialect {
  * derivation reaches into a sibling — and so that every scheme
  * presenting these claims composes `client` the same way instead of
  * re-remembering to merge it.
+ *
+ * The presentation facts — the token as presented and the
+ * {@link AuthMechanism} that presented it — are the caller's to
+ * supply, because they are exactly what differs between schemes
+ * sharing these claims: Bearer passes `('http', 'bearer')`, a future
+ * DPoP scheme would pass its own pair.
  */
 export function toVerified(
   claims: VerifiedJWTClaims,
   token: string,
+  mechanism: AuthMechanism,
 ): { subject: Entity; context: AuthContext } {
   const dialect = dialectOf(claims)
   const client = dialect.toClient(claims)
@@ -67,6 +74,7 @@ export function toVerified(
     subject: dialect.toSubject(claims),
     context: {
       ...dialect.toAuthContext(claims),
+      ...mechanism,
       token,
       ...(client !== undefined && { client }),
     },

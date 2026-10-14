@@ -48,8 +48,10 @@ export type Dialect = {
   toClient(claims: VerifiedJWTClaims): Entity | undefined
   /**
    * The authentication artifact these claims carry — every field
-   * except the entities and the presented token, which the assembler
-   * supplies.
+   * except the entities, the presented token, and the mechanism pair,
+   * which the assembler supplies: claims cannot know how they were
+   * presented, and the same claims arrive as Bearer today and DPoP
+   * tomorrow.
    */
-  toAuthContext(claims: VerifiedJWTClaims): AuthContext
+  toAuthContext(claims: VerifiedJWTClaims): Omit<AuthContext, 'protocol' | 'scheme'>
 }

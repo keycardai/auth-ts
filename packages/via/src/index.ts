@@ -1,6 +1,7 @@
 export { via, type ViaOptions, type ViaScheme } from './via.js'
 export type {
   AuthContext,
+  AuthMechanism,
   Entity,
   EntityType,
   SubjectIdentifier,

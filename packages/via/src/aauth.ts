@@ -75,8 +75,14 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
 /**
  * Derive an {@link AuthContext} from a verified AAuth credential.
  *
- * Two mappings are worth stating outright:
+ * Three mappings are worth stating outright:
  *
+ * - `protocol`/`scheme` are `('signature', 'jwt')` — the mechanism
+ *   the request actually used: an RFC 9421 message signature whose
+ *   key arrived via the `jwt` `Signature-Key` scheme. Not `'aauth'`:
+ *   AAuth is the trust profile on top of that mechanism, deliberately
+ *   a scheme in neither registry, and which AAuth token was presented
+ *   remains readable from the verified `token`'s `typ`.
  * - `issuer` is the token's `iss` — the party that vouches for this
  *   authentication, which is the agent provider, person server, or
  *   access server depending on the token type. For a four-party auth
@@ -99,9 +105,9 @@ function toAAuthEntity(credential: AAuthCredential): Entity {
  * The token's `aud` is deliberately not surfaced — the scheme already
  * enforced it against this resource's identifier, and an agent token
  * has none at all. The claims remain readable by decoding the
- * already-verified `context.token`; the verification artifacts the
- * credential carries beyond them (`jkt`, `capabilities`, `session`)
- * are deliberately not exposed through via — a deployment that needs
+ * already-verified `context.token`; the verification artifacts beyond
+ * them (the signature proof, `capabilities`, `session`) are
+ * deliberately not exposed through via — a deployment that needs
  * them wires `@keycardai/auth-aauth` directly with its own `verify`.
  */
 function toAAuthContext(credential: AAuthCredential): AuthContext {
@@ -112,6 +118,8 @@ function toAAuthContext(credential: AAuthCredential): AuthContext {
       : []
 
   const context: AuthContext = {
+    protocol: 'signature',
+    scheme: 'jwt',
     issuer: claims.iss,
     scope,
     expiresAt: new Date(claims.exp * 1000),

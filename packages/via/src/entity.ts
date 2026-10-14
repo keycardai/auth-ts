@@ -74,11 +74,48 @@ export type Entity = {
 }
 
 /**
+ * How the credential was presented and proven — the authentication
+ * mechanism, named by wire registry rather than by via's own
+ * vocabulary so the values stay meaningful outside this package.
+ *
+ * `protocol` names the carrying protocol, and is what scopes
+ * `scheme`: scheme names are only unique within their protocol's
+ * registry, which is why this is a discriminated union rather than
+ * two independent strings — narrowing on `protocol` narrows the legal
+ * `scheme` values, and an impossible pair (`http` + `jwt`) is
+ * unrepresentable.
+ *
+ * - `'http'` — the HTTP authentication framework (RFC 9110 §11):
+ *   `Authorization` carries the credential, `WWW-Authenticate`
+ *   challenges. `scheme` is the IANA HTTP authentication scheme,
+ *   lowercased (scheme names are case-insensitive on the wire).
+ * - `'signature'` — HTTP Message Signatures (RFC 9421): the request
+ *   itself is signed, and the credential arrives in `Signature-Key`.
+ *   `scheme` is the `Signature-Key` scheme that conveyed the key.
+ *
+ * The pair names the *mechanism*, not the trust profile: AAuth
+ * reports `('signature', 'jwt')`, because `jwt` is the
+ * `Signature-Key` scheme the request actually used — AAuth is a
+ * profile on top of it, deliberately a scheme in neither registry,
+ * and which AAuth token was presented remains readable from the
+ * verified `token`'s `typ`. `protocol` alone carries the possession
+ * semantics: `'signature'` means the caller proved possession of a
+ * key, `'http'` + `'bearer'` means whoever holds the token wields it.
+ */
+export type AuthMechanism =
+  | { protocol: 'http'; scheme: 'bearer' }
+  | { protocol: 'signature'; scheme: 'jwt' }
+
+/**
  * The authentication artifact — the "what does this authentication
  * carry" companion to {@link Entity}. Field names and types are
  * transport-agnostic so that non-JWT via implementations can populate
  * the same shape.
  *
+ * @property protocol - The carrying protocol the credential arrived
+ *   over. See {@link AuthMechanism}.
+ * @property scheme - The scheme within that protocol's registry,
+ *   lowercased. See {@link AuthMechanism}.
  * @property issuer - The identity provider that vouches for this
  *   authentication.
  * @property client - The client the subject acts through: the OAuth
@@ -108,7 +145,7 @@ export type Entity = {
  *   back, and a deployment needing a scheme's verification artifacts
  *   wires that scheme directly instead of going through via.
  */
-export type AuthContext = {
+export type AuthContext = AuthMechanism & {
   issuer: string
   client?: Entity
   scope: readonly string[]
