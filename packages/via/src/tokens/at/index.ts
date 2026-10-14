@@ -65,8 +65,8 @@ export function dialectOf(claims: VerifiedJWTClaims): Dialect {
  */
 export function toVerified(
   claims: VerifiedJWTClaims,
-  token: string,
   mechanism: AuthMechanism,
+  token: string,
 ): { subject: Entity; context: AuthContext } {
   const dialect = dialectOf(claims)
   const client = dialect.toClient(claims)

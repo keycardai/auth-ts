@@ -67,7 +67,7 @@ export function buildBearer(options: {
         }
         throw err
       }
-      return toVerified(claims, token, { protocol: 'http', scheme: 'bearer' })
+      return toVerified(claims, { protocol: 'http', scheme: 'bearer' }, token)
     },
   })
 }
