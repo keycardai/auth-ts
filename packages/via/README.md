@@ -37,7 +37,7 @@ Bun.serve({
   port: 3000,
   fetch: auth.authenticate(
     via({
-      issuer: 'https://example.keycard.cloud',
+      issuer: 'https://id.example.com',
       resource: 'https://api.example.com',
       schemes: ['bearer', 'dpop', 'aauth'],
     }), (req) => {
