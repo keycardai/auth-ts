@@ -16,7 +16,7 @@
  * context payload).
  */
 
-import { UnauthorizedError } from "@keycardai/auth-core";
+import { UnauthorizedError, authRequirement } from "@keycardai/auth-core";
 import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import type { Challenge } from "@keycardai/http-auth";
@@ -151,14 +151,18 @@ export function bearer<TSubject, TContext = void>(
      * return `undefined` and the caller emits the response without a
      * `WWW-Authenticate` header.
      *
-     * All RFC 6750 §3 auth-params are composed uniformly from the
-     * error, regardless of status — nothing is inferred:
-     * - `err.code` → `error=` (unset means no `error` param, matching
-     *   §3's "SHOULD NOT include an error code" guidance when no auth
-     *   info was sent, and giving 403 callers explicit control over
-     *   whether it's `insufficient_scope` vs some other cause).
+     * This is where the scheme-neutral `requires` vocabulary becomes
+     * RFC 6750 wire output: a declared scope requirement on a 403
+     * renders as `error="insufficient_scope"` with the `scope` param
+     * (§3). Only the *declared* requirement triggers the inference —
+     * a bare 403 still carries no `error` param, per §3's "SHOULD NOT
+     * include an error code" guidance, and an explicit `err.code`
+     * always wins over the inference.
+     *
+     * The remaining auth-params are composed uniformly from the error:
+     * - `err.code` → `error=`.
      * - `err.message` → `error_description=`.
-     * - `err.scope` (duck-typed from `ForbiddenError`) → `scope=`.
+     * - `requires.scope`, or the deprecated `err.scope` → `scope=`.
      */
     challenge(err) {
       const status = err?.status ?? 401;
@@ -168,10 +172,15 @@ export function bearer<TSubject, TContext = void>(
 
       const params: Record<string, string> = { ...baseParams };
 
-      if (err?.code) params.error = err.code;
+      const required = authRequirement(err)?.scope;
+      if (err?.code) {
+        params.error = err.code;
+      } else if (status === 403 && required !== undefined && required.length > 0) {
+        params.error = "insufficient_scope";
+      }
       if (err?.message) params.error_description = err.message;
 
-      const scope = (err as { scope?: unknown } | undefined)?.scope;
+      const scope = required ?? (err as { scope?: unknown } | undefined)?.scope;
       if (Array.isArray(scope) && scope.length > 0) {
         params.scope = scope.join(" ");
       }
