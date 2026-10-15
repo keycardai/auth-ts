@@ -1,0 +1,38 @@
+packages/http-bearer/test/bearer.test.ts
+  s_bfbf514a123f2c::t_4b02cbc9e7cf94 138-165
+packages/core/test/errors.test.ts
+  s_bfbf514a123f2c::t_8fbad8b88ecbd0 1-43
+packages/core/src/errors.ts
+  s_bfbf514a123f2c::t_111651da38d3a7 2-24,29-30,35
+  s_bfbf514a123f2c::t_cbca772e120dca 132-152
+  s_bfbf514a123f2c::t_531f750fa74c5b 179-184,187,194-202,205
+  s_bfbf514a123f2c::t_dbdbff9087c626 85-94,102
+  s_bfbf514a123f2c::t_3ee2828017c914 1
+  s_bfbf514a123f2c::t_ec82bcf7bd0439 131
+packages/auth/src/index.ts
+  s_bfbf514a123f2c::t_78c8b29cb87685 166-169,171
+  s_bfbf514a123f2c::t_7df7ac1f495629 237-240,253-255
+packages/http-bearer/src/bearer.ts
+  s_bfbf514a123f2c::t_4eda2689bb3566 19
+  s_bfbf514a123f2c::t_4c76694fca3bc5 154-163,165,175-180,183
+packages/core/src/index.ts
+  s_bfbf514a123f2c::t_6038840dc3cecb 18,20
+packages/auth/test/createAuth.test.ts
+  s_bfbf514a123f2c::t_18e8e6a3bdcce4 173-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0fe523b9f0870a2b98e32c31c15b8ba69ca7b91",
+  "prompts": {},
+  "sessions": {
+    "s_bfbf514a123f2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f12b09c0-c1ec-42ba-835d-68b490c32c6c",
+        "model": "claude-fable-5"
+      },
+      "human_author": null
+    }
+  }
+}
