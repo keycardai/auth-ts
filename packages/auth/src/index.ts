@@ -95,9 +95,11 @@ export type {
  *   has no OIDC issuer to name; `via` throws at construction if
  *   Bearer is on without one.
  * @property resource - This resource's own identifier — the audience
- *   presented credentials must name. Required; see
- *   `ViaOptions.resource` in `@keycardai/auth-via` for why it is
- *   neither inferred nor optional.
+ *   presented credentials must name. Defaults to the
+ *   `KEYCARD_RESOURCE` environment variable; if neither is set,
+ *   `createAuth` throws at construction. The value must still be
+ *   stated somewhere rather than inferred — see `ViaOptions.resource`
+ *   in `@keycardai/auth-via` for why.
  * @property schemes - Which schemes to enable, by name and in
  *   challenge order. Defaults to `['bearer']` — the historical
  *   behaviour.
@@ -110,7 +112,7 @@ export type {
  */
 export type CreateAuthOptions = CoreCreateAuthOptions & {
   issuer?: string
-  resource: string
+  resource?: string
   schemes?: readonly ViaScheme[]
   aauth?: ViaAAuthOptions
 }
@@ -138,7 +140,8 @@ export type CreateAuthOptions = CoreCreateAuthOptions & {
 export type Auth<TSubject = Entity, TContext = AuthContext> = {
   /**
    * This resource's own identifier — the `resource` the instance was
-   * built with, verbatim.
+   * built with, verbatim, whether it arrived as an option or via the
+   * `KEYCARD_RESOURCE` environment variable.
    *
    * A property rather than a method because it is construction-time
    * configuration, not request state: `subject()`, `scheme()` and
@@ -199,12 +202,24 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
  * the scheme package and wires its own `verify`.
  *
  * @throws Error on a configuration that cannot produce a working
- *   scheme — notably `schemes` with everything disabled, or Bearer
- *   enabled without an `issuer`. Surfacing these at construction
- *   means a misconfigured deployment fails to start rather than
- *   failing every request.
+ *   scheme — notably no `resource` (in options or `KEYCARD_RESOURCE`),
+ *   `schemes` with everything disabled, or Bearer enabled without an
+ *   `issuer`. Surfacing these at construction means a misconfigured
+ *   deployment fails to start rather than failing every request.
  */
 export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext> {
+  // Read the environment through `globalThis` so runtimes without a
+  // `process` global (browsers, some edge workers) fall through to
+  // the configuration error below instead of a `ReferenceError`. An
+  // empty string is treated as unset — `KEYCARD_RESOURCE=` in a unit
+  // file or `.env` is a misconfiguration, not an identifier.
+  const resource = options.resource ?? globalThis.process?.env?.KEYCARD_RESOURCE
+  if (resource === undefined || resource === '') {
+    throw new Error(
+      'resource is required: pass `resource` to createAuth or set the KEYCARD_RESOURCE environment variable',
+    )
+  }
+
   // exactOptionalPropertyTypes: only pass onError if the caller
   // actually set one; passing `onError: undefined` would fail the
   // type check against `CoreCreateAuthOptions`.
@@ -214,13 +229,13 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext
 
   const schemes = via({
     ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
-    resource: options.resource,
+    resource,
     schemes: options.schemes ?? ['bearer'],
     ...(options.aauth !== undefined ? { aauth: options.aauth } : {}),
   })
 
   return {
-    resource: options.resource,
+    resource,
     authenticate: (handler) => auth.authenticate(schemes, handler),
     subject: () => auth.subject(),
     scheme: () => auth.scheme(),
