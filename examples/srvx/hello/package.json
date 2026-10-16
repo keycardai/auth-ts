@@ -6,7 +6,7 @@
   "author": "",
   "type": "module",
   "scripts": {
-    "start": "node server.ts"
+    "start": "srvx server.ts"
   },
   "dependencies": {
     "@keycardai/auth": "file:../../../packages/auth",
