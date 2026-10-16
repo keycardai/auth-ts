@@ -197,6 +197,11 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
  * provider. Under the hood this instantiates a core `Auth<Entity>`
  * and hands it the schemes `via` builds from `options.schemes`.
  *
+ * `options` itself is optional: every field either has a default or
+ * falls back to the environment (`KEYCARD_ISSUER`,
+ * `KEYCARD_RESOURCE`), so a fully env-configured deployment calls
+ * `createAuth()` bare.
+ *
  * The resolved subject is always an `Entity` — via's normalized
  * "user or agent" identity. A caller needing scheme-specific data
  * decodes the already-verified `AuthContext.token`, or drops down to
@@ -208,7 +213,7 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
  *   `issuer`. Surfacing these at construction means a misconfigured
  *   deployment fails to start rather than failing every request.
  */
-export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext> {
+export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthContext> {
   // Read the environment through `globalThis` so runtimes without a
   // `process` global (browsers, some edge workers) fall through to
   // the configuration error below instead of a `ReferenceError`. An
