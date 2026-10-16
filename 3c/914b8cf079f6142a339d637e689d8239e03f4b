@@ -1,0 +1,14 @@
+examples/srvx/hello/README.md
+  h_e96400b5b9f79e 2-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3c914b8cf079f6142a339d637e689d8239e03f4b",
+  "prompts": {},
+  "humans": {
+    "h_e96400b5b9f79e": {
+      "author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
