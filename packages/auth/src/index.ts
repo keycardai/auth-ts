@@ -89,11 +89,12 @@ export type {
  * configuration that `via` needs to wire its schemes.
  *
  * @property issuer - OIDC issuer URL. JWKS is discovered via
- *   `${issuer}/.well-known/openid-configuration`. Required whenever
- *   the Bearer scheme is enabled, which it is by default. Optional
- *   in the type rather than required because an AAuth-only bundle
- *   has no OIDC issuer to name; `via` throws at construction if
- *   Bearer is on without one.
+ *   `${issuer}/.well-known/openid-configuration`. Defaults to the
+ *   `KEYCARD_ISSUER` environment variable. Required whenever the
+ *   Bearer scheme is enabled, which it is by default. Optional in
+ *   the type rather than required because an AAuth-only bundle has
+ *   no OIDC issuer to name; `via` throws at construction if Bearer
+ *   is on without one.
  * @property resource - This resource's own identifier — the audience
  *   presented credentials must name. Defaults to the
  *   `KEYCARD_RESOURCE` environment variable; if neither is set,
@@ -220,6 +221,14 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext
     )
   }
 
+  // Same environment fallback as `resource`, except `issuer` stays
+  // optional after the environment is consulted — an AAuth-only
+  // bundle has no OIDC issuer to name, and `via` still throws at
+  // construction if Bearer is enabled without one. An empty
+  // `KEYCARD_ISSUER` is likewise treated as unset.
+  const envIssuer = globalThis.process?.env?.KEYCARD_ISSUER
+  const issuer = options.issuer ?? (envIssuer !== '' ? envIssuer : undefined)
+
   // exactOptionalPropertyTypes: only pass onError if the caller
   // actually set one; passing `onError: undefined` would fail the
   // type check against `CoreCreateAuthOptions`.
@@ -228,7 +237,7 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext
   )
 
   const schemes = via({
-    ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
+    ...(issuer !== undefined ? { issuer } : {}),
     resource,
     schemes: options.schemes ?? ['bearer'],
     ...(options.aauth !== undefined ? { aauth: options.aauth } : {}),
