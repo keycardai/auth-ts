@@ -4,10 +4,7 @@ import { createAuth } from '@keycardai/auth';
 
 process.loadEnvFile();
 
-const auth = createAuth({
-  issuer: process.env["KEYCARD_ISSUER"],
-  resource: process.env["KEYCARD_RESOURCE"],
-})
+const auth = createAuth()
 
 const app = new H3();
 
