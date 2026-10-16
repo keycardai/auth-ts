@@ -1,20 +1,27 @@
 # @keycardai/auth
 
-[`@keycardai/auth`](.) is used to authenticate and authorize access to APIs
-and MCPs.
+`@keycardai/auth` protects your APIs and MCPs using token-based authentication,
+powered by [Keycard](https://www.keycard.ai/).
 
-[Keycard](https://www.keycard.ai/) provides a security token service (STS) that
-authenticates people and agents - acting autonomously or on behalf of a person -
-and authorizes access to APIs and MCPs (collectively known as resources).  This
-package is used to build APIs and MCPs that are protected by Keycard.
+Token-based authentication allows your API or MCP to verify which person or
+agent is making a request and what permissions they have, without having to
+implement authentication and authorization flows.  Those flows are delegated to
+Keycard, which authenticates the person (using a password or passkey, for
+example) and the agent (using a secret or public-key cryptography), evaluates
+policy, and obtains approval as needed.  Once authorized, Keycard issues an
+access token, which is presented by the agent when making API requests or tool
+calls.
 
-Keycard issues access tokens that are ephemeral and scoped only to the
-permissions necessary.  This follows the principle of least privilege, reducing
-the risk posed by stolen over-scoped, long-lived credentials.  When elevated
-permissions are required, authorization can be challenged dynamically at
-run-time, with Keycard orchestrating human-in-the-loop approval flows.  These
-flows can be in-band, when a user is interacting directly with a chat bot, or
-out-of-band, when agents are operating autonomously in the background.
+Access tokens are short-lived, and scoped only to the permissions necessary.
+This follows the principle of least privilege, reducing the risk posed by
+credential theft when using passwords and API keys, which are broadly scoped
+and long-lived.
+
+This package automatically adds support to your API or MCP for authenticating
+bearer tokens and high-security proof-of-possession tokens, which are issued
+using OAuth 2.0.  It also adds support for emerging AI-native protocols such as
+AAuth.  This broad support for any token-based mechanism ensures your app is
+compatible with both current and future standards.
 
 ## Getting Started
 
