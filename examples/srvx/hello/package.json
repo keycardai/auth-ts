@@ -1,0 +1,15 @@
+{
+  "name": "srvx-hello-example",
+  "version": "0.0.0",
+  "description": "",
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "scripts": {
+    "start": "node server.ts"
+  },
+  "dependencies": {
+    "@keycardai/auth": "file:../../../packages/auth",
+    "srvx": "^1.0.5"
+  }
+}
