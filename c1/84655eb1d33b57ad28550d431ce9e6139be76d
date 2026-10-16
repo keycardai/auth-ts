@@ -1,0 +1,16 @@
+examples/bun/hello/README.md
+  h_e96400b5b9f79e 2-3
+examples/bun/hello/server.ts
+  h_e96400b5b9f79e 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c184655eb1d33b57ad28550d431ce9e6139be76d",
+  "prompts": {},
+  "humans": {
+    "h_e96400b5b9f79e": {
+      "author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
