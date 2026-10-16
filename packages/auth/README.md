@@ -41,11 +41,8 @@ const auth = createAuth({
   resource: process.env["KEYCARD_RESOURCE"],
 });
 
-Bun.serve({
-  port: 3000,
-  fetch: auth.authenticate((req) => {
-    const subject = auth.subject();
-    return new Response(`Hello, ${subject.name || subject.id}!`);
-  })
+export default auth.authenticate((req) => {
+  const subject = auth.subject();
+  return new Response(`Hello, ${subject.name || subject.id}!`);
 });
 ```
