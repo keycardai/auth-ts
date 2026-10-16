@@ -1,0 +1,23 @@
+examples/mcp/srvx/server.ts
+  s_5583d8f1e6bfc3::t_58aa425c1171fc 29
+examples/hono/api/server.ts
+  s_5583d8f1e6bfc3::t_2fc0d178a4967c 22
+examples/h3/dice/server.ts
+  s_5583d8f1e6bfc3::t_73f179d24ad45b 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "642074a3b3e4ce0fc4ba495094b339584ca14040",
+  "prompts": {},
+  "sessions": {
+    "s_5583d8f1e6bfc3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "274ea7bd-b43b-4061-ba7d-071aafb6aa73",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
