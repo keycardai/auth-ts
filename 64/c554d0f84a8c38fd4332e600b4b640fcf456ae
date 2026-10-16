@@ -1,0 +1,27 @@
+examples/srvx/hello/package.json
+  s_2e875f31a68ce8::t_99a6598c7cf508 1-15
+examples/srvx/hello/README.md
+  s_2e875f31a68ce8::t_f6561046296c1b 1
+examples/srvx/hello/server.ts
+  s_2e875f31a68ce8::t_7d1e338baae40e 1-16
+examples/srvx/hello/.env.example
+  s_2e875f31a68ce8::t_36ece9506f3ee1 1-2
+examples/srvx/hello/package-lock.json
+  s_2e875f31a68ce8::t_2463bace47d174 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "64c554d0f84a8c38fd4332e600b4b640fcf456ae",
+  "prompts": {},
+  "sessions": {
+    "s_2e875f31a68ce8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1eebd61b-542d-4e73-bccc-c0eaaaad819c",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
