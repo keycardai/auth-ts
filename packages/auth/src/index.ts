@@ -41,7 +41,7 @@
  * ```
  */
 
-import { createAuth as coreCreateAuth, ForbiddenError } from '@keycardai/auth-core'
+import { createAuth as createCoreAuth, ForbiddenError } from '@keycardai/auth-core'
 import type {
   CreateAuthOptions as CoreCreateAuthOptions,
   Handler,
@@ -208,7 +208,7 @@ export function createAuth(options: CreateAuthOptions): Auth<Entity, AuthContext
   // exactOptionalPropertyTypes: only pass onError if the caller
   // actually set one; passing `onError: undefined` would fail the
   // type check against `CoreCreateAuthOptions`.
-  const auth = coreCreateAuth<Entity, AuthContext>(
+  const auth = createCoreAuth<Entity, AuthContext>(
     options.onError !== undefined ? { onError: options.onError } : {},
   )
 
