@@ -1,0 +1,14 @@
+examples/h3/dice/.env.example
+  h_e96400b5b9f79e 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a2fb4aa9a00e86624d77c4763a001af74cae076",
+  "prompts": {},
+  "humans": {
+    "h_e96400b5b9f79e": {
+      "author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
