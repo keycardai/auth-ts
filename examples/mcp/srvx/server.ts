@@ -25,9 +25,8 @@ const handler = createMcpHandler(({ authInfo }) => {
       },
     async ({ sides }) => {
       const subject = auth.subject();
-      const context = auth.context();
 
-      if (!PLATONIC.includes(sides) && !context.scope.includes('roll:non-platonic')) {
+      if (!PLATONIC.includes(sides)) {
         auth.requireScope(['roll:non-platonic']);
       }
 

@@ -22,10 +22,9 @@ const PLATONIC = [4, 6, 8, 12, 20];
 // curl -v -H "Authorization: Bearer YOUR_TOKEN" http://localhost:3080
 app.get("/roll/:sides", (event) => {
   const subject = auth.subject();
-  const context = auth.context();
 
   const sides = parseInt(event.context.params.sides);
-  if (!PLATONIC.includes(sides) && !context.scope.includes('roll:non-platonic')) {
+  if (!PLATONIC.includes(sides)) {
     auth.requireScope(['roll:non-platonic']);
   }
 
