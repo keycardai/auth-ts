@@ -1,6 +1,5 @@
 import { H3, serve } from "h3";
-import { authenticate } from '@keycardai/h3-auth';
-import { createAuth } from '@keycardai/auth';
+import { createAuth } from '@keycardai/h3-auth';
 
 process.loadEnvFile();
 
@@ -14,7 +13,7 @@ app.use("/.well-known/oauth-protected-resource/**", (event) => {
   }
 });
 
-app.use(authenticate(auth));
+app.use(auth.middleware());
 
 const PLATONIC = [4, 6, 8, 12, 20];
 

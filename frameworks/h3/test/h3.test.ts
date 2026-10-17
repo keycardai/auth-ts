@@ -10,6 +10,7 @@ import type { AuthContext } from "@keycardai/auth-via";
 import { challengeResponse } from "@keycardai/http-auth";
 import { H3 } from "h3";
 import { describe, expect, it } from "vitest";
+import { createAuth as createH3Auth } from "../src/createAuth.js";
 import { authenticate } from "../src/h3.js";
 
 type User = { id: string; name: string };
@@ -148,6 +149,64 @@ describe("h3 adapter — 403 translation", () => {
     });
     const res = await app.request("/boom");
     expect(res.status).toBe(500);
+  });
+});
+
+describe("h3 adapter — augmented createAuth", () => {
+  // No-credential requests exercise the full mount path — construct,
+  // middleware(), challenge — without touching the network: Bearer
+  // only consults JWKS once a token is actually presented.
+  it("middleware() mounts app-wide and challenges per RFC 6750", async () => {
+    const auth = createH3Auth({
+      issuer: "https://issuer.example",
+      resource: "https://api.example",
+    });
+    const app = new H3();
+    app.use(auth.middleware());
+    let ranHandler = false;
+    app.on("GET", "/me", () => {
+      ranHandler = true;
+      return "nope";
+    });
+    const res = await app.request("/me");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toContain("Bearer");
+    expect(ranHandler).toBe(false);
+  });
+
+  it("middleware() mounts per-route, leaving others public", async () => {
+    const auth = createH3Auth({
+      issuer: "https://issuer.example",
+      resource: "https://api.example",
+    });
+    const app = new H3();
+    app.on("GET", "/public", () => "public");
+    app.on("GET", "/private", () => "never", {
+      middleware: [auth.middleware()],
+    });
+    expect((await app.request("/public")).status).toBe(200);
+    expect((await app.request("/private")).status).toBe(401);
+  });
+
+  it("forwards the bundle surface — resource is the constructed identifier", () => {
+    const auth = createH3Auth({
+      issuer: "https://issuer.example",
+      resource: "https://api.example",
+    });
+    expect(auth.resource).toBe("https://api.example");
+  });
+
+  it("propagates the bundle's construction-time errors", () => {
+    // `resource` is required by the bundle; the augmented factory
+    // adds no checks of its own, so the same configuration fails the
+    // same way.
+    const resource = process.env.KEYCARD_RESOURCE;
+    delete process.env.KEYCARD_RESOURCE;
+    try {
+      expect(() => createH3Auth()).toThrow(/resource is required/);
+    } finally {
+      if (resource !== undefined) process.env.KEYCARD_RESOURCE = resource;
+    }
   });
 });
 
