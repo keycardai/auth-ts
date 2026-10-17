@@ -1,7 +1,6 @@
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
-import { authenticate } from '@keycardai/hono-auth';
-import { createAuth } from '@keycardai/auth';
+import { createAuth } from '@keycardai/hono-auth';
 
 process.loadEnvFile();
 
@@ -11,7 +10,7 @@ const auth = createAuth({
 })
 
 const app = new Hono()
-app.use(authenticate(auth))
+app.use(auth.middleware())
 
 const PLATONIC = [4, 6, 8, 12, 20];
 
