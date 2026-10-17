@@ -3,9 +3,8 @@ import { createAuth } from '@keycardai/h3-auth';
 
 process.loadEnvFile();
 
-const auth = createAuth()
-
 const app = new H3();
+const auth = createAuth();
 
 app.use("/.well-known/oauth-protected-resource/**", (event) => {
   return {
@@ -17,8 +16,6 @@ app.use(auth.middleware());
 
 const PLATONIC = [4, 6, 8, 12, 20];
 
-// curl -v http://localhost:3080
-// curl -v -H "Authorization: Bearer YOUR_TOKEN" http://localhost:3080
 app.get("/roll/:sides", (event) => {
   const subject = auth.subject();
 
