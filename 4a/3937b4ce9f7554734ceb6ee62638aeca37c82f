@@ -1,0 +1,33 @@
+frameworks/h3/src/h3.ts
+  s_5583d8f1e6bfc3::t_59b515d05c13dc 52
+examples/hono/dice/server.ts
+  s_5583d8f1e6bfc3::t_4a3a8bfdb3b402 7
+frameworks/hono/src/createAuth.ts
+  s_5583d8f1e6bfc3::t_591ef415edf6d2 54
+examples/express/dice/server.js
+  s_5583d8f1e6bfc3::t_af879582ad0741 7
+frameworks/hono/src/hono.ts
+  s_5583d8f1e6bfc3::t_b8e660ec9ba060 61
+frameworks/express/src/createAuth.ts
+  s_5583d8f1e6bfc3::t_55a5d4274a2168 70
+frameworks/express/src/express.ts
+  s_5583d8f1e6bfc3::t_16c6bbb561a879 144
+frameworks/h3/src/createAuth.ts
+  s_5583d8f1e6bfc3::t_d640e4a6de7b7a 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a3937b4ce9f7554734ceb6ee62638aeca37c82f",
+  "prompts": {},
+  "sessions": {
+    "s_5583d8f1e6bfc3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "274ea7bd-b43b-4061-ba7d-071aafb6aa73",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
