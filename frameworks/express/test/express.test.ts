@@ -12,6 +12,7 @@ import express from "express";
 import type { Express } from "express";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
+import { createAuth as createExpressAuth } from "../src/createAuth.js";
 import { authenticate, authErrorHandler } from "../src/express.js";
 
 type User = { id: string; name: string };
@@ -262,6 +263,74 @@ describe("express adapter — error handler passthrough", () => {
       expect(res.status).toBe(500);
       expect(await res.text()).toBe("caught: handler crashed");
     });
+  });
+});
+
+describe("express adapter — augmented createAuth", () => {
+  // No-credential requests exercise the full mount path — construct,
+  // middleware(), challenge — without touching the network: Bearer
+  // only consults JWKS once a token is actually presented.
+  it("middleware() mounts app-wide and challenges per RFC 6750", async () => {
+    const auth = createExpressAuth({
+      issuer: "https://issuer.example",
+      resource: "https://api.example",
+    });
+    const app = express();
+    app.use(auth.middleware());
+    let ranHandler = false;
+    app.get("/me", (_req, res) => {
+      ranHandler = true;
+      res.send("nope");
+    });
+    app.use(auth.errorHandler());
+
+    await withServer(app, async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/me`);
+      expect(res.status).toBe(401);
+      expect(res.headers.get("WWW-Authenticate")).toContain("Bearer");
+      expect(ranHandler).toBe(false);
+    });
+  });
+
+  it("middleware() mounts per-route, leaving others public", async () => {
+    const auth = createExpressAuth({
+      issuer: "https://issuer.example",
+      resource: "https://api.example",
+    });
+    const app = express();
+    app.get("/public", (_req, res) => {
+      res.send("public");
+    });
+    app.get("/private", auth.middleware(), (_req, res) => {
+      res.send("never");
+    });
+    app.use(auth.errorHandler());
+
+    await withServer(app, async (baseUrl) => {
+      expect((await fetch(`${baseUrl}/public`)).status).toBe(200);
+      expect((await fetch(`${baseUrl}/private`)).status).toBe(401);
+    });
+  });
+
+  it("forwards the bundle surface — resource is the constructed identifier", () => {
+    const auth = createExpressAuth({
+      issuer: "https://issuer.example",
+      resource: "https://api.example",
+    });
+    expect(auth.resource).toBe("https://api.example");
+  });
+
+  it("propagates the bundle's construction-time errors", () => {
+    // `resource` is required by the bundle; the augmented factory
+    // adds no checks of its own, so the same configuration fails the
+    // same way.
+    const resource = process.env.KEYCARD_RESOURCE;
+    delete process.env.KEYCARD_RESOURCE;
+    try {
+      expect(() => createExpressAuth()).toThrow(/resource is required/);
+    } finally {
+      if (resource !== undefined) process.env.KEYCARD_RESOURCE = resource;
+    }
   });
 });
 
