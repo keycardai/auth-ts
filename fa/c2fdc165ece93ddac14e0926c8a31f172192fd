@@ -1,0 +1,23 @@
+examples/express/dice/.env.example
+  s_5583d8f1e6bfc3::t_8a2698ca80e954 1-2
+examples/express/dice/package.json
+  s_5583d8f1e6bfc3::t_68aa8f76087e03 1-17
+examples/express/dice/server.js
+  s_5583d8f1e6bfc3::t_31ddb0e5d47287 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fac2fdc165ece93ddac14e0926c8a31f172192fd",
+  "prompts": {},
+  "sessions": {
+    "s_5583d8f1e6bfc3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "274ea7bd-b43b-4061-ba7d-071aafb6aa73",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
