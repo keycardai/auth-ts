@@ -4,12 +4,12 @@ import { createAuth } from '@keycardai/hono-auth';
 
 process.loadEnvFile();
 
+const app = new Hono()
 const auth = createAuth({
   issuer: process.env["KEYCARD_ISSUER"],
   resource: process.env["KEYCARD_RESOURCE"],
 })
 
-const app = new Hono()
 app.use(auth.middleware())
 
 const PLATONIC = [4, 6, 8, 12, 20];

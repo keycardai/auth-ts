@@ -58,12 +58,12 @@ import type { MiddlewareHandler } from "hono";
  * import { createAuth, ForbiddenError } from '@keycardai/auth'
  * import { authenticate } from '@keycardai/hono-auth'
  *
+ * const app = new Hono()
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
  *   resource: 'https://api.example',
  * })
  *
- * const app = new Hono()
  * app.use(authenticate(auth))
  *
  * app.get('/me', (c) => c.json(auth.subject()))

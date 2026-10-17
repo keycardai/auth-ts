@@ -51,12 +51,12 @@ export interface H3Auth<TSubject = Entity, TContext = AuthContext>
  * import { H3 } from 'h3'
  * import { createAuth } from '@keycardai/h3-auth'
  *
+ * const app = new H3()
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
  *   resource: 'https://api.example',
  * })
  *
- * const app = new H3()
  * app.use(auth.middleware())
  *
  * app.on('GET', '/me', () => auth.subject())

@@ -67,12 +67,12 @@ export interface ExpressAuth<TSubject = Entity, TContext = AuthContext>
  * import express from 'express'
  * import { createAuth } from '@keycardai/express-auth'
  *
+ * const app = express()
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
  *   resource: 'https://api.example',
  * })
  *
- * const app = express()
  * app.use(auth.middleware())
  *
  * app.get('/me', (_req, res) => res.json(auth.subject()))

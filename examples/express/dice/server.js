@@ -3,9 +3,8 @@ import { createAuth } from '@keycardai/express-auth';
 
 process.loadEnvFile();
 
-const auth = createAuth();
-
 const app = express();
+const auth = createAuth();
 
 // RFC 9728 protected resource metadata — public by construction, so
 // registered ahead of the auth middleware.

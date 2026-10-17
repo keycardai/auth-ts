@@ -141,12 +141,11 @@ export function authenticate<TSubject, TContext>(
  * import { createAuth, ForbiddenError } from '@keycardai/auth'
  * import { authenticate, authErrorHandler } from '@keycardai/express-auth'
  *
+ * const app = express()
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
  *   resource: 'https://api.example',
  * })
- *
- * const app = express()
  *
  * app.use(authenticate(auth))
  *

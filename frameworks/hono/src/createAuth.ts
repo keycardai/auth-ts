@@ -51,12 +51,12 @@ export interface HonoAuth<TSubject = Entity, TContext = AuthContext>
  * import { Hono } from 'hono'
  * import { createAuth } from '@keycardai/hono-auth'
  *
+ * const app = new Hono()
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
  *   resource: 'https://api.example',
  * })
  *
- * const app = new Hono()
  * app.use(auth.middleware())
  *
  * app.get('/me', (c) => c.json(auth.subject()))

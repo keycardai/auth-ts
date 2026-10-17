@@ -49,12 +49,12 @@ import type { Middleware as H3Middleware } from "h3";
  * import { createAuth, ForbiddenError } from '@keycardai/auth'
  * import { authenticate } from '@keycardai/h3-auth'
  *
+ * const app = new H3()
  * const auth = createAuth({
  *   issuer: 'https://accounts.google.com',
  *   resource: 'https://api.example',
  * })
  *
- * const app = new H3()
  * app.use(authenticate(auth))
  *
  * app.on('GET', '/me', () => auth.subject())
