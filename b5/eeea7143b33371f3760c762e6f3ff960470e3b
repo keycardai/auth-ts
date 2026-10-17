@@ -1,0 +1,19 @@
+examples/h3/dice/server.ts
+  s_5583d8f1e6bfc3::t_eac8ffcc5adcd5 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b5eeea7143b33371f3760c762e6f3ff960470e3b",
+  "prompts": {},
+  "sessions": {
+    "s_5583d8f1e6bfc3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "274ea7bd-b43b-4061-ba7d-071aafb6aa73",
+        "model": "unknown"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
