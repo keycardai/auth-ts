@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@keycardai/express-auth": "file:../../../frameworks/express",
+    "@whatwg-node/server": "^0.13.0",
     "express": "^5.2.0"
   }
 }
