@@ -7,8 +7,7 @@
   "type": "module",
   "main": "server.ts",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.ts",
-    "agent": "node --env-file-if-exists=.env agent.ts"
+    "start": "node --env-file-if-exists=.env server.ts"
   },
   "dependencies": {
     "@hellocoop/httpsig": "^2.2.0",

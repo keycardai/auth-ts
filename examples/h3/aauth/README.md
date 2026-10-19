@@ -27,44 +27,37 @@ AP_ISSUER=https://ap.yourdomain
 ```sh
 npm install
 npm start        # resource on :3000
-npm run agent    # a signed request
 ```
 
-`.env` is loaded by [`env.ts`](./env.ts), which is imported from
-`demo-ap.ts` rather than from `server.ts` — `AP_ISSUER` is read into a
-top-level `const`, and a dependency evaluates before its importer's
-body, so loading it from the entrypoint would be too late to matter. A
-missing `.env` is fine; the process environment works just as well and
-overrides the file.
+`.env` is loaded by the start script's `--env-file-if-exists` flag, so
+it is in the environment before any module evaluates — which matters,
+because `AP_ISSUER` is read into a top-level `const`. A missing `.env`
+is fine; the process environment works just as well and overrides the
+file.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `AP_ISSUER` | `https://ap.example` | The agent provider. Discovery fetches `{AP_ISSUER}/.well-known/aauth-agent.json` over HTTPS. |
 | `PORT` | `3000` | Port the resource listens on. |
-| `RESOURCE_URL` | `http://localhost:3000` | Where `agent.ts` sends its requests. |
-| `AGENT_ID` | `aauth:dice-roller@{AP_ISSUER host}` | The agent identifier. Its domain half must be the provider's domain, so it follows `AP_ISSUER`. |
 | `ACCESS_MODE` | `agent-token` | `agent-token` or `auth-token`. See above. |
 | `RESOURCE` | `https://api.example` | This resource's identifier. Inert under `agent-token`; under `auth-token` a person server must be able to fetch `{RESOURCE}/.well-known/aauth-resource.json`. |
-| `PS_ISSUER` | *(unset)* | The agent's person server, placed in the agent token's `ps` claim. It tells a resource that asking for a person token is worthwhile. |
 
 The default `AP_ISSUER` is the reserved `https://ap.example`, which
 resolves nowhere — you will get `ENOTFOUND ap.example` in the server log
 and a bare `401` on the wire. See [Pointing it at an agent
 provider](#pointing-it-at-an-agent-provider) below.
 
-With a reachable provider:
+With a reachable provider, drive it with an agent enrolled there —
+enrollment is the provider's affair, and the signed request it produces
+looks like the wire format under [What to notice](#what-to-notice). The
+allowlist in `server.ts` admits `aauth:dice-roller@{provider domain}`
+and `aauth:dice-roller.admin@…` — the admin alone may roll non-platonic
+dice — so either enroll agents under those names or point the allowlist
+at your own:
 
 ```
-agent:  aauth:dice-roller@ap.example
-key:    Ed25519 (private key never leaves this process)
-
-GET /roll/20 → 200
-  Hello aauth:dice-roller@ap.example, 🎲 you rolled a 3!
-
-GET /roll/7 → 403
-
-GET /roll/20 (unsigned) → 401
-  AAuth-Requirement: requirement=agent-token
+GET /roll/20 → 200   Hello aauth:dice-roller@ap.yourdomain, 🎲 you rolled a 3!
+GET /roll/7  → 403   (recognized, not permitted — deliberately bare)
 ```
 
 An unsigned request gets the challenge directly:
@@ -76,12 +69,6 @@ curl -i localhost:3000/roll/20
 ```
 HTTP/1.1 401
 aauth-requirement: requirement=agent-token
-```
-
-The `admin` agent is allowed non-platonic dice:
-
-```sh
-AGENT_ID="aauth:dice-roller.admin@ap.yourdomain" npm run agent
 ```
 
 ## What to notice
@@ -111,29 +98,16 @@ and verifies the agent token's signature against the key matching its
 `kid`. `JwksKeyResolver` is constructed with no `fetch` override, so
 that is an ordinary network request.
 
-There are two ways to give it something to talk to.
+Set `AP_ISSUER` and obtain an agent token from the provider the way it
+wants you to — enrollment is platform-specific, and an agent that signs
+its own agent tokens (a legitimate AAuth shape, per the bootstrapping
+draft) counts as a provider too, as long as it publishes the key.
 
-**Use your own agent provider.** Set `AP_ISSUER` and obtain an agent
-token from it the way it wants you to — enrollment is platform-specific.
-`mintAgentToken` in [`demo-ap.ts`](./demo-ap.ts) is *not* that path; it
-signs with a key your provider almost certainly does not publish, and
-verification will fail with `unknown-key`.
-
-**Be your own agent provider.** An agent that signs its own agent tokens
-is a legitimate AAuth shape (see the bootstrapping draft), and it is
-what `mintAgentToken` does. Publish the demo public key at
-`{AP_ISSUER}/.well-known/aauth-agent.json` → `jwks_uri`, under
-`kid: demo-ap-1`, and the bundled agent script works unchanged.
-
-Two constraints to know before trying to host that locally:
-
-- **AAuth server identifiers must be a bare `https` origin** — no port,
-  no path, no trailing slash, at least two labels. `http://localhost:3000`
-  cannot be one. A local agent provider therefore needs real DNS and a
-  certificate the resource trusts, not just a spare port.
-- **The key pair in `demo-ap.ts` is a published throwaway**, committed so
-  the server and agent agree without a key-exchange step. It is public in
-  this repository. Never use it for anything.
+One constraint to know before trying to host a provider locally:
+**AAuth server identifiers must be a bare `https` origin** — no port,
+no path, no trailing slash, at least two labels. `http://localhost:3000`
+cannot be one. A local agent provider therefore needs real DNS and a
+certificate the resource trusts, not just a spare port.
 
 ### Why there is no in-process stub
 
@@ -165,7 +139,7 @@ GET /.well-known/aauth-resource.json   → issuer, jwks_uri, access_mode, scope_
 GET /.well-known/jwks.json             → the resource's public signing key
 ```
 
-They are registered with `app.use(path, ...)` rather than `app.get(path, ...)`, which matters: h3 runs every middleware before any route, so a route registered above `app.use(authenticate(auth))` still lands behind it. Only an earlier middleware that returns a value gets in front. A person server fetches these precisely because it holds no credential, so putting them behind the challenge deadlocks the exchange — and the symptom shows up at the PS as an unverifiable resource token, nowhere near the resource.
+They are registered with `app.use(path, ...)` rather than `app.get(path, ...)`, which matters: h3 runs every middleware before any route, so a route registered above `app.use(auth.middleware())` still lands behind it. Only an earlier middleware that returns a value gets in front. A person server fetches these precisely because it holds no credential, so putting them behind the challenge deadlocks the exchange — and the symptom shows up at the PS as an unverifiable resource token, nowhere near the resource.
 
 The signing key is generated per process rather than committed. The JWKS is served from the same process so the two cannot disagree, and no private key lands in the repository. A restart invalidates resource tokens still in flight; they live five minutes at most and the agent just asks for another. A real deployment loads a persistent key and keeps the previous one published across a rotation.
 

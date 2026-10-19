@@ -23,10 +23,11 @@
  * an auth token. It is not a credential; the agent cannot redeem it
  * anywhere else, and holding one grants nothing.
  *
- * Run it, then drive it with `agent.ts`:
+ * Run it, then drive it with an agent enrolled with the provider named
+ * in `AP_ISSUER` — enrollment is the provider's affair, not this
+ * server's:
  *
  *     npm start          # this server, on :3000 (override with PORT)
- *     npm run agent      # a signed request
  *     curl -v localhost:3000/roll/20   # unsigned — 401 + AAuth-Requirement
  */
 
@@ -40,7 +41,33 @@ import {
 } from "@keycardai/aauth";
 import { createAuth, ForbiddenError } from "@keycardai/h3-auth";
 import { H3, serve } from "h3";
-import { AP_ISSUER, RESOURCE } from "./demo-ap.ts";
+
+/**
+ * The agent provider this resource trusts.
+ *
+ * Discovery is a real network fetch: the resource resolves
+ * `{AP_ISSUER}/.well-known/aauth-agent.json` over HTTPS and follows its
+ * `jwks_uri`, so this has to be a host that actually answers. The
+ * default is the reserved `ap.example`, which resolves nowhere; set
+ * `AP_ISSUER` in `.env` or the environment. AAuth server identifiers
+ * must be a bare https origin — no port, no path, no trailing slash —
+ * so `http://localhost:3000` cannot be one.
+ */
+const AP_ISSUER = process.env["AP_ISSUER"] ?? "https://ap.example";
+
+/**
+ * This resource's own identifier.
+ *
+ * Every person and auth token must name it in `aud`, and — once the
+ * resource issues resource tokens — a person server resolves
+ * `{RESOURCE}/.well-known/aauth-resource.json` over HTTPS to find the
+ * key that signed them. So under `ACCESS_MODE=auth-token` this must be
+ * a host the PS can actually reach, not just a label. Under
+ * `agent-token` it is inert — agent tokens carry no `aud` and the
+ * resource signs nothing — which is why the unreachable default is
+ * harmless there and fatal here.
+ */
+const RESOURCE = process.env["RESOURCE"] ?? "https://api.example";
 
 /**
  * The agents this resource will serve, and what each may do.
