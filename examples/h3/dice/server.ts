@@ -1,14 +1,12 @@
-import { H3, serve } from "h3";
+import { H3, serve, fromWebHandler } from "h3";
 import { createAuth } from '@keycardai/h3-auth';
+import { wellKnown } from '@keycardai/well-known';
 
 const app = new H3();
 const auth = createAuth();
+const wk = wellKnown();
 
-app.use("/.well-known/oauth-protected-resource/**", (event) => {
-  return {
-    resource: "http://localhost:3000/"
-  }
-});
+app.use("/.well-known/oauth-protected-resource/**", fromWebHandler(wk.oauthProtectedResource()));
 
 app.use(auth.middleware());
 
