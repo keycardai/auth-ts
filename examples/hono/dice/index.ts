@@ -1,8 +1,19 @@
 import { Hono } from 'hono'
+import { mount } from 'hono/mount'
 import { createAuth } from '@keycardai/hono-auth';
+import { wellKnown } from '@keycardai/well-known';
 
 const app = new Hono()
 const auth = createAuth()
+const wk = wellKnown()
+
+// `replaceRequest: false` passes the request through unrewritten:
+// mount's default strips the mount path from the URL, which would
+// defeat the handler's derivation of the resource identifier from
+// the request.
+app.all('/.well-known/oauth-protected-resource/*', mount(wk.oauthProtectedResource(), {
+  replaceRequest: false,
+}))
 
 app.use(auth.middleware())
 
