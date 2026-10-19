@@ -30,7 +30,6 @@
  *     curl -v localhost:3000/roll/20   # unsigned — 401 + AAuth-Requirement
  */
 
-import "./env.ts";
 import { generateKeyPair } from "@hellocoop/httpsig";
 import type { AAuthTokenKind } from "@keycardai/auth-aauth";
 import {
@@ -39,8 +38,7 @@ import {
   publishJwks,
   resourceMetadata,
 } from "@keycardai/aauth";
-import { createAuth, ForbiddenError } from "@keycardai/auth";
-import { authenticate } from "@keycardai/h3-auth";
+import { createAuth, ForbiddenError } from "@keycardai/h3-auth";
 import { H3, serve } from "h3";
 import { AP_ISSUER, RESOURCE } from "./demo-ap.ts";
 
@@ -130,13 +128,17 @@ function scopeFor(req: Request): string[] {
   return PLATONIC.includes(sides) ? ["dice.roll"] : ["dice.roll", "dice.roll.exotic"];
 }
 
+const app = new H3();
+
 /**
- * The batteries-included bundle, AAuth-only. `createAuth` instantiates
- * core, mounts via's AAuth scheme, and curries the result into the
- * `Auth` shape `@keycardai/h3-auth` expects — the wiring an earlier
- * version of this example composed from `@keycardai/auth-core` by hand.
- * No `issuer` is needed: that is Bearer configuration, and AAuth
- * discovers each token issuer's keys itself.
+ * The batteries-included bundle, AAuth-only — by way of
+ * `@keycardai/h3-auth`, whose `createAuth` is the bundle's factory
+ * returning an instance with H3 middleware attached. It instantiates
+ * core, mounts via's AAuth scheme, and curries the result — the wiring
+ * an earlier version of this example composed from
+ * `@keycardai/auth-core` by hand. No `issuer` is needed: that is
+ * Bearer configuration, and AAuth discovers each token issuer's keys
+ * itself.
  *
  * There is no `verify` to write either — resolving a credential to a
  * subject is via's whole job. Every verified credential maps onto the
@@ -168,14 +170,12 @@ const auth = createAuth({
   },
 });
 
-const app = new H3();
-
 // Discovery documents, served ahead of the auth middleware.
 //
 // These are registered with `app.use(path, ...)` rather than
 // `app.get(path, ...)`, and that is load-bearing: h3 runs every
 // middleware before any route, so a route registered above
-// `app.use(authenticate(auth))` still ends up behind it. Only another
+// `app.use(auth.middleware())` still ends up behind it. Only another
 // middleware, registered earlier and returning a value to short-circuit
 // the chain, gets in front.
 //
@@ -199,7 +199,7 @@ app.use("/.well-known/aauth-resource.json", () =>
 // has no path into this document.
 app.use("/.well-known/jwks.json", () => publishJwks([signer]));
 
-app.use(authenticate(auth));
+app.use(auth.middleware());
 
 const PLATONIC = [4, 6, 8, 12, 20];
 

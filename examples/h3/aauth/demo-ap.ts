@@ -25,11 +25,6 @@
  * anything.
  */
 
-// Side-effect import: loads `.env` before `AP_ISSUER` below is read.
-// It lives here, not in `server.ts`, because a dependency is evaluated
-// before its importer's body — see env.ts.
-import "./env.ts";
-
 const AP_PUBLIC_JWK = {
   kty: "OKP",
   crv: "Ed25519",

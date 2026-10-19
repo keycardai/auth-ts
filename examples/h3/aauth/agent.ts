@@ -17,7 +17,6 @@
  * material.
  */
 
-import "./env.ts";
 import { fetch as sigFetch, generateKeyPair } from "@hellocoop/httpsig";
 import { AP_ISSUER, mintAgentToken } from "./demo-ap.ts";
 

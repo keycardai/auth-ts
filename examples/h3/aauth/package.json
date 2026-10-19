@@ -7,14 +7,12 @@
   "type": "module",
   "main": "server.ts",
   "scripts": {
-    "start": "node --experimental-strip-types server.ts",
-    "agent": "node --experimental-strip-types agent.ts",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node --env-file-if-exists=.env server.ts",
+    "agent": "node --env-file-if-exists=.env agent.ts"
   },
   "dependencies": {
     "@hellocoop/httpsig": "^2.2.0",
     "@keycardai/aauth": "file:../../../packages/aauth",
-    "@keycardai/auth": "file:../../../packages/auth",
     "@keycardai/auth-aauth": "file:../../../packages/auth-aauth",
     "@keycardai/h3-auth": "file:../../../frameworks/h3",
     "h3": "^2.0.2"
