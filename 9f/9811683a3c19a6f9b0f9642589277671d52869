@@ -1,0 +1,20 @@
+examples/hono/dice/index.ts
+  s_5583d8f1e6bfc3::t_c072bf4b9cfe50 2,10-16
+  s_5583d8f1e6bfc3::t_f72b87537debe1 4,8-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f9811683a3c19a6f9b0f9642589277671d52869",
+  "prompts": {},
+  "sessions": {
+    "s_5583d8f1e6bfc3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "274ea7bd-b43b-4061-ba7d-071aafb6aa73",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
