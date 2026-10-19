@@ -1,8 +1,6 @@
 import { H3, serve } from "h3";
 import { createAuth } from '@keycardai/h3-auth';
 
-process.loadEnvFile();
-
 const app = new H3();
 const auth = createAuth();
 
