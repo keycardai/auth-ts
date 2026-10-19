@@ -7,10 +7,9 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node --env-file=.env server.js"
   },
   "dependencies": {
-    "@keycardai/auth": "file:../../../packages/auth",
     "@keycardai/express-auth": "file:../../../frameworks/express",
     "express": "^5.2.0"
   }

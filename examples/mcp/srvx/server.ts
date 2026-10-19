@@ -2,8 +2,6 @@ import { createMcpHandler, hostHeaderValidationResponse, originValidationRespons
 import { createAuth } from '@keycardai/auth'
 import * as z from 'zod/v4';
 
-process.loadEnvFile();
-
 const auth = createAuth({
   issuer: process.env["KEYCARD_ISSUER"],
   resource: process.env["KEYCARD_RESOURCE"],

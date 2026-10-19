@@ -1,8 +1,6 @@
 import express from 'express';
 import { createAuth } from '@keycardai/express-auth';
 
-process.loadEnvFile();
-
 const app = express();
 const auth = createAuth();
 
