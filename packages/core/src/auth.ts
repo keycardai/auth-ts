@@ -183,6 +183,18 @@ export function createAuth<TSubject, TContext = unknown>(
         // party schemes' own error classes participate seamlessly and
         // dual-realm module copies don't misclassify. The full client
         // error range: a scheme's errors are auth errors by provenance.
+        //
+        // A refusal deliberately does NOT veto a later scheme's
+        // success. Credentials ride independent channels (an expired
+        // bearer token alongside a valid request signature is ordinary
+        // skew, not an attack), and breaking here would not buy the
+        // strict property anyway: success short-circuits, so a valid
+        // credential ahead of an invalid one is never re-examined —
+        // "stop on refusal" rejects by registration order, not by
+        // policy. A deployment that must not accept a weaker proof
+        // when a stronger one fails enforces sufficiency on the
+        // established identity instead: `auth.scheme()` (or the
+        // context's mechanism fields) names which scheme won.
         if (isAuthError(error, 400, 499)) {
           refusal ??= error;
           const contribution = await scheme.challenge?.(error);
