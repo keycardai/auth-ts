@@ -17,7 +17,7 @@
  */
 
 import { UnauthorizedError } from "@keycardai/auth-core";
-import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth-core";
+import type { Scheme, SchemeResult, Verified } from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import type { Challenge } from "@keycardai/http-auth";
 
@@ -56,7 +56,6 @@ const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i;
  */
 export type BearerVerify<TSubject, TContext = void> = (
   token: string,
-  ctx: VerifyContext,
 ) => Promise<Verified<TSubject, TContext>>;
 
 /**
@@ -130,7 +129,7 @@ export function bearer<TSubject, TContext = void>(
       // `challenge(err)` on us to build the contribution. If they set
       // `code` on the throw, it must be an RFC 6750 error value
       // (`invalid_token`, `invalid_request`, `insufficient_scope`).
-      const verified = await options.verify(token, { req });
+      const verified = await options.verify(token);
       if (verified == null) {
         throw new UnauthorizedError("Invalid access token", {
           code: "invalid_token",

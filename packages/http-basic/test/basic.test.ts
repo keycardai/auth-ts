@@ -63,26 +63,26 @@ describe("basic — request parsing", () => {
 });
 
 describe("basic — verify integration", () => {
-  it("invokes verify with username, password, and VerifyContext", async () => {
+  it("invokes verify with username and password", async () => {
     const verify = vi.fn(async () => alice);
     const scheme = basic<User>({ verify });
     const request = basicReq(`Basic ${encode("alice:hunter2")}`);
     await scheme.authenticate(request);
-    expect(verify).toHaveBeenCalledWith("alice", "hunter2", { req: request });
+    expect(verify).toHaveBeenCalledWith("alice", "hunter2");
   });
 
   it("splits on the first colon so password may contain colons", async () => {
     const verify = vi.fn(async () => alice);
     const scheme = basic<User>({ verify });
     await scheme.authenticate(basicReq(`Basic ${encode("alice:a:b:c")}`));
-    expect(verify).toHaveBeenCalledWith("alice", "a:b:c", expect.anything());
+    expect(verify).toHaveBeenCalledWith("alice", "a:b:c");
   });
 
   it("decodes UTF-8 credentials correctly", async () => {
     const verify = vi.fn(async () => alice);
     const scheme = basic<User>({ verify });
     await scheme.authenticate(basicReq(`Basic ${encode("ålice:pässwörd")}`));
-    expect(verify).toHaveBeenCalledWith("ålice", "pässwörd", expect.anything());
+    expect(verify).toHaveBeenCalledWith("ålice", "pässwörd");
   });
 
   it("succeeds when verify accepts the credential", async () => {

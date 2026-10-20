@@ -51,19 +51,19 @@ describe("bearer — request parsing", () => {
 });
 
 describe("bearer — verify integration", () => {
-  it("invokes verify with the token and a VerifyContext containing the request", async () => {
+  it("invokes verify with the token", async () => {
     const verify = vi.fn(async () => alice);
     const scheme = bearer<User>({ verify });
     const request = bearerReq("Bearer abc123");
     await scheme.authenticate(request);
-    expect(verify).toHaveBeenCalledWith("abc123", { req: request });
+    expect(verify).toHaveBeenCalledWith("abc123");
   });
 
   it("trims surrounding whitespace from the token before passing to verify", async () => {
     const verify = vi.fn(async () => alice);
     const scheme = bearer<User>({ verify });
     await scheme.authenticate(bearerReq("Bearer   xyz  "));
-    expect(verify).toHaveBeenCalledWith("xyz", expect.anything());
+    expect(verify).toHaveBeenCalledWith("xyz");
   });
 
   it("succeeds when verify accepts the credential", async () => {

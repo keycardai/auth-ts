@@ -15,7 +15,7 @@
  */
 
 import { UnauthorizedError } from "@keycardai/auth-core";
-import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth-core";
+import type { Scheme, SchemeResult, Verified } from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import type { Challenge } from "@keycardai/http-auth";
 
@@ -39,7 +39,6 @@ const BASIC_PATTERN = /^Basic(?:\s+(.*))?$/i;
 export type BasicVerify<TSubject, TContext = void> = (
   username: string,
   password: string,
-  ctx: VerifyContext,
 ) => Promise<Verified<TSubject, TContext>>;
 
 /**
@@ -129,7 +128,7 @@ export function basic<TSubject, TContext = void>(
       const username = decoded.slice(0, separatorIdx);
       const password = decoded.slice(separatorIdx + 1);
 
-      const verified = await options.verify(username, password, { req });
+      const verified = await options.verify(username, password);
       if (verified == null) {
         throw new UnauthorizedError();
       }

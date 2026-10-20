@@ -91,7 +91,7 @@ import type {
   ResourceSigner,
 } from "@keycardai/aauth";
 import { UnauthorizedError } from "@keycardai/auth-core";
-import type { Scheme, Verified, VerifyContext } from "@keycardai/auth-core";
+import type { Scheme, Verified } from "@keycardai/auth-core";
 import {
   ACCEPTED_SIGNATURE_ALGORITHMS,
   REQUIRED_COMPONENTS_BODYLESS,
@@ -167,14 +167,12 @@ export type AAuthCredential =
  *   credential travels onward (delegation, token exchange, audit).
  *   Distinct from `credential.session`, which is a separate
  *   resource-managed credential.
- * @param ctx The core verify context carrying the request.
  */
 export type AAuthVerify<TSubject, TContext = void> = (
   credential: AAuthCredential,
   proof: JwtProof,
   capabilities: ReadonlySet<string>,
   token: string,
-  ctx: VerifyContext,
 ) => Promise<Verified<TSubject, TContext>>;
 
 /**
@@ -473,7 +471,6 @@ export function aauth<TSubject, TContext = void>(
       proof,
       parseCapabilities(ctx.request.headers.get("aauth-capabilities")),
       token,
-      { req: ctx.request },
     );
   }
 

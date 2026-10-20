@@ -1,4 +1,4 @@
-export type { SchemeResult, VerifyContext, Verified, Scheme } from "./scheme.js";
+export type { SchemeResult, Verified, Scheme } from "./scheme.js";
 
 export {
   AuthError,

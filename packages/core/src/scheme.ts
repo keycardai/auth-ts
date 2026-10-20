@@ -11,8 +11,6 @@ export type SchemeResult<TSubject, TContext = void> = {
   context?: TContext;
 };
 
-export type VerifyContext = { req: Request };
-
 /**
  * What a scheme's user-supplied `verify` callback yields: a
  * {@link SchemeResult} when the credential is acceptable, `null` or
