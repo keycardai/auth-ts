@@ -1,0 +1,36 @@
+packages/auth/test/auth.test.ts
+  s_5583d8f1e6bfc3::t_95664d98e61935 174
+packages/core/src/errors.ts
+  s_5583d8f1e6bfc3::t_6c90853837d770 6,11
+  s_5583d8f1e6bfc3::t_49d98e34c5b05f 62-75,77,85
+  s_5583d8f1e6bfc3::t_5d20a4cbc3c618 145-150,153
+packages/http-bearer/test/bearer.test.ts
+  s_5583d8f1e6bfc3::t_d5fbd3e64db456 191-200,202-204
+  s_5583d8f1e6bfc3::t_51b2205970d0e8 139-141,145
+  s_5583d8f1e6bfc3::t_0b86c46b0d594e 160
+packages/http-bearer/src/bearer.ts
+  s_5583d8f1e6bfc3::t_5231d4e897e472 19
+  s_5583d8f1e6bfc3::t_462a1661a2f96e 154,162,165-170,180-185,188,192
+packages/auth/src/index.ts
+  s_5583d8f1e6bfc3::t_631637b7fe21e9 263-265,280
+  s_5583d8f1e6bfc3::t_c72d0c2fd4ef4b 69
+  s_5583d8f1e6bfc3::t_fc08d02b5077f6 169-172
+packages/core/test/errors.test.ts
+  s_5583d8f1e6bfc3::t_e553a28a80ab90 2-5,9,11-15,22-23,26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "026a38c93ddeccaf9ca0d71394365abb9bf7d6b1",
+  "prompts": {},
+  "sessions": {
+    "s_5583d8f1e6bfc3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "274ea7bd-b43b-4061-ba7d-071aafb6aa73",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
