@@ -1,13 +1,4 @@
-export type {
-  Handler,
-  SchemeResult,
-  VerifyContext,
-  Verified,
-  Scheme,
-  SchemeErrorEvent,
-  CreateAuthOptions,
-  Auth,
-} from "./types.js";
+export type { Handler, SchemeResult, VerifyContext, Verified, Scheme } from "./types.js";
 
 export {
   AuthError,
@@ -22,3 +13,4 @@ export {
 } from "./errors.js";
 
 export { createAuth } from "./auth.js";
+export type { Auth, CreateAuthOptions, SchemeErrorEvent } from "./auth.js";
