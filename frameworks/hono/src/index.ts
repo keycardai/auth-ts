@@ -1,6 +1,6 @@
 export { authenticate } from "./hono.js";
-export { createAuth } from "./createAuth.js";
-export type { HonoAuth } from "./createAuth.js";
+export { createAuth } from "./auth.js";
+export type { HonoAuth } from "./auth.js";
 
 // Re-exported from `@keycardai/auth` so a Hono app has a single
 // import surface: the factory above, plus the errors and types its

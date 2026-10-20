@@ -10,7 +10,7 @@ import type { AuthContext } from "@keycardai/auth-via";
 import { challengeResponse } from "@keycardai/http-auth";
 import { H3 } from "h3";
 import { describe, expect, it } from "vitest";
-import { createAuth as createH3Auth } from "../src/createAuth.js";
+import { createAuth as createH3Auth } from "../src/auth.js";
 import { authenticate } from "../src/h3.js";
 
 type User = { id: string; name: string };

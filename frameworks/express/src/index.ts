@@ -1,6 +1,6 @@
 export { authenticate, authErrorHandler } from "./express.js";
-export { createAuth } from "./createAuth.js";
-export type { ExpressAuth } from "./createAuth.js";
+export { createAuth } from "./auth.js";
+export type { ExpressAuth } from "./auth.js";
 
 // Re-exported from `@keycardai/auth` so an Express app has a single
 // import surface: the factory above, plus the errors and types its

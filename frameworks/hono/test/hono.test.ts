@@ -10,7 +10,7 @@ import type { AuthContext } from "@keycardai/auth-via";
 import { challengeResponse } from "@keycardai/http-auth";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { createAuth as createHonoAuth } from "../src/createAuth.js";
+import { createAuth as createHonoAuth } from "../src/auth.js";
 import { authenticate } from "../src/hono.js";
 
 type User = { id: string; name: string };

@@ -12,7 +12,7 @@ import express from "express";
 import type { Express } from "express";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
-import { createAuth as createExpressAuth } from "../src/createAuth.js";
+import { createAuth as createExpressAuth } from "../src/auth.js";
 import { authenticate, authErrorHandler } from "../src/express.js";
 
 type User = { id: string; name: string };
