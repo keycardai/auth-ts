@@ -260,8 +260,8 @@ export function createAuth<TSubject, TContext = unknown>(
     // Response can carry it. Only redirects: an error-status challenge (the
     // HTTP Signature Keys spec's 400s, say) is still a failure, thrown or
     // aggregated like any other.
-    const custom = contributions.find((r) => r.status >= 300 && r.status < 400);
-    if (custom) return custom;
+    const redirect = contributions.find((r) => r.status >= 300 && r.status < 400);
+    if (redirect) return redirect;
 
     if (challenges === "throw") {
       // The deployment's boundary owns the body; the merged challenge —
@@ -358,8 +358,8 @@ function aggregateFailureResponse(contributions: readonly Response[]): Response 
     return new Response(null, { status: 401 });
   }
   // Any redirect → that response wins entirely (first in caller order).
-  const custom = contributions.find((r) => r.status >= 300 && r.status < 400);
-  if (custom) return custom;
+  const redirect = contributions.find((r) => r.status >= 300 && r.status < 400);
+  if (redirect) return redirect;
   // Fast path for a single contribution: return it directly.
   const first = contributions[0]!;
   if (contributions.length === 1) return first;
