@@ -21,4 +21,4 @@ export {
   type ForbiddenErrorInit,
 } from "./errors.js";
 
-export { createAuth } from "./createAuth.js";
+export { createAuth } from "./auth.js";

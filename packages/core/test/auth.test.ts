@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAuth } from "../src/createAuth.js";
+import { createAuth } from "../src/auth.js";
 import { AuthError, BadRequestError, ForbiddenError, UnauthorizedError } from "../src/errors.js";
 import type { Scheme, SchemeResult } from "../src/types.js";
 
