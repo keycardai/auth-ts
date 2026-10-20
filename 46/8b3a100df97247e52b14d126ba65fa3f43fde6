@@ -1,0 +1,22 @@
+packages/core/src/index.ts
+  s_5583d8f1e6bfc3::t_5af9985cfc74e2 1
+  s_5583d8f1e6bfc3::t_92e58d08d7c860 16
+packages/core/src/auth.ts
+  s_5583d8f1e6bfc3::t_103d48b36c5a12 20-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "468b3a100df97247e52b14d126ba65fa3f43fde6",
+  "prompts": {},
+  "sessions": {
+    "s_5583d8f1e6bfc3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "274ea7bd-b43b-4061-ba7d-071aafb6aa73",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
