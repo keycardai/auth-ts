@@ -16,7 +16,7 @@
  * context payload).
  */
 
-import { UnauthorizedError, authRequirement } from "@keycardai/auth-core";
+import { UnauthorizedError } from "@keycardai/auth-core";
 import type { Scheme, SchemeResult, Verified, VerifyContext } from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import type { Challenge } from "@keycardai/http-auth";
@@ -151,7 +151,7 @@ export function bearer<TSubject, TContext = void>(
      * return `undefined` and the caller emits the response without a
      * `WWW-Authenticate` header.
      *
-     * This is where the scheme-neutral `requires` vocabulary becomes
+     * This is where the scheme-neutral `scope` statement becomes
      * RFC 6750 wire output: a declared scope requirement on a 403
      * renders as `error="insufficient_scope"` with the `scope` param
      * (§3). Only the *declared* requirement triggers the inference —
@@ -159,10 +159,15 @@ export function bearer<TSubject, TContext = void>(
      * include an error code" guidance, and an explicit `err.code`
      * always wins over the inference.
      *
-     * The remaining auth-params are composed uniformly from the error:
+     * The auth-params are composed uniformly from the error:
      * - `err.code` → `error=`.
      * - `err.message` → `error_description=`.
-     * - `requires.scope`, or the deprecated `err.scope` → `scope=`.
+     * - `err.scope` → `scope=`.
+     *
+     * `scope` is read structurally and validated — like `isAuthError`,
+     * the error may have crossed a package or realm boundary, and a
+     * `scope` property shaped differently is someone else's field, not
+     * a requirement.
      */
     challenge(err) {
       const status = err?.status ?? 401;
@@ -172,16 +177,19 @@ export function bearer<TSubject, TContext = void>(
 
       const params: Record<string, string> = { ...baseParams };
 
-      const required = authRequirement(err)?.scope;
+      const raw = (err as { scope?: unknown } | undefined)?.scope;
+      const scope =
+        Array.isArray(raw) && raw.length > 0 && raw.every((s) => typeof s === "string")
+          ? raw
+          : undefined;
+
       if (err?.code) {
         params.error = err.code;
-      } else if (status === 403 && required !== undefined && required.length > 0) {
+      } else if (status === 403 && scope !== undefined) {
         params.error = "insufficient_scope";
       }
       if (err?.message) params.error_description = err.message;
-
-      const scope = required ?? (err as { scope?: unknown } | undefined)?.scope;
-      if (Array.isArray(scope) && scope.length > 0) {
+      if (scope !== undefined) {
         params.scope = scope.join(" ");
       }
 

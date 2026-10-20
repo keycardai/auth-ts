@@ -1,38 +1,14 @@
 /**
- * What would satisfy a refused request — the neutral statement of an
- * authorization requirement, independent of any scheme's wire
- * vocabulary.
- *
- * A throw site (`requireScope`, a handler's own authorization check)
- * states the fact; the winning scheme's `challenge(err)` renders it in
- * its own protocol's terms. Bearer renders a scope requirement as
- * `error="insufficient_scope"` with a `scope` parameter (RFC 6750 §3);
- * AAuth renders requirements as an `AAuth-Requirement` challenge. The
- * throw site never chooses the rendering — the same refusal must
- * produce the right wire output whichever scheme authenticated the
- * request.
- *
- * A bag of optional facets rather than a discriminated union, because
- * facets compose: one refusal may require scope *and* (in the future)
- * a human-vouched credential. New facets extend this type without
- * breaking existing renderers, which read only the facets they know.
- */
-export type AuthRequirement = {
-  /** Scope tokens the request requires. */
-  scope?: readonly string[];
-};
-
-/**
  * Options for constructing an auth error. Extends the standard
  * `ErrorOptions` (so `cause` chains into `Error.cause` normally) and
  * adds a scheme-defined `code` for structured discrimination between
  * failure modes at the same HTTP status, plus the scheme-neutral
- * `requires` statement of what would satisfy the request.
+ * `scope` statement of what would satisfy the request.
  */
 export type AuthErrorInit = ErrorOptions & {
   code?: string;
   headers?: Record<string, string>;
-  requires?: AuthRequirement;
+  scope?: readonly string[];
 };
 
 /**
@@ -83,15 +59,22 @@ export class AuthError extends Error {
    */
   headers?: Record<string, string>;
   /**
-   * What would satisfy the request, stated scheme-neutrally. See
-   * {@link AuthRequirement}. Lives on the base class rather than
-   * {@link ForbiddenError} alone because the status a requirement
-   * renders at is itself scheme-dependent — Bearer answers a scope
-   * shortfall with 403 (RFC 6750 §3), while a scheme whose protocol
-   * can say "fetch this credential and retry" answers with a 401
-   * challenge.
+   * Scope tokens that would satisfy the request, stated
+   * scheme-neutrally. The throw site (`requireScope`, a handler's own
+   * authorization check) states the fact; the winning scheme's
+   * `challenge(err)` renders it in its own protocol's terms — Bearer
+   * as `error="insufficient_scope"` with a `scope` parameter
+   * (RFC 6750 §3). The throw site never chooses the rendering: the
+   * same refusal must produce the right wire output whichever scheme
+   * authenticated the request.
+   *
+   * Lives on the base class rather than {@link ForbiddenError} alone
+   * because the status a scope shortfall renders at is itself
+   * scheme-dependent — Bearer answers with 403 (RFC 6750 §3), while a
+   * scheme whose protocol can say "fetch this credential and retry"
+   * answers with a 401 challenge.
    */
-  readonly requires?: AuthRequirement;
+  readonly scope?: readonly string[];
 
   constructor(message: string | undefined, options: AuthErrorInit & { status: number }) {
     super(message, options);
@@ -99,7 +82,7 @@ export class AuthError extends Error {
     this.status = options.status;
     if (options.code !== undefined) this.code = options.code;
     if (options.headers !== undefined) this.headers = options.headers;
-    if (options.requires !== undefined) this.requires = options.requires;
+    if (options.scope !== undefined) this.scope = options.scope;
   }
 }
 
@@ -129,28 +112,6 @@ export function isAuthError(err: unknown, min = 400, max = 499): err is AuthErro
 }
 
 /**
- * Structural accessor for an error's {@link AuthRequirement}.
- *
- * Like {@link isAuthError}, this reads the shape rather than the
- * class, so a requirement survives crossing a package or realm
- * boundary — and a scheme can render requirements thrown by code that
- * never imported this module. Returns `undefined` for anything that
- * doesn't carry a well-formed `requires` (including a `scope` facet
- * that isn't an array of strings), so renderers can trust what they
- * get back without re-validating.
- */
-export function authRequirement(err: unknown): AuthRequirement | undefined {
-  if (typeof err !== "object" || err === null) return undefined;
-  const requires = (err as { requires?: unknown }).requires;
-  if (typeof requires !== "object" || requires === null) return undefined;
-  const scope = (requires as { scope?: unknown }).scope;
-  if (scope !== undefined && !(Array.isArray(scope) && scope.every((s) => typeof s === "string"))) {
-    return undefined;
-  }
-  return requires as AuthRequirement;
-}
-
-/**
  * 400 Bad Request. Use from a `verify` callback to signal that the
  * credential is malformed at the transport level (before it can be
  * evaluated).
@@ -176,38 +137,21 @@ export class UnauthorizedError extends AuthError {
 }
 
 /**
- * Options for constructing a {@link ForbiddenError}.
- *
- * @deprecated-field `scope` — superseded by the scheme-neutral
- * `requires: { scope: [...] }` on {@link AuthErrorInit}, which lets
- * the winning scheme choose the rendering instead of baking in
- * Bearer's. Still honored by Bearer's challenge for compatibility.
- */
-export type ForbiddenErrorInit = AuthErrorInit & {
-  /** @deprecated Use `requires: { scope: [...] }` instead. */
-  scope?: string[];
-};
-
-/**
  * 403 Forbidden. Thrown from a downstream handler to signal that the
  * authenticated subject is not permitted to perform the requested
  * action.
  *
  * For a refusal that a different credential could satisfy, state the
- * requirement neutrally — `{ requires: { scope: [...] } }` — and let
- * the winning scheme render it: Bearer emits
- * `error="insufficient_scope"` with a `scope` parameter (RFC 6750 §3).
- * A bare `new ForbiddenError()` emits a 403 with no `error` param.
- * Setting `code` directly remains the escape hatch for a
- * scheme-specific value the neutral vocabulary cannot say.
+ * requirement neutrally — `{ scope: [...] }` — and let the winning
+ * scheme render it: Bearer emits `error="insufficient_scope"` with a
+ * `scope` parameter (RFC 6750 §3). A bare `new ForbiddenError()`
+ * emits a 403 with no `error` param. Setting `code` directly remains
+ * the escape hatch for a scheme-specific value the neutral vocabulary
+ * cannot say.
  */
 export class ForbiddenError extends AuthError {
-  /** @deprecated Use `requires.scope` (on {@link AuthError}) instead. */
-  readonly scope?: string[];
-
-  constructor(message?: string, options?: ForbiddenErrorInit) {
+  constructor(message?: string, options?: AuthErrorInit) {
     super(message, { ...options, status: 403 });
     this.name = "ForbiddenError";
-    if (options?.scope !== undefined) this.scope = options.scope;
   }
 }

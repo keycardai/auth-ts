@@ -136,13 +136,13 @@ function wwwAuth(response: Response | undefined): string | null {
 
 describe("bearer — challenge", () => {
   it("renders a scheme-neutral scope requirement as insufficient_scope", () => {
-    // The throw site states the fact (`requires.scope`); this scheme
-    // chooses the RFC 6750 §3 rendering. A declared requirement is
-    // what justifies the error param — contrast the bare-403 case.
+    // The throw site states the fact (`scope`); this scheme chooses
+    // the RFC 6750 §3 rendering. A declared requirement is what
+    // justifies the error param — contrast the bare-403 case.
     const scheme = bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
     const response = scheme.challenge!(
       new ForbiddenError("insufficient scope: admin write", {
-        requires: { scope: ["admin", "write"] },
+        scope: ["admin", "write"],
       }),
     );
     expect(response?.status).toBe(403);
@@ -157,7 +157,7 @@ describe("bearer — challenge", () => {
     const response = scheme.challenge!(
       new ForbiddenError(undefined, {
         code: "custom_refusal",
-        requires: { scope: ["admin"] },
+        scope: ["admin"],
       }),
     );
     expect(wwwAuth(response)).toBe('Bearer realm="api", error="custom_refusal", scope="admin"');
@@ -188,10 +188,20 @@ describe("bearer — challenge", () => {
     expect(wwwAuth(response)).toBe('Bearer realm="api"');
   });
 
-  it("emits scope on a 403 even when no code is set", () => {
+  it("reads scope structurally — no AuthError class required", () => {
     const scheme = bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
-    const response = scheme.challenge!(new ForbiddenError(undefined, { scope: ["admin"] }));
-    expect(wwwAuth(response)).toBe('Bearer realm="api", scope="admin"');
+    const foreign = { status: 403, scope: ["admin"] } as unknown as ForbiddenError;
+    const response = scheme.challenge!(foreign);
+    expect(wwwAuth(response)).toBe('Bearer realm="api", error="insufficient_scope", scope="admin"');
+  });
+
+  it("ignores a malformed scope rather than rendering it", () => {
+    // A foreign error whose `scope` is shaped differently is someone
+    // else's field, not a requirement — no param, no inference.
+    const scheme = bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
+    const foreign = { status: 403, scope: "admin write" } as unknown as ForbiddenError;
+    const response = scheme.challenge!(foreign);
+    expect(wwwAuth(response)).toBe('Bearer realm="api"');
   });
 
   it("omits scope param when scope is an empty array", () => {

@@ -20,6 +20,5 @@ export type {
   CreateAuthOptions,
   Entity,
   EntityType,
-  ForbiddenErrorInit,
   SubjectIdentifier,
 } from "@keycardai/auth";

@@ -171,7 +171,7 @@ describe('the authenticated request', () => {
 
     expect(thrown).toBeInstanceOf(ForbiddenError)
     // Scheme-neutral: the fact, not Bearer's rendering of it.
-    expect((thrown as ForbiddenError).requires).toEqual({ scope: ['admin.write'] })
+    expect((thrown as ForbiddenError).scope).toEqual(['admin.write'])
     expect((thrown as ForbiddenError).code).toBeUndefined()
   })
 })

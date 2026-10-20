@@ -66,10 +66,7 @@ export {
   UnauthorizedError,
   isAuthError,
 } from '@keycardai/auth-core'
-export type {
-  AuthErrorInit,
-  ForbiddenErrorInit,
-} from '@keycardai/auth-core'
+export type { AuthErrorInit } from '@keycardai/auth-core'
 // `Entity` (subject) and `AuthContext` (authentication artifact)
 // come from `@keycardai/auth-via` — via owns the identity-provider
 // abstraction. Re-exported here so a typical bundle-only app has a
@@ -169,10 +166,10 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
    * Assert that every scope token in `required` is present on the
    * current request's `AuthContext.scope`. Throws `ForbiddenError`
    * carrying the missing tokens as a scheme-neutral requirement
-   * (`requires.scope`); the winning scheme renders it in its own
-   * protocol's vocabulary — Bearer as a 403 with
-   * `error="insufficient_scope"` and `scope="<missing tokens>"` on
-   * `WWW-Authenticate` per RFC 6750 §3.
+   * (`scope`); the winning scheme renders it in its own protocol's
+   * vocabulary — Bearer as a 403 with `error="insufficient_scope"`
+   * and `scope="<missing tokens>"` on `WWW-Authenticate` per
+   * RFC 6750 §3.
    *
    * ```ts
    * app.on('POST', '/admin/users', async () => {
@@ -263,9 +260,9 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
 /**
  * Compare a set of required scope tokens against what the current
  * `AuthContext` carries. Throws `ForbiddenError` with the *missing*
- * tokens as a scheme-neutral requirement (`requires.scope`) — stating
- * the fact and leaving the wire vocabulary to the winning scheme's
- * challenge, which is the only party that knows whether this request
+ * tokens as a scheme-neutral requirement (`scope`) — stating the fact
+ * and leaving the wire vocabulary to the winning scheme's challenge,
+ * which is the only party that knows whether this request
  * authenticated over Bearer, AAuth, or something else.
  *
  * Missing context (no auth ran, or the winning scheme didn't populate
@@ -280,6 +277,6 @@ function assertScope(
   const missing = required.filter((s) => !granted.has(s))
   if (missing.length === 0) return
   throw new ForbiddenError(`insufficient scope: ${missing.join(' ')}`, {
-    requires: { scope: missing },
+    scope: missing,
   })
 }
