@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuth } from "../src/auth.js";
 import { AuthError, BadRequestError, ForbiddenError, UnauthorizedError } from "../src/errors.js";
-import type { Scheme, SchemeResult } from "../src/types.js";
+import type { Scheme, SchemeResult } from "../src/scheme.js";
 
 type User = { id: string; name: string };
 const alice: User = { id: "a1", name: "Alice" };

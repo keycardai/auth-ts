@@ -17,7 +17,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isAuthError, UnauthorizedError } from "./errors.js";
 import type { AuthError } from "./errors.js";
-import type { Handler, Scheme } from "./types.js";
+import type { Scheme } from "./scheme.js";
+
+export type Handler = (req: Request) => Response | Promise<Response>;
 
 export type SchemeErrorEvent = {
   scheme: Scheme<unknown, unknown>;

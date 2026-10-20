@@ -1,7 +1,5 @@
 import type { AuthError } from "./errors.js";
 
-export type Handler = (req: Request) => Response | Promise<Response>;
-
 /**
  * A scheme's successful authentication result — a subject with optional
  * scheme-specific context. Failure paths do NOT return this shape; they
