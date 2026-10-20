@@ -44,6 +44,15 @@ export default auth.authenticate((req) => {
 
 ## Frameworks
 
+Keycard Auth is built around the [WHATWG](https://whatwg.org/) [Fetch](https://fetch.spec.whatwg.org/)
+standard, a low-level API that relies on a `fetch` handler which takes a
+`Request` argument and returns a `Response`.  This API works across many
+JavaScript runtimes, including [Node.js](https://nodejs.org/), [Bun](https://bun.com/),
+and [Cloudflare Workers](https://www.cloudflare.com/products/workers/).
+
+Framework-specific packages take this composable primitive and adapt it to
+handler and middleware conventions used when building apps.
+
 - [@keycardai/h3-auth](./frameworks/h3) - Adapter for use with [H3](https://h3.dev/).
 
 ## Schemes
