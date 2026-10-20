@@ -216,8 +216,8 @@ export function createAuth<TSubject, TContext = unknown>(
       // Success — stash the subject in ALS and run downstream.
       const entry: StoreEntry<TSubject, TContext> = {
         subject: result.subject,
-        scheme,
         context: result.context,
+        scheme,
       };
       // Wrap the downstream handler in an ALS scope so `subject()`
       // and friends work anywhere in its async subtree. The try/catch
@@ -474,4 +474,3 @@ function decorateWithChallenge(
   }
   err.headers = { ...lifted, ...err.headers };
 }
-
