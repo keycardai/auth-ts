@@ -31,8 +31,8 @@ function bind<T, C>(
   return {
     authenticate: (handler: Handler) => raw.authenticate(schemes, handler),
     subject: () => raw.subject(),
-    scheme: () => raw.scheme(),
     context: () => raw.context(),
+    scheme: () => raw.scheme(),
     requireScope: (required) => {
       // The bundle's `requireScope` is defined over `AuthContext`;
       // these schemes carry an unconstrained context, so the narrowing

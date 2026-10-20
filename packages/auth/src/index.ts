@@ -142,8 +142,8 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
    * `KEYCARD_RESOURCE` environment variable.
    *
    * A property rather than a method because it is construction-time
-   * configuration, not request state: `subject()`, `scheme()` and
-   * `context()` read the per-request store and throw outside an
+   * configuration, not request state: `subject()`, `context()` and
+   * `scheme()` read the per-request store and throw outside an
    * authenticated handler, while this is always safe to read.
    *
    * Exposed because the identifier is not only an input to
@@ -160,8 +160,8 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
   readonly resource: string
   authenticate(handler: Handler): Handler
   subject(): TSubject
-  scheme(): Scheme<TSubject, TContext>
   context(): TContext | undefined
+  scheme(): Scheme<TSubject, TContext>
   /**
    * Assert that every scope token in `required` is present on the
    * current request's `AuthContext.scope`. Throws `ForbiddenError`
@@ -249,8 +249,8 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
     resource,
     authenticate: (handler) => auth.authenticate(schemes, handler),
     subject: () => auth.subject(),
-    scheme: () => auth.scheme(),
     context: () => auth.context(),
+    scheme: () => auth.scheme(),
     requireScope: (required) => {
       assertScope(auth.context(), required)
     },

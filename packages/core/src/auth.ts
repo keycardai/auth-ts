@@ -66,8 +66,8 @@ export type Auth<TSubject, TContext = unknown> = {
    */
   authenticate(schemes: readonly Scheme<TSubject, TContext>[], handler: Handler): Handler;
   subject(): TSubject;
-  scheme(): Scheme<TSubject, TContext>;
   context(): TContext | undefined;
+  scheme(): Scheme<TSubject, TContext>;
 };
 
 /**
@@ -82,8 +82,8 @@ export type Auth<TSubject, TContext = unknown> = {
  */
 type StoreEntry<TSubject, TContext> = {
   subject: TSubject;
-  scheme: Scheme<TSubject, TContext>;
   context: TContext | undefined;
+  scheme: Scheme<TSubject, TContext>;
 };
 
 /**
@@ -313,8 +313,6 @@ export function createAuth<TSubject, TContext = unknown>(
     authenticate,
     /** Returns the authenticated subject. Throws outside an auth scope. */
     subject: () => getEntry().subject,
-    /** Returns the scheme that authenticated this request. Throws outside an auth scope. */
-    scheme: () => getEntry().scheme,
     /**
      * Returns any context surfaced by the scheme's `verify` callback
      * (e.g., granted scope for Bearer, session data for a cookie
@@ -323,6 +321,8 @@ export function createAuth<TSubject, TContext = unknown>(
      * Throws outside an auth scope.
      */
     context: () => getEntry().context,
+    /** Returns the scheme that authenticated this request. Throws outside an auth scope. */
+    scheme: () => getEntry().scheme,
   };
 }
 

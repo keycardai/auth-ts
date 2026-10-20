@@ -80,8 +80,8 @@ function h3Auth<TSubject, TContext>(auth: Auth<TSubject, TContext>): H3Auth<TSub
     resource: auth.resource,
     authenticate: (handler) => auth.authenticate(handler),
     subject: () => auth.subject(),
-    scheme: () => auth.scheme(),
     context: () => auth.context(),
+    scheme: () => auth.scheme(),
     requireScope: (required) => auth.requireScope(required),
     middleware: () => authenticate(auth),
   };
