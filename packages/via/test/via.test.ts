@@ -136,7 +136,7 @@ async function resolve(
   request: Request,
   options: ViaOptions,
 ): Promise<{ status: number; subject?: Entity; context?: AuthContext }> {
-  const auth = createAuth<Entity, AuthContext>({ onError: () => undefined })
+  const auth = createAuth<Entity, AuthContext>()
   let captured: { subject: Entity; context: AuthContext | undefined } | undefined
   const res = await auth.authenticate(via(options), async () => {
     captured = { subject: auth.subject(), context: auth.context() }

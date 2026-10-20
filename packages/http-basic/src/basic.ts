@@ -34,7 +34,8 @@ const BASIC_PATTERN = /^Basic(?:\s+(.*))?$/i;
  * `{ subject, context }`, or `null`/`undefined` for rejection. Thrown
  * errors propagate to the middleware — an `UnauthorizedError` is
  * treated as an intentional auth failure; anything else is unexpected
- * (e.g. the credential store is down) and hits `onError`.
+ * (e.g. the credential store is down) and propagates to the
+ * deployment's error boundary.
  */
 export type BasicVerify<TSubject, TContext = void> = (
   username: string,

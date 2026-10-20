@@ -51,8 +51,8 @@ const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i;
  * message (e.g. `new UnauthorizedError('token expired')`). The
  * message surfaces on the challenge as `error_description=`. Any
  * *other* thrown error is treated as unexpected (e.g. token DB down)
- * and propagates up to the core middleware's fail-forward path
- * where `onError` fires.
+ * and propagates through the core middleware to the deployment's
+ * error boundary.
  */
 export type BearerVerify<TSubject, TContext = void> = (
   token: string,

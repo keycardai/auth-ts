@@ -22,7 +22,7 @@ export type AuthErrorInit = ErrorOptions & {
  * ### Fields
  * - `status` — HTTP status code (4xx). Determines the response status
  *   when this error escapes from a downstream handler; also gates the
- *   fail-forward vs authentication-failure branch when thrown from a
+ *   authentication-failure vs propagate branch when thrown from a
  *   scheme's `authenticate()`.
  * - `code` — optional scheme-defined string identifying the specific
  *   failure mode. Each scheme agrees on its own values (Bearer uses
@@ -41,8 +41,12 @@ export type AuthErrorInit = ErrorOptions & {
  * - **4xx** thrown from a downstream handler produce a response with
  *   the error's `status`, and the successful scheme's `challenge(err)`
  *   supplies the `WWW-Authenticate` header (if any).
- * - **5xx** (or thrown non-`AuthError` values) are treated as
- *   unexpected — the `onError` hook fires and iteration continues.
+ * - **5xx** (or thrown non-`AuthError` values) propagate to the
+ *   deployment's error boundary, like any other server-side failure —
+ *   a downed backing store must not be translated into a 401 that
+ *   tells the client its credentials are bad. A scheme speaks for its
+ *   own outage by throwing an `AuthError` with a 5xx status (503 with
+ *   a `Retry-After` header, say) for the boundary to render.
  *
  * Prefer the named subclasses ({@link BadRequestError},
  * {@link UnauthorizedError}, {@link ForbiddenError}) for the common

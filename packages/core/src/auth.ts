@@ -21,14 +21,7 @@ import type { Scheme } from "./scheme.js";
 
 export type Handler = (req: Request) => Response | Promise<Response>;
 
-export type SchemeErrorEvent = {
-  scheme: Scheme<unknown, unknown>;
-  error: unknown;
-  request: Request;
-};
-
 export type CreateAuthOptions = {
-  onError?: (event: SchemeErrorEvent) => void;
   /**
    * Who authors failure responses: the middleware, or the deployment's
    * error boundary.
@@ -102,10 +95,6 @@ type StoreEntry<TSubject, TContext> = {
  * safe to have (for example) a `publicAuth` and an `adminAuth` in the same
  * app.
  *
- * @param options - Optional configuration. Currently supports `onError`,
- *   a hook fired when a scheme throws an unexpected (non-`AuthError` or
- *   5xx) error. Defaults to `console.error`.
- *
  * @example
  * ```ts
  * // auth.ts — declare once, import everywhere
@@ -122,7 +111,6 @@ export function createAuth<TSubject, TContext = unknown>(
   options: CreateAuthOptions = {},
 ): Auth<TSubject, TContext> {
   const store = new AsyncLocalStorage<StoreEntry<TSubject, TContext>>();
-  const onError = options.onError ?? defaultOnError;
   const challenges = options.challenges ?? "respond";
 
   /**
@@ -152,10 +140,10 @@ export function createAuth<TSubject, TContext = unknown>(
    *   presented credentials outranks the generic "authentication
    *   required."
    * - Any other thrown value (non-`AuthError`, or `AuthError` with a
-   *   non-4xx status) is treated as unexpected (fail-forward): its
-   *   challenge is NOT contributed, `onError` is invoked, iteration
-   *   continues. Rationale: keep the auth path available when a single
-   *   scheme's backing store (a DB, an IdP) is down.
+   *   non-4xx status) propagates — a server-side failure is the
+   *   deployment's error boundary's to report, like any other route
+   *   error. See the catch block below for why it must not be
+   *   translated into a challenge.
    */
   async function run(
     schemes: readonly Scheme<TSubject, TContext>[],
@@ -201,15 +189,18 @@ export function createAuth<TSubject, TContext = unknown>(
           if (contribution) contributions.push(contribution);
           continue;
         }
-        // Anything else — unexpected. Fail-forward: log via the
-        // operator's hook (default console.error) and skip this
-        // scheme entirely, including any challenge it might have.
-        safeInvokeOnError(onError, {
-          scheme: scheme as Scheme<unknown, unknown>,
-          error,
-          request: req,
-        });
-        continue;
+        // Anything else — a bug, or a scheme's backing store down —
+        // propagates to the deployment's error boundary like any
+        // other server-side failure. Translating it into a challenge
+        // would lie on the wire: a 401 tells the client its
+        // credentials are bad, and clients act on that (purge the
+        // token, force re-login) when the truth was "retry later."
+        // Propagating also keeps failures loud — a scheme silently
+        // skipped is an outage whose only symptom is authentication
+        // mysteriously failing. A scheme that wants to speak for its
+        // own outage throws an AuthError with a 5xx status (503 +
+        // Retry-After, say) and the boundary renders it.
+        throw error;
       }
 
       // Fast-path: scheme returned undefined to signal "no credentials
@@ -484,31 +475,3 @@ function decorateWithChallenge(
   err.headers = { ...lifted, ...err.headers };
 }
 
-/**
- * The default `onError` hook. Fires when a scheme throws an unexpected
- * error (non-`AuthError`, or `AuthError` with a non-4xx status). Users
- * configure a real logger via `createAuth({ onError })`; the console
- * default exists because a silently-broken scheme is worse than console
- * noise in dev.
- *
- * Note: 4xx `AuthError` thrown from a scheme is NOT unexpected — it's an
- * intentional failure signal (e.g. verify saying "token expired"),
- * translated to a challenge by the scheme itself before ever reaching
- * this hook.
- */
-function defaultOnError(event: SchemeErrorEvent): void {
-  console.error("[@keycardai/auth-core] scheme threw during authentication:", event.error);
-}
-
-/**
- * Invokes the user-supplied `onError` hook with defensive best-effort
- * semantics: a broken observability hook must not break auth. If the
- * user's hook itself throws, we log via `console.warn` and continue.
- */
-function safeInvokeOnError(hook: (event: SchemeErrorEvent) => void, event: SchemeErrorEvent): void {
-  try {
-    hook(event);
-  } catch (err) {
-    console.warn("[@keycardai/auth-core] onError hook threw:", err);
-  }
-}

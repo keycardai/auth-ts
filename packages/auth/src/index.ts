@@ -82,8 +82,8 @@ export type {
 
 /**
  * Options for the bundle's `createAuth`. Extends core's
- * `CreateAuthOptions` (`onError`) with the identity-provider
- * configuration that `via` needs to wire its schemes.
+ * `CreateAuthOptions` with the identity-provider configuration that
+ * `via` needs to wire its schemes.
  *
  * @property issuer - OIDC issuer URL. JWKS is discovered via
  *   `${issuer}/.well-known/openid-configuration`. Defaults to the
@@ -104,9 +104,9 @@ export type {
  * @property aauth - AAuth-specific configuration, applied when
  *   `schemes` names `'aauth'`. See `ViaAAuthOptions` in
  *   `@keycardai/auth-via`.
- * @property onError - Inherited from core. Fires when a scheme
- *   throws unexpectedly (5xx or non-`AuthError`). Defaults to
- *   `console.error`.
+ * @property challenges - Inherited from core: who authors failure
+ *   responses, the middleware (`"respond"`, default) or the
+ *   deployment's error boundary (`"throw"`).
  */
 export type CreateAuthOptions = CoreCreateAuthOptions & {
   issuer?: string
@@ -231,11 +231,11 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
   const envIssuer = globalThis.process?.env?.KEYCARD_ISSUER
   const issuer = options.issuer ?? (envIssuer !== '' ? envIssuer : undefined)
 
-  // exactOptionalPropertyTypes: only pass onError if the caller
-  // actually set one; passing `onError: undefined` would fail the
+  // exactOptionalPropertyTypes: only pass challenges if the caller
+  // actually set one; passing `challenges: undefined` would fail the
   // type check against `CoreCreateAuthOptions`.
   const auth = createCoreAuth<Entity, AuthContext>(
-    options.onError !== undefined ? { onError: options.onError } : {},
+    options.challenges !== undefined ? { challenges: options.challenges } : {},
   )
 
   const schemes = via({

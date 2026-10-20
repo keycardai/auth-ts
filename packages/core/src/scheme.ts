@@ -42,6 +42,15 @@ export type Scheme<TSubject, TContext = void> = {
    *
    * Throw an `AuthError` (4xx) to signal richer failure — the middleware
    * catches, calls `challenge(err)`, and continues iteration.
+   *
+   * Anything else thrown propagates to the deployment's error
+   * boundary as a server-side failure. Two consequences for scheme
+   * authors: credential *detection* (deciding to return `undefined`)
+   * must not throw or do fallible I/O — only verification of a
+   * presented credential should be able to fail — and a scheme can
+   * speak for its own outage by throwing an `AuthError` with a 5xx
+   * status (503 with a `Retry-After` header, say) for the boundary
+   * to render.
    */
   authenticate(req: Request): Promise<SchemeResult<TSubject, TContext> | undefined>;
   /**

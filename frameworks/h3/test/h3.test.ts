@@ -141,7 +141,7 @@ describe("h3 adapter — 403 translation", () => {
   });
 
   it("lets non-AuthError throws propagate to H3 (500)", async () => {
-    const auth = createAuth<User>({ onError: () => {} });
+    const auth = createAuth<User>();
     const app = new H3({ silent: true });
     app.use(authenticate(bind(auth, [schemeThatSucceeds()])));
     app.on("GET", "/boom", () => {

@@ -10,4 +10,4 @@ export {
 } from "./errors.js";
 
 export { createAuth } from "./auth.js";
-export type { Auth, CreateAuthOptions, Handler, SchemeErrorEvent } from "./auth.js";
+export type { Auth, CreateAuthOptions, Handler } from "./auth.js";

@@ -88,7 +88,7 @@ async function run(
   request: Request,
   handler: () => Response = () => new Response("ok"),
 ): Promise<Response> {
-  const auth = createAuth<Subject>({ onError: () => undefined });
+  const auth = createAuth<Subject>();
   return auth.authenticate([s], async () => handler())(request);
 }
 

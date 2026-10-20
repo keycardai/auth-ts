@@ -38,9 +38,9 @@ import type { AuthContext, Entity } from './entity.js'
  *   `error_description=` on the `WWW-Authenticate` challenge.
  * - Anything else (JWKS discovery failure, network timeout,
  *   underlying keyring exception) — let it propagate. The core
- *   middleware treats these as unexpected (fail-forward via
- *   `onError`), so a downed IdP doesn't get papered over as an
- *   authentication failure.
+ *   middleware propagates these to the deployment's error boundary,
+ *   so a downed IdP doesn't get papered over as an authentication
+ *   failure.
  */
 export function buildBearer(options: {
   issuer: string

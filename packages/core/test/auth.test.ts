@@ -253,17 +253,6 @@ describe("createAuth — undefined-return fast path (no credentials)", () => {
     expect(receivedErr).toBeUndefined();
   });
 
-  it("does not invoke onError for undefined return", async () => {
-    const onError = vi.fn();
-    const auth = createAuth<User>({ onError });
-    const scheme: Scheme<User, unknown> = {
-      authenticate: async () => undefined,
-    };
-    const handler = auth.authenticate([scheme], async () => new Response("never"));
-    await handler(req());
-    expect(onError).not.toHaveBeenCalled();
-  });
-
   it("does not stop iteration — later schemes still run", async () => {
     const auth = createAuth<User>();
     const passing: Scheme<User, unknown> = {
@@ -278,70 +267,39 @@ describe("createAuth — undefined-return fast path (no credentials)", () => {
   });
 });
 
-describe("createAuth — fail-forward on scheme throw", () => {
-  it("skips a throwing scheme and continues to the next", async () => {
-    const auth = createAuth<User>({ onError: () => {} });
+describe("createAuth — unexpected scheme throw propagates", () => {
+  it("propagates instead of consulting later schemes", async () => {
+    // A server-side failure must not be papered over as a 401 — a
+    // challenge tells the client its credentials are bad, and clients
+    // act on that (purge the token, re-login) when the truth was
+    // "retry later." The deployment's error boundary reports it like
+    // any other route error.
+    const auth = createAuth<User>();
     const handler = auth.authenticate(
       [schemeThatThrows(new Error("db is down")), schemeThatSucceeds()],
-      async () => new Response("recovered"),
+      async () => new Response("never"),
     );
-    const res = await handler(req());
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe("recovered");
+    await expect(handler(req())).rejects.toThrow("db is down");
   });
 
-  it("a throwing scheme does not contribute a challenge to 401", async () => {
-    const auth = createAuth<User>({ onError: () => {} });
-    const handler = auth.authenticate(
-      [schemeThatThrows(new Error("boom")), schemeThatFails('Basic realm="a"')],
-      async () => new Response("x"),
-    );
-    const res = await handler(req());
-    expect(res.status).toBe(401);
-    expect(res.headers.get("WWW-Authenticate")).toBe('Basic realm="a"');
-  });
-
-  it("invokes user onError with scheme, error, and request", async () => {
-    const onError = vi.fn();
-    const auth = createAuth<User>({ onError });
-    const boom = new Error("boom");
-    const throwingScheme = schemeThatThrows(boom);
-    const request = req();
-    const handler = auth.authenticate(
-      [throwingScheme, schemeThatSucceeds()],
-      async () => new Response("ok"),
-    );
-    await handler(request);
-    expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError).toHaveBeenCalledWith({
-      scheme: throwingScheme,
-      error: boom,
-      request,
-    });
-  });
-
-  it("swallows throws from the onError hook itself", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const auth = createAuth<User>({
-      onError: () => {
-        throw new Error("logger crashed");
+  it("propagates a 5xx AuthError so a scheme can speak for its own outage", async () => {
+    const auth = createAuth<User>();
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new AuthError(undefined, { status: 503, headers: { "retry-after": "30" } });
       },
-    });
+    };
     const handler = auth.authenticate(
-      [schemeThatThrows(new Error("boom")), schemeThatSucceeds()],
-      async () => new Response("still fine"),
+      [scheme, schemeThatSucceeds()],
+      async () => new Response("never"),
     );
-    const res = await handler(req());
-    expect(res.status).toBe(200);
-    expect(warnSpy).toHaveBeenCalled();
-    warnSpy.mockRestore();
+    await expect(handler(req())).rejects.toMatchObject({ status: 503 });
   });
 });
 
 describe("createAuth — AuthError thrown from scheme.authenticate()", () => {
-  it("treats 4xx AuthError as a failure, not fail-forward", async () => {
-    const onError = vi.fn();
-    const auth = createAuth<User>({ onError });
+  it("treats 4xx AuthError as a failure, not a server error", async () => {
+    const auth = createAuth<User>();
     const scheme = bearerLike("api");
     // Override authenticate to throw UnauthorizedError (as if verify did)
     const throwing: Scheme<User, unknown> = {
@@ -354,13 +312,10 @@ describe("createAuth — AuthError thrown from scheme.authenticate()", () => {
     const res = await handler(req());
     expect(res.status).toBe(401);
     expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api", error="invalid_token"');
-    // onError must NOT fire — 4xx is intentional, not unexpected
-    expect(onError).not.toHaveBeenCalled();
   });
 
   it("accepts other 4xx codes (e.g. 400 BadRequest)", async () => {
-    const onError = vi.fn();
-    const auth = createAuth<User>({ onError });
+    const auth = createAuth<User>();
     const scheme: Scheme<User, unknown> = {
       authenticate: async () => {
         throw new BadRequestError();
@@ -370,7 +325,6 @@ describe("createAuth — AuthError thrown from scheme.authenticate()", () => {
     const handler = auth.authenticate([scheme], async () => new Response("never"));
     const res = await handler(req());
     expect(res.status).toBe(401);
-    expect(onError).not.toHaveBeenCalled();
   });
 
   it("uses the successful-scheme's challenge output for the aggregate 401", async () => {
@@ -392,23 +346,6 @@ describe("createAuth — AuthError thrown from scheme.authenticate()", () => {
       'Bearer realm="bearer-realm", error="invalid_token", Basic realm="basic"',
     );
   });
-
-  it("fails forward (invokes onError) when AuthError has a 5xx status", async () => {
-    const onError = vi.fn();
-    const auth = createAuth<User>({ onError });
-    const scheme: Scheme<User, unknown> = {
-      authenticate: async () => {
-        throw new AuthError(undefined, { status: 503 });
-      },
-    };
-    const handler = auth.authenticate(
-      [scheme, schemeThatSucceeds()],
-      async () => new Response("ok"),
-    );
-    const res = await handler(req());
-    expect(res.status).toBe(200);
-    expect(onError).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("createAuth — duck-typed AuthError interop", () => {
@@ -416,7 +353,7 @@ describe("createAuth — duck-typed AuthError interop", () => {
     class ThirdPartyError extends Error {
       readonly status = 401;
     }
-    const auth = createAuth<User>({ onError: vi.fn() });
+    const auth = createAuth<User>();
     const scheme: Scheme<User, unknown> = {
       authenticate: async () => {
         throw new ThirdPartyError("nope");
@@ -433,7 +370,7 @@ describe("createAuth — duck-typed AuthError interop", () => {
   });
 
   it("accepts a plain object thrown with a status property", async () => {
-    const auth = createAuth<User>({ onError: vi.fn() });
+    const auth = createAuth<User>();
     const scheme: Scheme<User, unknown> = {
       authenticate: async () => {
         // biome-ignore lint/suspicious/noExplicitAny: intentional
@@ -446,27 +383,6 @@ describe("createAuth — duck-typed AuthError interop", () => {
   });
 });
 
-describe("createAuth — default onError", () => {
-  let errorSpy: ReturnType<typeof vi.spyOn>;
-
-  beforeEach(() => {
-    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    errorSpy.mockRestore();
-  });
-
-  it("logs to console.error when no onError is configured", async () => {
-    const auth = createAuth<User>();
-    const handler = auth.authenticate(
-      [schemeThatThrows(new Error("boom")), schemeThatSucceeds()],
-      async () => new Response("ok"),
-    );
-    await handler(req());
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-  });
-});
 
 describe("createAuth — AuthError from downstream", () => {
   it("returns 403 when downstream throws ForbiddenError", async () => {

@@ -150,8 +150,8 @@ export type AAuthCredential =
  *
  * Throw `UnauthorizedError` to reject with an explanation, or
  * `ForbiddenError` when the agent is authenticated but not permitted.
- * Any other throw is treated as unexpected and reaches the core
- * middleware's fail-forward path.
+ * Any other throw is treated as unexpected and propagates through the
+ * core middleware to the deployment's error boundary.
  *
  * @param credential What the presented token asserted, verified.
  * @param proof What the HTTP signature established: possession of the
