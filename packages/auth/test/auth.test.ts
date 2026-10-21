@@ -94,6 +94,21 @@ describe('the resource identifier', () => {
   })
 })
 
+describe('the unauthenticated challenge', () => {
+  // RFC 6750 §3: the scope attribute names what to ask for. A
+  // mount-level scope exists before authentication — unlike a
+  // requireScope call, which only runs after a scheme succeeds — so
+  // the bare challenge can advertise it.
+  it('advertises a mount-level scope', async () => {
+    const auth = createAuth({ issuer: ISSUER, resource: RESOURCE })
+    const res = await auth.authenticate(async () => new Response('never'), {
+      scope: ['roll'],
+    })(new Request(URL_UNDER_TEST))
+    expect(res.status).toBe(401)
+    expect(res.headers.get('WWW-Authenticate')).toBe('Bearer scope="roll"')
+  })
+})
+
 describe('the authenticated request', () => {
   let ps: Issuer
   let as: Issuer

@@ -268,3 +268,46 @@ describe("bearer — challenge", () => {
     expect(response).toBeUndefined();
   });
 });
+
+describe("bearer — mount scope advertisement", () => {
+  const scheme = () => bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
+
+  it("names the mount's scope on an otherwise-bare challenge", () => {
+    // RFC 6750 §3: the scope attribute tells the client what to ask
+    // for. No error param — nothing was presented, nothing fell short.
+    const response = scheme().challenge!(undefined, { scope: ["roll"] });
+    expect(response?.status).toBe(401);
+    expect(wwwAuth(response)).toBe('Bearer realm="api", scope="roll"');
+  });
+
+  it("rides alongside an error-coded 401", () => {
+    const response = scheme().challenge!(
+      new UnauthorizedError("token expired", { code: "invalid_token" }),
+      { scope: ["roll"] },
+    );
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error="invalid_token", error_description="token expired", scope="roll"',
+    );
+  });
+
+  it("the error's own scope wins over the mount's", () => {
+    const response = scheme().challenge!(
+      new ForbiddenError(undefined, { scope: ["admin.write"] }),
+      { scope: ["roll"] },
+    );
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error="insufficient_scope", scope="admin.write"',
+    );
+  });
+
+  it("does not infer insufficient_scope from the mount's scope alone", () => {
+    // The mount's scope says what the route needs, not that this
+    // request fell short of it — a custom 403 stays error-free.
+    const response = scheme().challenge!(new ForbiddenError("not for you"), {
+      scope: ["roll"],
+    });
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error_description="not for you", scope="roll"',
+    );
+  });
+});

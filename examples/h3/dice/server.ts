@@ -8,7 +8,7 @@ const wk = wellKnown();
 
 app.use("/.well-known/oauth-protected-resource/**", fromWebHandler(wk.oauthProtectedResource()));
 
-app.use(auth.middleware());
+app.use(auth.middleware({ scope: ['roll'] }));
 
 const PLATONIC = [4, 6, 8, 12, 20];
 

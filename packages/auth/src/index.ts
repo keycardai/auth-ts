@@ -43,6 +43,7 @@
 
 import { createAuth as createCoreAuth, ForbiddenError } from '@keycardai/auth-core'
 import type {
+  AuthenticateOptions as CoreAuthenticateOptions,
   CreateAuthOptions as CoreCreateAuthOptions,
   Handler,
   Scheme,
@@ -116,23 +117,22 @@ export type CreateAuthOptions = CoreCreateAuthOptions & {
 }
 
 /**
- * Per-mount options for the bundle's `authenticate`.
+ * Per-mount options for the bundle's `authenticate` — core's
+ * {@link CoreAuthenticateOptions | AuthenticateOptions}, where
+ * `scope` does double duty:
  *
- * Deliberately just `scope` today — the one requirement this stack
- * challenges for. Anything more structural arrives with the use case
- * that warrants it; a trailing options bag makes that growth free.
+ * - **Enforced** after a scheme succeeds, between the winning scheme
+ *   and the handler — declarative sugar for calling
+ *   `requireScope(scope)` first thing, with the same `ForbiddenError`
+ *   and the same scheme-rendered challenge. Use `requireScope`
+ *   instead when the requirement is data-dependent — computed from
+ *   parameters the mount cannot know.
+ * - **Advertised** on challenges, because core threads the options to
+ *   every `challenge()` call: an unauthenticated request learns what
+ *   to ask for — Bearer renders the `scope` auth-param per
+ *   RFC 6750 §3 — rather than guessing.
  */
-export type AuthenticateOptions = {
-  /**
-   * Scope tokens every request through this mount must carry.
-   * Declarative sugar for calling `requireScope(scope)` first thing
-   * in the handler: enforced after a scheme succeeds, with the same
-   * `ForbiddenError` and the same scheme-rendered challenge. Use
-   * `requireScope` instead when the requirement is data-dependent —
-   * computed from parameters the mount cannot know.
-   */
-  scope?: readonly string[]
-}
+export type AuthenticateOptions = CoreAuthenticateOptions
 
 /**
  * The bundle's `Auth` shape. Same surface as core's `Auth`, but with
@@ -281,12 +281,16 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
     // shortfall throws the same error for the winning scheme to
     // render. New `AuthenticateOptions` are enforced here.
     authenticate: (handler, options) =>
-      auth.authenticate(schemes, (req) => {
-        if (options?.scope !== undefined) {
-          assertScope(auth.context(), options.scope)
-        }
-        return handler(req)
-      }),
+      auth.authenticate(
+        schemes,
+        (req) => {
+          if (options?.scope !== undefined) {
+            assertScope(auth.context(), options.scope)
+          }
+          return handler(req)
+        },
+        options,
+      ),
     subject: () => auth.subject(),
     context: () => auth.context(),
     scheme: () => auth.scheme(),

@@ -1,6 +1,28 @@
 import type { AuthError } from "./errors.js";
 
 /**
+ * Per-mount options for `authenticate` — the mount's declared
+ * requirements, stated where the handler is wrapped.
+ *
+ * Core does not enforce these (enforcement is context-aware and lives
+ * in the layers above); it threads them to every `challenge()` call so
+ * a scheme can *advertise* them in its own wire vocabulary. That is
+ * what makes a declared requirement more than sugar for an imperative
+ * check: it exists before authentication, so the unauthenticated
+ * challenge can name it — Bearer renders `scope` as the `scope`
+ * auth-param (RFC 6750 §3), telling a client what to ask for rather
+ * than leaving it to guess.
+ *
+ * Deliberately just `scope` today — the one requirement this stack
+ * challenges for. New members arrive with the use case that warrants
+ * them.
+ */
+export type AuthenticateOptions = {
+  /** Scope tokens every request through this mount must carry. */
+  scope?: readonly string[];
+};
+
+/**
  * A scheme's successful authentication result — a subject with optional
  * scheme-specific context. Failure paths do NOT return this shape; they
  * either return `undefined` (fast-path no-credentials) or throw an
@@ -75,6 +97,17 @@ export type Scheme<TSubject, TContext = void> = {
    * challenge). Construct a `Response` directly for anything else —
    * redirect-based schemes (OAuth, session), JSON error bodies, etc.
    * Return `undefined` to abstain from contributing.
+   *
+   * `options` carries the mount's declared requirements (see
+   * {@link AuthenticateOptions}), threaded to every challenge call —
+   * the no-credentials sentinel, a refused credential, and a
+   * downstream `AuthError` alike. Render the members you understand,
+   * ignore the rest; a requirement the *error* declares (`err.scope`)
+   * states the specific shortfall and outranks the mount's general
+   * one.
    */
-  challenge?(err: AuthError | undefined): Response | undefined | Promise<Response | undefined>;
+  challenge?(
+    err: AuthError | undefined,
+    options?: AuthenticateOptions,
+  ): Response | undefined | Promise<Response | undefined>;
 };

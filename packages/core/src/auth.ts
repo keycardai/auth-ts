@@ -17,7 +17,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isAuthError, UnauthorizedError } from "./errors.js";
 import type { AuthError } from "./errors.js";
-import type { Scheme } from "./scheme.js";
+import type { AuthenticateOptions, Scheme } from "./scheme.js";
 
 export type Handler = (req: Request) => Response | Promise<Response>;
 
@@ -57,7 +57,11 @@ export type Auth<TSubject, TContext = unknown> = {
    * union: `createAuth<User, Meta | void>()` says exactly what
    * `context()` can return.
    */
-  authenticate(schemes: readonly Scheme<TSubject, TContext>[], handler: Handler): Handler;
+  authenticate(
+    schemes: readonly Scheme<TSubject, TContext>[],
+    handler: Handler,
+    options?: AuthenticateOptions,
+  ): Handler;
   subject(): TSubject;
   context(): TContext | undefined;
   scheme(): Scheme<TSubject, TContext>;
@@ -149,6 +153,7 @@ export function createAuth<TSubject, TContext = unknown>(
     schemes: readonly Scheme<TSubject, TContext>[],
     req: Request,
     handler: Handler,
+    options?: AuthenticateOptions,
   ): Promise<Response> {
     const contributions: Response[] = [];
     // The first scheme refusal of credentials that were actually presented
@@ -185,7 +190,7 @@ export function createAuth<TSubject, TContext = unknown>(
         // context's mechanism fields) names which scheme won.
         if (isAuthError(error, 400, 499)) {
           refusal ??= error;
-          const contribution = await scheme.challenge?.(error);
+          const contribution = await scheme.challenge?.(error, options);
           if (contribution) contributions.push(contribution);
           continue;
         }
@@ -208,7 +213,7 @@ export function createAuth<TSubject, TContext = unknown>(
       // — schemes handle that as the unauthenticated case (e.g. Bearer
       // emits a bare challenge per RFC 6750 §3).
       if (result === undefined) {
-        const contribution = await scheme.challenge?.(undefined);
+        const contribution = await scheme.challenge?.(undefined, options);
         if (contribution) contributions.push(contribution);
         continue;
       }
@@ -236,7 +241,7 @@ export function createAuth<TSubject, TContext = unknown>(
           if (isAuthError(err, 401, 403)) {
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
-            const contribution = await entry.scheme.challenge?.(err);
+            const contribution = await entry.scheme.challenge?.(err, options);
             if (challenges === "throw") {
               // The boundary owns the body; the scheme's translation
               // rides the error as headers.
@@ -293,8 +298,9 @@ export function createAuth<TSubject, TContext = unknown>(
    * their own middleware locally by passing a per-request closure as
    * the `handler` argument — see the framework adapter packages.
    */
-  const authenticate: Auth<TSubject, TContext>["authenticate"] = (schemes, handler) => (req) =>
-    run(schemes, req, handler);
+  const authenticate: Auth<TSubject, TContext>["authenticate"] =
+    (schemes, handler, options) => (req) =>
+      run(schemes, req, handler, options);
 
   /**
    * Reads the current ALS entry, throwing if called outside a scope

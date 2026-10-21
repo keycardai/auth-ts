@@ -161,14 +161,21 @@ export function bearer<TSubject, TContext = void>(
      * The auth-params are composed uniformly from the error:
      * - `err.code` → `error=`.
      * - `err.message` → `error_description=`.
-     * - `err.scope` → `scope=`.
+     * - `err.scope`, or the mount's `options.scope` → `scope=`.
      *
-     * `scope` is read structurally and validated — like `isAuthError`,
-     * the error may have crossed a package or realm boundary, and a
-     * `scope` property shaped differently is someone else's field, not
-     * a requirement.
+     * The error's own `scope` states the specific shortfall and wins;
+     * the mount's declared scope is the general advertisement, so an
+     * otherwise-bare challenge still names what to ask for (§3's
+     * `scope` attribute). Only the error-declared scope triggers the
+     * `insufficient_scope` inference — the mount's says what the
+     * route needs, not that this request fell short of it.
+     *
+     * `err.scope` is read structurally and validated — like
+     * `isAuthError`, the error may have crossed a package or realm
+     * boundary, and a `scope` property shaped differently is someone
+     * else's field, not a requirement.
      */
-    challenge(err) {
+    challenge(err, options) {
       const status = err?.status ?? 401;
       if (status !== 401 && status !== 403) {
         return undefined;
@@ -177,14 +184,16 @@ export function bearer<TSubject, TContext = void>(
       const params: Record<string, string> = { ...baseParams };
 
       const raw = (err as { scope?: unknown } | undefined)?.scope;
-      const scope =
+      const declared =
         Array.isArray(raw) && raw.length > 0 && raw.every((s) => typeof s === "string")
           ? raw
           : undefined;
+      const scope =
+        declared ?? (options?.scope !== undefined && options.scope.length > 0 ? options.scope : undefined);
 
       if (err?.code) {
         params.error = err.code;
-      } else if (status === 403 && scope !== undefined) {
+      } else if (status === 403 && declared !== undefined) {
         params.error = "insufficient_scope";
       }
       if (err?.message) params.error_description = err.message;

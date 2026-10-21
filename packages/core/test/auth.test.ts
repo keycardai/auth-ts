@@ -804,3 +804,59 @@ describe("createAuth — challenges: 'throw' mode, AuthError from downstream", (
     expect(err.headers).toBeUndefined();
   });
 });
+
+describe("createAuth — mount options reach challenges", () => {
+  // The mount's declared requirements are advertisement data: core
+  // threads them to challenge() on every path a challenge is built —
+  // nothing attempted, credentials refused, and a downstream
+  // AuthError — so a scheme can name them in its own vocabulary.
+  it("passes options alongside the no-credentials sentinel", async () => {
+    const seen: unknown[] = [];
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: (_err, options) => {
+        seen.push(options);
+        return undefined;
+      },
+    };
+    const auth = createAuth<User>();
+    await auth.authenticate([scheme], async () => new Response("x"), { scope: ["a"] })(req());
+    expect(seen).toEqual([{ scope: ["a"] }]);
+  });
+
+  it("passes options alongside a refused credential's error", async () => {
+    const seen: unknown[] = [];
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("expired");
+      },
+      challenge: (_err, options) => {
+        seen.push(options);
+        return undefined;
+      },
+    };
+    const auth = createAuth<User>();
+    await auth.authenticate([scheme], async () => new Response("x"), { scope: ["a"] })(req());
+    expect(seen).toEqual([{ scope: ["a"] }]);
+  });
+
+  it("passes options when translating a downstream AuthError", async () => {
+    const seen: unknown[] = [];
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => ({ subject: alice }),
+      challenge: (_err, options) => {
+        seen.push(options);
+        return undefined;
+      },
+    };
+    const auth = createAuth<User>();
+    await auth.authenticate(
+      [scheme],
+      async () => {
+        throw new ForbiddenError("nope");
+      },
+      { scope: ["a"] },
+    )(req());
+    expect(seen).toEqual([{ scope: ["a"] }]);
+  });
+});
