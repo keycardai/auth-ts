@@ -1,0 +1,57 @@
+frameworks/hono/src/index.ts
+  s_5583d8f1e6bfc3::t_c4791051202ab2 19
+frameworks/express/src/express.ts
+  s_5583d8f1e6bfc3::t_685b802867870f 53
+  s_5583d8f1e6bfc3::t_9576f5e6638972 79
+  s_5583d8f1e6bfc3::t_dc3530037f31a1 111
+frameworks/express/src/index.ts
+  s_5583d8f1e6bfc3::t_c4791051202ab2 19
+frameworks/hono/test/hono.test.ts
+  s_5583d8f1e6bfc3::t_b213c16abba222 237-255
+frameworks/express/test/express.test.ts
+  s_5583d8f1e6bfc3::t_b213c16abba222 376-398
+frameworks/h3/src/index.ts
+  s_5583d8f1e6bfc3::t_c4791051202ab2 19
+frameworks/hono/src/auth.ts
+  s_5583d8f1e6bfc3::t_c4791051202ab2 19-25,40-43,45,89,94
+frameworks/h3/test/h3.test.ts
+  s_5583d8f1e6bfc3::t_b213c16abba222 240-258
+frameworks/hono/src/hono.ts
+  s_5583d8f1e6bfc3::t_76f778890b04ed 33
+  s_5583d8f1e6bfc3::t_e36b77e2d31189 106
+  s_5583d8f1e6bfc3::t_980edbf7780cde 80
+frameworks/express/src/auth.ts
+  s_5583d8f1e6bfc3::t_c4791051202ab2 23-29,49-52,54,109,114
+packages/auth/src/index.ts
+  s_5583d8f1e6bfc3::t_0b4648ac32a3e6 282-284,286,289,292-293
+  s_5583d8f1e6bfc3::t_3f04533b900ff1 119-136
+  s_5583d8f1e6bfc3::t_3cb2eb67f56502 278-281,285,287-288,290-291
+  s_5583d8f1e6bfc3::t_f54927d4eff0ed 180-189
+  s_5583d8f1e6bfc3::t_4759876837682e 118
+frameworks/h3/src/h3.ts
+  s_5583d8f1e6bfc3::t_b02aef66429b48 23
+  s_5583d8f1e6bfc3::t_3ba2321a81b617 71,77-89
+packages/auth/test/auth.test.ts
+  s_5583d8f1e6bfc3::t_823f722f43fb1c 177-200
+frameworks/h3/src/auth.ts
+  s_5583d8f1e6bfc3::t_e0d74e5ddb545a 87
+  s_5583d8f1e6bfc3::t_6efaddf46beb5d 41-43,45
+  s_5583d8f1e6bfc3::t_2a494f3d606d37 19-25
+  s_5583d8f1e6bfc3::t_bb7b962b184302 92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "128a454fa91ea3be314379382b159b02ee58856f",
+  "prompts": {},
+  "sessions": {
+    "s_5583d8f1e6bfc3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "274ea7bd-b43b-4061-ba7d-071aafb6aa73",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
