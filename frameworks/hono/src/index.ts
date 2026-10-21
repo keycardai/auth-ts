@@ -16,6 +16,7 @@ export {
 export type {
   Auth,
   AuthContext,
+  AuthenticateOptions,
   AuthErrorInit,
   CreateAuthOptions,
   Entity,

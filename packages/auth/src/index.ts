@@ -116,6 +116,25 @@ export type CreateAuthOptions = CoreCreateAuthOptions & {
 }
 
 /**
+ * Per-mount options for the bundle's `authenticate`.
+ *
+ * Deliberately just `scope` today — the one requirement this stack
+ * challenges for. Anything more structural arrives with the use case
+ * that warrants it; a trailing options bag makes that growth free.
+ */
+export type AuthenticateOptions = {
+  /**
+   * Scope tokens every request through this mount must carry.
+   * Declarative sugar for calling `requireScope(scope)` first thing
+   * in the handler: enforced after a scheme succeeds, with the same
+   * `ForbiddenError` and the same scheme-rendered challenge. Use
+   * `requireScope` instead when the requirement is data-dependent —
+   * computed from parameters the mount cannot know.
+   */
+  scope?: readonly string[]
+}
+
+/**
  * The bundle's `Auth` shape. Same surface as core's `Auth`, but with
  * `authenticate` curried — the schemes are wired at construction
  * time so callers only supply the downstream handler.
@@ -158,7 +177,16 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
    * `resource` required was meant to stop.
    */
   readonly resource: string
-  authenticate(handler: Handler): Handler
+  /**
+   * Wrap a handler with authentication, plus any per-mount
+   * requirements from `options` — a `scope` the route statically
+   * requires, enforced between the winning scheme and the handler.
+   *
+   * ```ts
+   * app.use(auth.authenticate(handler, { scope: ['admin:write'] }))
+   * ```
+   */
+  authenticate(handler: Handler, options?: AuthenticateOptions): Handler
   subject(): TSubject
   context(): TContext | undefined
   scheme(): Scheme<TSubject, TContext>
@@ -247,7 +275,22 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
 
   return {
     resource,
-    authenticate: (handler) => auth.authenticate(schemes, handler),
+    // A mount-level `scope` runs as the first act of the downstream
+    // handler — inside the ALS scope core establishes, so the check
+    // reads the same context `requireScope` would, and a shortfall
+    // throws the same ForbiddenError for the winning scheme to render.
+    authenticate: (handler, options) => {
+      const scope = options?.scope
+      return auth.authenticate(
+        schemes,
+        scope === undefined
+          ? handler
+          : (req) => {
+              assertScope(auth.context(), scope)
+              return handler(req)
+            },
+      )
+    },
     subject: () => auth.subject(),
     context: () => auth.context(),
     scheme: () => auth.scheme(),

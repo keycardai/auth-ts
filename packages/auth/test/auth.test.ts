@@ -174,4 +174,28 @@ describe('the authenticated request', () => {
     expect((thrown as ForbiddenError).scope).toEqual(['admin.write'])
     expect((thrown as ForbiddenError).code).toBeUndefined()
   })
+
+  // The declarative twin of requireScope: the same check, stated at
+  // the mount instead of called in the handler.
+  it('a mount-level scope admits a request that carries it', async () => {
+    const auth = serving()
+    const res = await auth.authenticate(async () => new Response('ok'), {
+      scope: ['data.read'],
+    })(await authorized('data.read'))
+    expect(res.status).toBe(200)
+  })
+
+  it('a mount-level scope refuses a request that falls short, before the handler', async () => {
+    const auth = serving()
+    let ranHandler = false
+    const res = await auth.authenticate(
+      async () => {
+        ranHandler = true
+        return new Response('never')
+      },
+      { scope: ['data.read', 'admin.write'] },
+    )(await authorized('data.read'))
+    expect(res.status).toBe(403)
+    expect(ranHandler).toBe(false)
+  })
 })

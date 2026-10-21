@@ -373,3 +373,26 @@ describe("express adapter — route-level middleware", () => {
     });
   });
 });
+
+describe("express adapter — per-mount options", () => {
+  it("forwards options to the bundle's authenticate", async () => {
+    let seen: unknown = "unset";
+    const base = bind(createAuth<User>(), [schemeThatSucceeds()]);
+    const recording: Auth<User, unknown> = {
+      ...base,
+      authenticate: (handler, options) => {
+        seen = options;
+        return base.authenticate(handler);
+      },
+    };
+    const app = express();
+    app.use(authenticate(recording, { scope: ["admin:write"] }));
+    app.get("/x", (_req, res) => {
+      res.send("ok");
+    });
+    await withServer(app, async (baseUrl) => {
+      await fetch(`${baseUrl}/x`);
+    });
+    expect(seen).toEqual({ scope: ["admin:write"] });
+  });
+});

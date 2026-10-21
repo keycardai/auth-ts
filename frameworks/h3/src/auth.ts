@@ -16,7 +16,13 @@
  * read as a statement about the plumbing.
  */
 
-import type { Auth, AuthContext, CreateAuthOptions, Entity } from "@keycardai/auth";
+import type {
+  Auth,
+  AuthContext,
+  AuthenticateOptions,
+  CreateAuthOptions,
+  Entity,
+} from "@keycardai/auth";
 import { createAuth as createBundleAuth } from "@keycardai/auth";
 import type { Middleware } from "h3";
 import { authenticate } from "./h3.js";
@@ -32,11 +38,11 @@ export interface H3Auth<TSubject = Entity, TContext = AuthContext>
   /**
    * H3 middleware that authenticates every request it covers. Mount
    * app-wide with `app.use(auth.middleware())`, or per-route via the
-   * route's `middleware: []` option. Equivalent to
-   * `authenticate(auth)` — a method rather than a property so a
-   * future per-mount option is an argument, not a breaking change.
+   * route's `middleware: []` option — where per-mount requirements
+   * read like policy: `auth.middleware({ scope: ['admin:write'] })`.
+   * Equivalent to `authenticate(auth, options)`.
    */
-  middleware(): Middleware;
+  middleware(options?: AuthenticateOptions): Middleware;
 }
 
 /**
@@ -78,11 +84,11 @@ export function createAuth(options?: CreateAuthOptions): H3Auth<Entity, AuthCont
 function h3Auth<TSubject, TContext>(auth: Auth<TSubject, TContext>): H3Auth<TSubject, TContext> {
   return {
     resource: auth.resource,
-    authenticate: (handler) => auth.authenticate(handler),
+    authenticate: (handler, options) => auth.authenticate(handler, options),
     subject: () => auth.subject(),
     context: () => auth.context(),
     scheme: () => auth.scheme(),
     requireScope: (required) => auth.requireScope(required),
-    middleware: () => authenticate(auth),
+    middleware: (options) => authenticate(auth, options),
   };
 }

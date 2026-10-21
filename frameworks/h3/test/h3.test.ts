@@ -237,3 +237,22 @@ describe("h3 adapter — route-level middleware", () => {
     expect(priv.status).toBe(401);
   });
 });
+
+describe("h3 adapter — per-mount options", () => {
+  it("forwards options to the bundle's authenticate", async () => {
+    let seen: unknown = "unset";
+    const base = bind(createAuth<User>(), [schemeThatSucceeds()]);
+    const recording: Auth<User, unknown> = {
+      ...base,
+      authenticate: (handler, options) => {
+        seen = options;
+        return base.authenticate(handler);
+      },
+    };
+    const app = new H3();
+    app.use(authenticate(recording, { scope: ["admin:write"] }));
+    app.on("GET", "/x", () => "ok");
+    await app.request("/x");
+    expect(seen).toEqual({ scope: ["admin:write"] });
+  });
+});

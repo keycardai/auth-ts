@@ -20,7 +20,7 @@
  * `prepareResponse` emits for unhandled errors.
  */
 
-import type { Auth } from "@keycardai/auth";
+import type { Auth, AuthenticateOptions } from "@keycardai/auth";
 import { toResponse } from "h3";
 import type { Middleware as H3Middleware } from "h3";
 
@@ -68,20 +68,25 @@ import type { Middleware as H3Middleware } from "h3";
  */
 export function authenticate<TSubject, TContext>(
   auth: Auth<TSubject, TContext>,
+  options?: AuthenticateOptions,
 ): H3Middleware {
   return async (event, next) => {
     // Construct a per-request Handler by capturing H3's `next` in a
     // closure. `auth.authenticate` is already curried on schemes —
     // the handler here is "whatever downstream returns, normalized to
-    // a Response so our middleware's return type matches."
-    const handler = auth.authenticate(async () =>
-      // H3's next() returns MaybePromise<unknown | undefined> — a raw
-      // handler-return value (Response, JSON-serializable object,
-      // string, undefined, …). `toResponse` is H3's public helper
-      // that turns that into a real Response using the same logic H3
-      // applies at the outermost level. We need that here because
-      // our core middleware's `next` is typed `() => Promise<Response>`.
-      toResponse(await next(), event),
+    // a Response so our middleware's return type matches." Per-mount
+    // `options` (a static `scope`, say) pass through to the bundle,
+    // which owns their enforcement.
+    const handler = auth.authenticate(
+      async () =>
+        // H3's next() returns MaybePromise<unknown | undefined> — a raw
+        // handler-return value (Response, JSON-serializable object,
+        // string, undefined, …). `toResponse` is H3's public helper
+        // that turns that into a real Response using the same logic H3
+        // applies at the outermost level. We need that here because
+        // our core middleware's `next` is typed `() => Promise<Response>`.
+        toResponse(await next(), event),
+      options,
     );
     // event.req is a standard WHATWG Request (extended by srvx's
     // ServerRequest — the extra fields are additive, so it flows

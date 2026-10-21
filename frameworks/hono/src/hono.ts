@@ -30,7 +30,7 @@
  * errors from handlers before assuming propagation.
  */
 
-import { isAuthError, type Auth } from "@keycardai/auth";
+import { isAuthError, type Auth, type AuthenticateOptions } from "@keycardai/auth";
 import type { MiddlewareHandler } from "hono";
 
 /**
@@ -77,6 +77,7 @@ import type { MiddlewareHandler } from "hono";
  */
 export function authenticate<TSubject, TContext>(
   auth: Auth<TSubject, TContext>,
+  options?: AuthenticateOptions,
 ): MiddlewareHandler {
   return async (c, next) => {
     // Construct a per-request Handler by capturing Hono's `c` and
@@ -102,7 +103,7 @@ export function authenticate<TSubject, TContext>(
       // back up (and set c.res explicitly, per the outer assignment
       // below — belt and braces).
       return c.res;
-    });
+    }, options);
 
     // c.req.raw is the underlying WHATWG Request; safe to hand to
     // our core middleware directly.

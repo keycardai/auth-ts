@@ -50,7 +50,7 @@
  * the ALS scope hasn't torn down and the accessors work.
  */
 
-import { isAuthError, type Auth } from "@keycardai/auth";
+import { isAuthError, type Auth, type AuthenticateOptions } from "@keycardai/auth";
 import type { Scheme } from "@keycardai/auth-core";
 import type {
   ErrorRequestHandler,
@@ -76,6 +76,7 @@ import type {
  */
 export function authenticate<TSubject, TContext>(
   auth: Auth<TSubject, TContext>,
+  options?: AuthenticateOptions,
 ): RequestHandler {
   return (expressReq, expressRes, expressNext) => {
     const webRequest = toWebRequest(expressReq);
@@ -107,7 +108,7 @@ export function authenticate<TSubject, TContext>(
         expressRes.on("close", settle);
         expressNext();
       });
-    });
+    }, options);
 
     // handler(webRequest) resolves with either the placeholder (when
     // didPassthrough) or our own short-circuit response (401 with

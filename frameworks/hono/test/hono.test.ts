@@ -234,3 +234,22 @@ describe("hono adapter — route-level middleware", () => {
     expect(priv.status).toBe(401);
   });
 });
+
+describe("hono adapter — per-mount options", () => {
+  it("forwards options to the bundle's authenticate", async () => {
+    let seen: unknown = "unset";
+    const base = bind(createAuth<User>(), [schemeThatSucceeds()]);
+    const recording: Auth<User, unknown> = {
+      ...base,
+      authenticate: (handler, options) => {
+        seen = options;
+        return base.authenticate(handler);
+      },
+    };
+    const app = new Hono();
+    app.use(authenticate(recording, { scope: ["admin:write"] }));
+    app.get("/x", (c) => c.text("ok"));
+    await app.request("/x");
+    expect(seen).toEqual({ scope: ["admin:write"] });
+  });
+});

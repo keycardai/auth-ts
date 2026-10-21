@@ -16,7 +16,13 @@
  * read as a statement about the plumbing.
  */
 
-import type { Auth, AuthContext, CreateAuthOptions, Entity } from "@keycardai/auth";
+import type {
+  Auth,
+  AuthContext,
+  AuthenticateOptions,
+  CreateAuthOptions,
+  Entity,
+} from "@keycardai/auth";
 import { createAuth as createBundleAuth } from "@keycardai/auth";
 import type { MiddlewareHandler } from "hono";
 import { authenticate } from "./hono.js";
@@ -31,12 +37,12 @@ export interface HonoAuth<TSubject = Entity, TContext = AuthContext>
   extends Auth<TSubject, TContext> {
   /**
    * Hono middleware that authenticates every request it covers.
-   * Mount app-wide with `app.use(auth.middleware())`, or per-route
-   * (`app.get('/x', auth.middleware(), handler)`). Equivalent to
-   * `authenticate(auth)` — a method rather than a property so a
-   * future per-mount option is an argument, not a breaking change.
+   * Mount app-wide with `app.use(auth.middleware())`, or per-route —
+   * where per-mount requirements read like policy:
+   * `app.get('/x', auth.middleware({ scope: ['admin:write'] }), h)`.
+   * Equivalent to `authenticate(auth, options)`.
    */
-  middleware(): MiddlewareHandler;
+  middleware(options?: AuthenticateOptions): MiddlewareHandler;
 }
 
 /**
@@ -80,11 +86,11 @@ function honoAuth<TSubject, TContext>(
 ): HonoAuth<TSubject, TContext> {
   return {
     resource: auth.resource,
-    authenticate: (handler) => auth.authenticate(handler),
+    authenticate: (handler, options) => auth.authenticate(handler, options),
     subject: () => auth.subject(),
     context: () => auth.context(),
     scheme: () => auth.scheme(),
     requireScope: (required) => auth.requireScope(required),
-    middleware: () => authenticate(auth),
+    middleware: (options) => authenticate(auth, options),
   };
 }

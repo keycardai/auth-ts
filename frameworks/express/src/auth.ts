@@ -20,7 +20,13 @@
  * as a statement about the plumbing.
  */
 
-import type { Auth, AuthContext, CreateAuthOptions, Entity } from "@keycardai/auth";
+import type {
+  Auth,
+  AuthContext,
+  AuthenticateOptions,
+  CreateAuthOptions,
+  Entity,
+} from "@keycardai/auth";
 import { createAuth as createBundleAuth } from "@keycardai/auth";
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { authErrorHandler, authenticate } from "./express.js";
@@ -40,12 +46,12 @@ export interface ExpressAuth<TSubject = Entity, TContext = AuthContext>
   extends Auth<TSubject, TContext> {
   /**
    * Pre-flight authentication middleware — install BEFORE routes,
-   * app-wide (`app.use(auth.middleware())`) or per-route
-   * (`app.get('/x', auth.middleware(), handler)`). Equivalent to
-   * `authenticate(auth)` — a method rather than a property so a
-   * future per-mount option is an argument, not a breaking change.
+   * app-wide (`app.use(auth.middleware())`) or per-route — where
+   * per-mount requirements read like policy:
+   * `app.get('/x', auth.middleware({ scope: ['admin:write'] }), h)`.
+   * Equivalent to `authenticate(auth, options)`.
    */
-  middleware(): RequestHandler;
+  middleware(options?: AuthenticateOptions): RequestHandler;
   /**
    * Error middleware translating `AuthError` thrown from handlers
    * into responses with the winning scheme's challenge — install
@@ -100,12 +106,12 @@ function expressAuth<TSubject, TContext>(
 ): ExpressAuth<TSubject, TContext> {
   return {
     resource: auth.resource,
-    authenticate: (handler) => auth.authenticate(handler),
+    authenticate: (handler, options) => auth.authenticate(handler, options),
     subject: () => auth.subject(),
     context: () => auth.context(),
     scheme: () => auth.scheme(),
     requireScope: (required) => auth.requireScope(required),
-    middleware: () => authenticate(auth),
+    middleware: (options) => authenticate(auth, options),
     errorHandler: () => authErrorHandler(auth),
   };
 }
