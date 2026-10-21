@@ -1,0 +1,38 @@
+packages/core/test/auth.test.ts
+  s_5583d8f1e6bfc3::t_56620c7e0b26b2 807-862
+packages/core/src/index.ts
+  s_5583d8f1e6bfc3::t_1724ed506e8fdd 1
+packages/core/src/scheme.ts
+  s_5583d8f1e6bfc3::t_1b7f03f8b126dc 100-107,109-112
+  s_5583d8f1e6bfc3::t_725df413cec70f 4-24
+  s_5583d8f1e6bfc3::t_468229d78bf75a 3
+packages/auth/src/index.ts
+  s_5583d8f1e6bfc3::t_15833e2ef41028 46,120-122,124-133,135,284-293
+packages/http-bearer/src/bearer.ts
+  s_5583d8f1e6bfc3::t_3fb665426eed12 164,166-176,178,187,191-192,196
+packages/http-bearer/test/bearer.test.ts
+  s_5583d8f1e6bfc3::t_56620c7e0b26b2 271-313
+packages/auth/test/auth.test.ts
+  s_5583d8f1e6bfc3::t_880d3c784c5898 97-111
+packages/core/src/auth.ts
+  s_5583d8f1e6bfc3::t_2eb3dab7080577 301-303
+  s_5583d8f1e6bfc3::t_f2ea136bd8e1ed 20,60-64,156,193,216,244
+examples/h3/dice/server.ts
+  s_5583d8f1e6bfc3::t_bd9874802e4e5d 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9da52daddf2ab8bdb3c2164964a00f5337530a42",
+  "prompts": {},
+  "sessions": {
+    "s_5583d8f1e6bfc3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "274ea7bd-b43b-4061-ba7d-071aafb6aa73",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
