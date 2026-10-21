@@ -275,22 +275,18 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
 
   return {
     resource,
-    // A mount-level `scope` runs as the first act of the downstream
-    // handler — inside the ALS scope core establishes, so the check
-    // reads the same context `requireScope` would, and a shortfall
-    // throws the same ForbiddenError for the winning scheme to render.
-    authenticate: (handler, options) => {
-      const scope = options?.scope
-      return auth.authenticate(
-        schemes,
-        scope === undefined
-          ? handler
-          : (req) => {
-              assertScope(auth.context(), scope)
-              return handler(req)
-            },
-      )
-    },
+    // Mount-level requirements run as the first act of the downstream
+    // handler — inside the ALS scope core establishes, so each check
+    // reads the same context its imperative twin would, and a
+    // shortfall throws the same error for the winning scheme to
+    // render. New `AuthenticateOptions` are enforced here.
+    authenticate: (handler, options) =>
+      auth.authenticate(schemes, (req) => {
+        if (options?.scope !== undefined) {
+          assertScope(auth.context(), options.scope)
+        }
+        return handler(req)
+      }),
     subject: () => auth.subject(),
     context: () => auth.context(),
     scheme: () => auth.scheme(),
