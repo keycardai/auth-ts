@@ -20,7 +20,8 @@ Keycard Auth can be used for for everything from:
 
 ## Getting Started
 
-Install the main [`@keycardai/auth`](./packages/auth) package:
+Install the main [`@keycardai/auth`](https://github.com/keycardai/auth-ts/tree/main/packages/auth)
+package:
 
 ```sh
 npm install @keycardai/auth
@@ -53,8 +54,8 @@ and [Cloudflare Workers](https://www.cloudflare.com/products/workers/).
 Framework-specific packages take this composable primitive and adapt it to
 handler and middleware conventions used when building apps.
 
-- [@keycardai/h3-auth](./frameworks/h3) - Adapter for use with [H3](https://h3.dev/).
+- [@keycardai/h3-auth](https://github.com/keycardai/auth-ts/tree/main/frameworks/h3) - Adapter for use with [H3](https://h3.dev/).
 
 ## Schemes
 
-- [@keycardai/auth-http-bearer](./packages/http-bearer) - HTTP Bearer scheme.
+- [@keycardai/auth-http-bearer](https://github.com/keycardai/auth-ts/tree/main/packages/http-bearer) - HTTP Bearer scheme.
