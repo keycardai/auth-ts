@@ -1,7 +1,7 @@
 # @keycardai/auth-via
 
 [`@keycardai/auth-via`](.) composes token-based authentication schemes against a
-single authorization server (AS).
+single identity provider (IdP) or authorization server (AS).
 
 This has the effect of delegating authentication and authorization from your
 APIs and MCPs (also known as resources) to the configured AS.  The AS prompts
@@ -12,8 +12,8 @@ authorized as needed by resource-specific policy.
 ## Getting Started
 
 > [!TIP]
-> Most applications should use [`@keycardai/auth`](../packages/auth), which is
-> a higher-level wrapper around this package.
+> Most applications should use [`@keycardai/auth`](https://github.com/keycardai/auth-ts/tree/main/packages/auth),
+> which is a higher-level wrapper around this package.
 
 Install the package:
 
