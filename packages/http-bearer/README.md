@@ -1,5 +1,12 @@
 # @keycardai/auth-http-bearer
 
+[`@keycardai/auth-http-bearer`](https://github.com/keycardai/auth-ts/tree/main/packages/core)
+provides a scheme that authenticates bearer tokens ([RFC 6750](https://www.rfc-editor.org/info/rfc6750/)) in HTTP requests.
+
+Bearer tokens are issued to agents by an OAuth 2.0 authorization server, such as
+[Keycard](https://www.keycard.ai/).  The agent uses the token to access a
+protected API or MCP.
+
 ## Getting Started
 
 > [!TIP]
