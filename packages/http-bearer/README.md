@@ -25,7 +25,7 @@ import { bearer } from '@keycardai/auth-http-bearer';
 
 const auth = createAuth<User>();
 const scheme = bearer({
-  verify: async (token) => db.userByToken(token),  // returns User | null
+  verify: async (token) => db.userByToken(token)
 });
 
 export default auth.authenticate([scheme], async (req) => {
