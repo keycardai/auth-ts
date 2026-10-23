@@ -1,0 +1,14 @@
+packages/http-bearer/README.md
+  h_e96400b5b9f79e 3-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54a44a3cfc8bc1a8b5c386d5b2283471eea0e6b2",
+  "prompts": {},
+  "humans": {
+    "h_e96400b5b9f79e": {
+      "author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
