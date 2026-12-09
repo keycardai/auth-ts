@@ -1,9 +1,9 @@
 {
-  "name": "keycard-authenticate-monorepo",
+  "name": "@keycardai/auth-monorepo",
   "private": true,
   "workspaces": [
     "packages/*",
-    "adapters/*"
+    "frameworks/*"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
