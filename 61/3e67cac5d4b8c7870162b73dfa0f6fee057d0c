@@ -1,0 +1,29 @@
+packages/http-bearer/src/bearer.ts
+  s_0a7a3b4a132b67::t_70c9bbaf660e3f 32-34
+  s_0a7a3b4a132b67::t_46fa09e85808c8 13-17
+  s_0a7a3b4a132b67::t_3698ae48291411 20
+  s_0a7a3b4a132b67::t_2981bf1434c963 117-120,124
+  s_0a7a3b4a132b67::t_a349594da1bbc4 152-158
+  s_0a7a3b4a132b67::t_cf507179a5cdcd 188
+packages/http-bearer/test/bearer.test.ts
+  s_0a7a3b4a132b67::t_e610b194f5630f 1
+  s_0a7a3b4a132b67::t_f3982a1990957a 42,48-50
+  s_0a7a3b4a132b67::t_317d31dc0f9fc7 256,265-276
+  s_0a7a3b4a132b67::t_46173711b68317 277-278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "613e67cac5d4b8c7870162b73dfa0f6fee057d0c",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
