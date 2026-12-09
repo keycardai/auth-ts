@@ -1,5 +1,5 @@
 {
-  "name": "keycard-authenticate-monorepo",
+  "name": "@keycardai/auth-monorepo",
   "private": true,
   "workspaces": [
     "packages/*",
