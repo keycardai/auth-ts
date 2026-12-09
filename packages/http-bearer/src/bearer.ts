@@ -10,13 +10,14 @@
  *
  * This module exports a factory `bearer(options)` that returns a
  * `Scheme<TSubject, TContext>` for use with `createAuth`. Failure
- * paths throw `UnauthorizedError` — the middleware catches, calls
- * `challenge(err)` to build the WWW-Authenticate contribution, and
- * continues iteration. Successes return the subject (with optional
- * context payload).
+ * paths throw `UnauthorizedError` (or `BadRequestError` for a
+ * malformed header, per RFC 6750 §3.1) — the middleware catches,
+ * calls `challenge(err)` to build the WWW-Authenticate contribution,
+ * and continues iteration. Successes return the subject (with
+ * optional context payload).
  */
 
-import { UnauthorizedError } from "@keycardai/auth-core";
+import { BadRequestError, UnauthorizedError } from "@keycardai/auth-core";
 import type { Scheme, SchemeResult, Verified } from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import type { Challenge } from "@keycardai/http-auth";
@@ -28,8 +29,9 @@ import type { Challenge } from "@keycardai/http-auth";
  * case-insensitive."). The optional whitespace + capture group means
  * both `"Bearer <token>"` and a bare `"Bearer"` (no token) match, but
  * with different capture group contents — the empty case is treated
- * as `invalid-credentials` rather than `no-credentials`, because the
- * client did announce Bearer but supplied nothing after it.
+ * as a malformed request (400, `invalid_request`) rather than
+ * `no-credentials`, because the client did announce Bearer but
+ * supplied nothing after it.
  */
 const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i;
 
@@ -112,12 +114,14 @@ export function bearer<TSubject, TContext = void>(
 
       // Header matched Bearer but the token portion is empty or
       // whitespace-only ("Bearer" alone, or "Bearer   "). The client
-      // DID attempt Bearer, so per RFC 6750 §3.1 the challenge carries
-      // `error="invalid_token"`. We use the RFC value directly as the
+      // DID attempt Bearer but the request is malformed, so per
+      // RFC 6750 §3.1 this is `error="invalid_request"` at 400, not a
+      // 401 — the credentials weren't rejected, they were never
+      // syntactically present. We use the RFC value directly as the
       // internal `code`.
       const token = (match[1] ?? "").trim();
       if (token.length === 0) {
-        throw new UnauthorizedError("Missing access token", {
+        throw new BadRequestError("Missing access token", {
           code: "invalid_request",
         });
       }
@@ -145,9 +149,13 @@ export function bearer<TSubject, TContext = void>(
      * `undefined` (no credentials attempted) or an `AuthError` reached
      * the response boundary.
      *
-     * Bearer speaks 401 (invalid/absent credentials) and 403
-     * (authenticated but under-privileged). For any other status, we
-     * return `undefined` and the caller emits the response without a
+     * Bearer speaks 400 (malformed request, RFC 6750 §3.1's
+     * `invalid_request`), 401 (invalid/absent credentials), and 403
+     * (authenticated but under-privileged). RFC 9110 only *requires*
+     * `WWW-Authenticate` on 401, but §3 of RFC 6750 expects a
+     * challenge on any failed protected-resource request, so we
+     * include one on the 400 as well. For any other status, we return
+     * `undefined` and the caller emits the response without a
      * `WWW-Authenticate` header.
      *
      * This is where the scheme-neutral `scope` statement becomes
@@ -177,7 +185,7 @@ export function bearer<TSubject, TContext = void>(
      */
     challenge(err, options) {
       const status = err?.status ?? 401;
-      if (status !== 401 && status !== 403) {
+      if (status !== 400 && status !== 401 && status !== 403) {
         return undefined;
       }
 

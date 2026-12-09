@@ -1,4 +1,4 @@
-import { AuthError, ForbiddenError, UnauthorizedError } from "@keycardai/auth-core";
+import { AuthError, BadRequestError, ForbiddenError, UnauthorizedError } from "@keycardai/auth-core";
 import { describe, expect, it, vi } from "vitest";
 import { bearer } from "../src/bearer.js";
 
@@ -39,14 +39,15 @@ describe("bearer — request parsing", () => {
     expect(result).toBeUndefined();
   });
 
-  it("throws with code=invalid_token when token is empty", async () => {
+  it("throws 400 with code=invalid_request when token is empty", async () => {
     const scheme = bearer<User>({
       realm: "example",
       verify: async () => ({ subject: alice }),
     });
     const err = await catchThrown(scheme.authenticate(bearerReq("Bearer ")));
-    expect(err).toBeInstanceOf(UnauthorizedError);
-    expect((err as UnauthorizedError).code).toBe("invalid_request");
+    expect(err).toBeInstanceOf(BadRequestError);
+    expect((err as BadRequestError).status).toBe(400);
+    expect((err as BadRequestError).code).toBe("invalid_request");
   });
 });
 
@@ -252,13 +253,27 @@ describe("bearer — challenge", () => {
 
   it("passes through any RFC 6750 error code the caller sets", () => {
     // e.g. invalid_request would be legal in a 401 challenge though
-    // Bearer's own throws stick to invalid_token.
+    // Bearer's own throws reserve it for the 400 malformed-header case.
     const scheme = bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
     const response = scheme.challenge!(
       new UnauthorizedError(undefined, { code: "invalid_request" }),
     );
     expect(response?.status).toBe(401);
     expect(wwwAuth(response)).toBe('Bearer realm="api", error="invalid_request"');
+  });
+
+  it("emits invalid_request challenge at 400 for a malformed header", () => {
+    // RFC 6750 §3.1 — invalid_request renders at 400, and the
+    // challenge still rides the response (§3 expects one on any
+    // failed protected-resource request; RFC 9110 permits it).
+    const scheme = bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
+    const response = scheme.challenge!(
+      new BadRequestError("Missing access token", { code: "invalid_request" }),
+    );
+    expect(response?.status).toBe(400);
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error="invalid_request", error_description="Missing access token"',
+    );
   });
 
   it("returns undefined for AuthError statuses it does not recognize", () => {
