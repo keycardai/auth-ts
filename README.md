@@ -7,7 +7,7 @@ for flexibility and composability.  It is designed around a simple
 challenge-response model that supports an ecosystem of authentication schemes
 implemented as plugins.
 
-Keycard Auth can be used for for everything from:
+Keycard Auth can be used for everything from:
 
   - Traditional user-based login flows, authenticating people using passwords,
     passkeys, social login, and enterprise SSO.
