@@ -24,14 +24,16 @@ export type Handler = (req: Request) => Response | Promise<Response>;
 export type CreateAuthOptions = {
   /**
    * Who authors failure responses: the middleware, or the deployment's
-   * error boundary.
+   * error boundary. Governs authentication *failures* only — an
+   * unexpected error (a scheme's backing store down, a bug) always
+   * propagates, whatever this is set to.
    *
-   * - `"respond"` (default) — the middleware returns its failure
+   * - `false` (default) — the middleware returns its failure
    *   Responses itself: the aggregate challenge when no scheme succeeds,
    *   and the scheme-translated response for an `AuthError` thrown
    *   downstream. Right for runtimes where the middleware *is*
    *   the boundary (`Deno.serve`, Hono, H3).
-   * - `"throw"` — for deployments with an error boundary of their own:
+   * - `true` — for deployments with an error boundary of their own:
    *   the middleware throws instead, decorating the error's `headers`
    *   with the challenge (the merged scheme challenges, or the
    *   successful scheme's translation), so the boundary owns the body —
@@ -45,7 +47,7 @@ export type CreateAuthOptions = {
    *   redirect-based scheme) is still returned as a Response — a
    *   redirect is not an error.
    */
-  challenges?: "respond" | "throw";
+  throwOnFailure?: boolean;
 };
 
 export type Auth<TSubject, TContext = unknown> = {
@@ -119,7 +121,7 @@ export function createAuth<TSubject, TContext = unknown>(
   options: CreateAuthOptions = {},
 ): Auth<TSubject, TContext> {
   const storage = new AsyncLocalStorage<AuthStore<TSubject, TContext>>();
-  const challengeMode = options.challenges ?? "respond";
+  const throwOnFailure = options.throwOnFailure ?? false;
 
   /**
    * The single, canonical implementation of scheme iteration. The
@@ -143,7 +145,7 @@ export function createAuth<TSubject, TContext = unknown>(
    *   4xx status is treated as an authentication failure — the
    *   scheme's `challenge(err)` is asked to contribute a challenge
    *   (may return undefined), and iteration continues. In
-   *   `challenges: "throw"` mode the first such error is also what
+   *   `throwOnFailure` mode the first such error is also what
    *   gets rethrown if no scheme ultimately succeeds — a failure on
    *   presented credentials outranks the generic "authentication
    *   required."
@@ -162,7 +164,7 @@ export function createAuth<TSubject, TContext = unknown>(
     const challenges: Response[] = [];
     // The first scheme failure on credentials that were actually presented
     // (a thrown 4xx, as opposed to the undefined "nothing attempted" fast
-    // path), kept in scheme-preference order. In `challenges: "throw"` mode
+    // path), kept in scheme-preference order. In `throwOnFailure` mode
     // this is what gets rethrown: the scheme that examined what the caller
     // sent named what was wrong with it, and the boundary can say so.
     let failure: AuthError | undefined;
@@ -246,7 +248,7 @@ export function createAuth<TSubject, TContext = unknown>(
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
             const challenge = await store.scheme.challenge?.(err, options);
-            if (challengeMode === "throw") {
+            if (throwOnFailure) {
               // The boundary owns the body; the scheme's translation
               // rides the error as headers.
               if (challenge) {
@@ -272,7 +274,7 @@ export function createAuth<TSubject, TContext = unknown>(
     const redirect = challenges.find((r) => r.status >= 300 && r.status < 400);
     if (redirect) return redirect;
 
-    if (challengeMode === "throw") {
+    if (throwOnFailure) {
       // The deployment's boundary owns the body; the merged challenge —
       // the same header set aggregateFailureResponse would emit — rides
       // the thrown error. A failure on presented credentials is rethrown
@@ -417,7 +419,7 @@ function isContentHeader(name: string): boolean {
 }
 
 /**
- * The challenge a thrown failure carries in `challenges: "throw"` mode — the
+ * The challenge a thrown failure carries in `throwOnFailure` mode — the
  * same header set {@link aggregateFailureResponse} would emit: the first
  * challenge's headers, then every later challenge's headers appended
  * (content headers excluded throughout — no body travels with a thrown
@@ -448,7 +450,7 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Record<string,
 
 /**
  * Lift challenge headers onto the error about to be rethrown, in
- * `challenges: "throw"` mode. The error's own headers win a collision: the
+ * `throwOnFailure` mode. The error's own headers win a collision: the
  * thrower said something deliberate; the challenge is decoration. The
  * challenge record comes from {@link mergedChallengeHeaders}, so its keys
  * are lowercased and content headers are already excluded.

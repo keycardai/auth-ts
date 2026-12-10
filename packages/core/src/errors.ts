@@ -75,7 +75,7 @@ export class AuthError extends Error {
   /**
    * Response headers the error obliges — a `Retry-After`, or the challenge
    * headers the middleware lifts from a scheme's `challenge()` when it
-   * rethrows in `challenges: 'throw'` mode. Applied to the response by
+   * rethrows in `throwOnFailure` mode. Applied to the response by
    * whatever boundary formats the error.
    */
   headers?: Record<string, string>;

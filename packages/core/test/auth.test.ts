@@ -547,7 +547,7 @@ describe("createAuth — downstream status range", () => {
   });
 });
 
-describe("createAuth — challenges: 'throw' mode, authentication failures", () => {
+describe("createAuth — throwOnFailure, authentication failures", () => {
   const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
     promise.then(
       () => {
@@ -557,7 +557,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     );
 
   it("throws the aggregate failure for the boundary to represent", async () => {
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate(
       [schemeThatFails('Basic realm="r"')],
       async () => new Response("ok"),
@@ -571,7 +571,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
   });
 
   it("merges every scheme's challenge onto the thrown error", async () => {
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate(
       [schemeThatFails('Basic realm="r"'), schemeThatFails('Bearer realm="r"')],
       async () => new Response("ok"),
@@ -596,7 +596,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
           },
         }),
     };
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate([bodied], async () => new Response("ok"));
 
     const err = await caught(handler(req()));
@@ -616,7 +616,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
           headers: { Location: "https://idp.example/authorize" },
         }),
     };
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate([redirecting], async () => new Response("ok"));
 
     const res = await handler(req());
@@ -640,7 +640,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
           headers: { "Signature-Error": "error=invalid_signature" },
         }),
     };
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate([failing], async () => new Response("ok"));
 
     const err = await caught(handler(req()));
@@ -651,7 +651,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
 
   it("throws a bare 401 when no scheme contributes", async () => {
     const silent: Scheme<User, unknown> = { authenticate: async () => undefined };
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate([silent], async () => new Response("ok"));
 
     const err = await caught(handler(req()));
@@ -667,7 +667,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     const refused = new UnauthorizedError("The proof's signature did not verify.", {
       code: "invalid_dpop_proof",
     });
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate([schemeThatThrows(refused)], async () => new Response("ok"));
 
     const err = await caught(handler(req()));
@@ -683,7 +683,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
       },
       challenge: () => authChallenge('Bearer error="invalid_token"'),
     };
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate(
       [refusing, schemeThatFails('Basic realm="r"')],
       async () => new Response("ok"),
@@ -704,7 +704,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
       },
       challenge: () => authChallenge("Lifted"),
     };
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate([refusing], async () => new Response("ok"));
 
     const err = await caught(handler(req()));
@@ -716,7 +716,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
   it("prefers the first failure in scheme order", async () => {
     const first = new UnauthorizedError("First scheme's failure.");
     const second = new UnauthorizedError("Second scheme's failure.");
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate(
       [schemeThatThrows(first), schemeThatThrows(second)],
       async () => new Response("ok"),
@@ -728,7 +728,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
   });
 
   it("does not throw a failure when a later scheme succeeds", async () => {
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const handler = auth.authenticate(
       [schemeThatThrows(new UnauthorizedError("No.")), schemeThatSucceeds()],
       async () => new Response("ok"),
@@ -740,7 +740,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
   });
 });
 
-describe("createAuth — challenges: 'throw' mode, AuthError from downstream", () => {
+describe("createAuth — throwOnFailure, AuthError from downstream", () => {
   const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
     promise.then(
       () => {
@@ -750,7 +750,7 @@ describe("createAuth — challenges: 'throw' mode, AuthError from downstream", (
     );
 
   it("rethrows the same error decorated with the scheme's challenge", async () => {
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const thrown = new ForbiddenError("not yours", {
       code: "insufficient_scope",
       scope: ["admin"],
@@ -772,7 +772,7 @@ describe("createAuth — challenges: 'throw' mode, AuthError from downstream", (
   });
 
   it("lets the thrower's own headers win a collision with the challenge", async () => {
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const thrown = new UnauthorizedError("expired", {
       code: "invalid_token",
       headers: { "WWW-Authenticate": "Custom deliberate" },
@@ -792,7 +792,7 @@ describe("createAuth — challenges: 'throw' mode, AuthError from downstream", (
     const abstaining: Scheme<User, unknown> = {
       authenticate: async () => ({ subject: alice }),
     };
-    const auth = createAuth<User>({ challenges: "throw" });
+    const auth = createAuth<User>({ throwOnFailure: true });
     const thrown = new ForbiddenError("not yours");
     const handler = auth.authenticate([abstaining], async () => {
       throw thrown;

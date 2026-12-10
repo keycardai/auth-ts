@@ -105,9 +105,9 @@ export type {
  * @property aauth - AAuth-specific configuration, applied when
  *   `schemes` names `'aauth'`. See `ViaAAuthOptions` in
  *   `@keycardai/auth-via`.
- * @property challenges - Inherited from core: who authors failure
- *   responses, the middleware (`"respond"`, default) or the
- *   deployment's error boundary (`"throw"`).
+ * @property throwOnFailure - Inherited from core: who authors failure
+ *   responses, the middleware (`false`, default) or the deployment's
+ *   error boundary (`true`).
  */
 export type CreateAuthOptions = CoreCreateAuthOptions & {
   issuer?: string
@@ -259,11 +259,11 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
   const envIssuer = globalThis.process?.env?.KEYCARD_ISSUER
   const issuer = options.issuer ?? (envIssuer !== '' ? envIssuer : undefined)
 
-  // exactOptionalPropertyTypes: only pass challenges if the caller
-  // actually set one; passing `challenges: undefined` would fail the
-  // type check against `CoreCreateAuthOptions`.
+  // exactOptionalPropertyTypes: only pass throwOnFailure if the caller
+  // actually set one; passing `throwOnFailure: undefined` would fail
+  // the type check against `CoreCreateAuthOptions`.
   const auth = createCoreAuth<Entity, AuthContext>(
-    options.challenges !== undefined ? { challenges: options.challenges } : {},
+    options.throwOnFailure !== undefined ? { throwOnFailure: options.throwOnFailure } : {},
   )
 
   const schemes = via({
