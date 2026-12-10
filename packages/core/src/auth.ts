@@ -167,14 +167,16 @@ export function createAuth<TSubject, TContext = unknown>(
     handler: Handler,
     options?: AuthenticateOptions,
   ): Promise<Response> {
-    // Schemes that abstained or failed, recorded in preference order
-    // with the error each would translate (`undefined` for the
-    // no-credentials fast path). Challenge rendering is deferred to the
-    // no-scheme-succeeded path below: `challenge()` may do I/O (an
-    // OAuth scheme persists PKCE state before its redirect), and a
-    // request a later scheme authenticates must neither pay for that
-    // nor fail on it.
-    const pending: { scheme: Scheme<TSubject, TContext>; error: AuthError | undefined }[] = [];
+    // Schemes attempted without success — abstained or failed — in
+    // preference order with the error each would translate (`undefined`
+    // for the no-credentials fast path). "Attempted" is about the
+    // scheme, not the credentials: an entry whose error is undefined is
+    // a scheme that was tried and saw nothing attempted. Challenge
+    // rendering is deferred to the no-scheme-succeeded path below:
+    // `challenge()` may do I/O (an OAuth scheme persists PKCE state
+    // before its redirect), and a request a later scheme authenticates
+    // must neither pay for that nor fail on it.
+    const attempted: { scheme: Scheme<TSubject, TContext>; error: AuthError | undefined }[] = [];
     // The first scheme failure on credentials that were actually presented
     // (a thrown 4xx, as opposed to the undefined "nothing attempted" fast
     // path), kept in scheme-preference order. In `throwOnFailure` mode
@@ -211,7 +213,7 @@ export function createAuth<TSubject, TContext = unknown>(
         // context's mechanism fields) names which scheme won.
         if (hasErrorStatus(error, 400, 499)) {
           failure ??= error;
-          pending.push({ scheme, error });
+          attempted.push({ scheme, error });
           continue;
         }
         // Anything else — a bug, or a scheme's backing store down —
@@ -233,7 +235,7 @@ export function createAuth<TSubject, TContext = unknown>(
       // that as the unauthenticated case (e.g. Bearer emits a bare
       // challenge per RFC 6750 §3).
       if (result === undefined) {
-        pending.push({ scheme, error: undefined });
+        attempted.push({ scheme, error: undefined });
         continue;
       }
 
@@ -297,11 +299,11 @@ export function createAuth<TSubject, TContext = unknown>(
     }
 
     // No scheme succeeded — only now are challenges rendered, in the
-    // preference order `pending` preserved. A scheme whose translator
+    // preference order `attempted` preserved. A scheme whose translator
     // abstains contributes nothing; a translator that throws fails the
     // request, which is now honest — there is no success to protect.
     const challenges: Response[] = [];
-    for (const { scheme, error } of pending) {
+    for (const { scheme, error } of attempted) {
       const challenge = await scheme.challenge?.(error, options);
       if (challenge) challenges.push(challenge);
     }
