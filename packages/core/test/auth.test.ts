@@ -46,6 +46,13 @@ function schemeThatThrows(error: unknown): Scheme<User, unknown> {
   };
 }
 
+/**
+ * What throwOnFailure mode actually throws: the error, with the
+ * middleware's challenge attached as a structural `headers` record —
+ * not part of AuthError itself, which is thrower vocabulary only.
+ */
+type ThrownFailure = AuthError & { headers?: Record<string, string> };
+
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => ({ subject: alice }),
@@ -369,7 +376,7 @@ describe("createAuth — unexpected scheme throw propagates", () => {
     const auth = createAuth<User>();
     const scheme: Scheme<User, unknown> = {
       authenticate: async () => {
-        throw new AuthError(undefined, { status: 503, headers: { "retry-after": "30" } });
+        throw new AuthError(undefined, { status: 503 });
       },
     };
     const handler = auth.authenticate(
@@ -535,42 +542,22 @@ describe("createAuth — AuthError from downstream", () => {
     await expect(handler(req())).rejects.toThrow("unrelated crash");
   });
 
-  it("applies the thrower's own headers alongside the scheme's challenge", async () => {
-    // In respond mode the middleware is the boundary that formats the
-    // error, so the promise on `AuthError.headers` is its to keep.
+  it("does not read headers riding the thrown error — the challenge is the wire output", async () => {
+    // A thrown error is a request for scheme translation; code,
+    // message, and scope are how a thrower influences it. A handler
+    // that wants bespoke failure output returns a Response instead of
+    // throwing. (AuthError has no headers field — this simulates a
+    // structural attach by something upstream of the throw.)
     const auth = createAuth<User>();
     const handler = auth.authenticate([bearerLike("api")], async () => {
-      throw new ForbiddenError("slow down", { headers: { "Retry-After": "120" } });
-    });
-    const res = await handler(req());
-    expect(res.status).toBe(403);
-    expect(res.headers.get("Retry-After")).toBe("120");
-    expect(res.headers.get("WWW-Authenticate")).toContain('Bearer realm="api"');
-  });
-
-  it("lets the thrower's headers win a collision with the challenge", async () => {
-    // Same thrower-said-something-deliberate rule as throw mode.
-    const auth = createAuth<User>();
-    const handler = auth.authenticate([bearerLike("api")], async () => {
-      throw new UnauthorizedError("expired", {
-        headers: { "WWW-Authenticate": "Custom deliberate" },
+      throw Object.assign(new ForbiddenError("slow down"), {
+        headers: { "Retry-After": "120", "WWW-Authenticate": "Custom deliberate" },
       });
     });
     const res = await handler(req());
-    expect(res.headers.get("WWW-Authenticate")).toBe("Custom deliberate");
-  });
-
-  it("applies the thrower's headers to the status-only fallback", async () => {
-    const bareSuccess: Scheme<User, unknown> = {
-      authenticate: async () => ({ subject: alice }),
-    };
-    const auth = createAuth<User>();
-    const handler = auth.authenticate([bareSuccess], async () => {
-      throw new ForbiddenError("slow down", { headers: { "Retry-After": "120" } });
-    });
-    const res = await handler(req());
     expect(res.status).toBe(403);
-    expect(res.headers.get("Retry-After")).toBe("120");
+    expect(res.headers.get("Retry-After")).toBeNull();
+    expect(res.headers.get("WWW-Authenticate")).toContain('Bearer realm="api"');
   });
 });
 
@@ -728,12 +715,12 @@ describe("createAuth — downstream brand requirement", () => {
 });
 
 describe("createAuth — throwOnFailure, authentication failures", () => {
-  const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
+  const caught = async (promise: Promise<unknown>): Promise<ThrownFailure> =>
     promise.then(
       () => {
         throw new Error("expected a throw");
       },
-      (e) => e as AuthError,
+      (e) => e as ThrownFailure,
     );
 
   it("throws the aggregate failure for the boundary to represent", async () => {
@@ -875,10 +862,14 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
     expect(err.headers?.["www-authenticate"]).toBe('Bearer error="invalid_token", Basic realm="r"');
   });
 
-  it("lets the failure's own headers win over the merged challenge", async () => {
+  it("passes a failure that already carries headers through undecorated", async () => {
+    // A third-party scheme's error shape (h3-style HTTPError, say) may
+    // carry its own headers property. Decoration fills a void, all or
+    // nothing — the middleware never reads or merges its contents.
     const refusing: Scheme<User, unknown> = {
       authenticate: async () => {
-        throw new UnauthorizedError("No.", {
+        throw Object.assign(new Error("No."), {
+          status: 401,
           headers: { "WWW-Authenticate": "Deliberate" },
         });
       },
@@ -921,12 +912,12 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 });
 
 describe("createAuth — throwOnFailure, AuthError from downstream", () => {
-  const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
+  const caught = async (promise: Promise<unknown>): Promise<ThrownFailure> =>
     promise.then(
       () => {
         throw new Error("expected a throw");
       },
-      (e) => e as AuthError,
+      (e) => e as ThrownFailure,
     );
 
   it("rethrows the same error decorated with the scheme's challenge", async () => {
@@ -951,10 +942,13 @@ describe("createAuth — throwOnFailure, AuthError from downstream", () => {
     );
   });
 
-  it("lets the thrower's own headers win a collision with the challenge", async () => {
+  it("passes an error that already carries headers through undecorated", async () => {
+    // AuthError has no headers field; an error reaching the throw path
+    // with a structural headers property (attached by something
+    // upstream) opts out of decoration — the middleware never reads or
+    // merges its contents.
     const auth = createAuth<User>({ throwOnFailure: true });
-    const thrown = new UnauthorizedError("expired", {
-      code: "invalid_token",
+    const thrown = Object.assign(new UnauthorizedError("expired", { code: "invalid_token" }), {
       headers: { "WWW-Authenticate": "Custom deliberate" },
     });
     const handler = auth.authenticate([bearerLike("r")], async () => {
@@ -963,8 +957,6 @@ describe("createAuth — throwOnFailure, AuthError from downstream", () => {
 
     const err = await caught(handler(req()));
 
-    // The thrower said something deliberate; the challenge is decoration —
-    // and no case-variant duplicate shadows it.
     expect(err.headers).toEqual({ "WWW-Authenticate": "Custom deliberate" });
   });
 
