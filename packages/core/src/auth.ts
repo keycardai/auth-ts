@@ -345,18 +345,14 @@ export function createAuth<TSubject, TContext = unknown>(
  * Aggregates scheme-authored challenge Responses into the single
  * response emitted when no scheme in the iteration succeeded.
  *
+ * Redirect challenges never reach this function — `run` returns the
+ * first 3xx before entering either failure path, so by the time
+ * aggregation happens every challenge is a failure to merge.
+ *
  * Aggregation policy:
  * - **Zero challenges** — default 401 with no body / no headers.
  *   Shouldn't happen in practice (schemes usually contribute something)
  *   but keeps us honest defensively.
- * - **Any redirect challenge** — first 3xx in caller order wins
- *   entirely. Rationale: a redirect-based scheme (an authorization
- *   server bounce) is opting out of the aggregate-challenge model, and
- *   a redirect is an answer only a Response can carry. Error-status
- *   challenges do NOT win this way: a scheme whose profile answers
- *   with 400 (the HTTP Signature Keys spec's default) still aggregates
- *   and, in throw mode, still throws. Caller controls precedence by
- *   listing preferred schemes first.
  * - **Otherwise** — the first response's status/statusText/body and
  *   headers carry, and every later response contributes *all* of its
  *   headers, appending when a name is already present. Content headers
@@ -383,9 +379,6 @@ function aggregateFailureResponse(challenges: readonly Response[]): Response {
   if (challenges.length === 0) {
     return new Response(null, { status: 401 });
   }
-  // Any redirect → that response wins entirely (first in caller order).
-  const redirect = challenges.find((r) => r.status >= 300 && r.status < 400);
-  if (redirect) return redirect;
   // Fast path for a single challenge: return it directly.
   const first = challenges[0]!;
   if (challenges.length === 1) return first;
