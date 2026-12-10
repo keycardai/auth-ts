@@ -91,26 +91,69 @@ export class AuthError extends Error {
 }
 
 /**
- * Structural type-guard for auth errors.
+ * The brand marking an error as deliberately addressed to the
+ * authentication layer. Registered via `Symbol.for`, so `AuthError`
+ * instances constructed by a duplicate copy of this module (two
+ * package versions, dual CJS/ESM realms) carry the same key — the
+ * cross-realm property `instanceof` lacks. Lives on the prototype,
+ * non-enumerable, so it never shows up in spreads or serialization.
  *
- * Recognizes anything with a numeric `status` property in the given
- * range as an `AuthError` — including `AuthError` instances thrown from
- * a different module copy (which `instanceof` misses) and errors
- * constructed by third-party schemes that don't subclass `AuthError`.
+ * A third-party error class can opt in to auth translation without
+ * subclassing:
  *
- * The range is the caller's statement of which statuses it is prepared
- * to treat as authentication semantics. The default, 401–403, is the
- * range whose meaning belongs to authentication and authorization —
- * right for deployment and adapter error boundaries, where a domain
- * error that happens to carry a `status` (an `http-errors` 404, say)
- * must propagate untouched. The middleware alone widens to 400–499,
- * explicitly, for errors thrown by schemes: a scheme's errors are auth
- * errors by provenance, whatever their status.
+ * ```ts
+ * Object.defineProperty(MyError.prototype,
+ *   Symbol.for("keycardai.auth-error"), { value: true });
+ * ```
+ */
+const kAuthError = Symbol.for("keycardai.auth-error");
+Object.defineProperty(AuthError.prototype, kAuthError, { value: true });
+
+/**
+ * Type-guard for errors deliberately addressed to the authentication
+ * layer: the brand (see {@link kAuthError}) plus a `status` in the
+ * given range.
+ *
+ * The brand matters because a bare `status` check claims too much at
+ * an error boundary. A handler that lets an upstream client's error
+ * escape — an ofetch `FetchError` from a third-party API whose *own*
+ * credential expired, say — throws an object with `status: 401` that
+ * has nothing to do with this request's credentials. Translating it
+ * into a challenge tells the client its valid token is bad, and
+ * clients act on that (purge the token, force re-login). The brand
+ * restricts translation to errors thrown *at* the auth layer on
+ * purpose; everything else propagates to the deployment's boundary.
+ *
+ * The range is the caller's statement of which statuses it is
+ * prepared to treat as authentication semantics. The default,
+ * 401–403, is the range whose meaning belongs to authentication and
+ * authorization.
+ *
+ * Note the middleware deliberately does NOT use this for errors
+ * thrown by schemes: those are auth errors by provenance, whatever
+ * their class or status, and are matched structurally on `status`
+ * alone ({@link hasErrorStatus}).
  *
  * Prefer this over `err instanceof AuthError` at boundaries where
  * errors may cross a package or realm.
  */
 export function isAuthError(err: unknown, min = 401, max = 403): err is AuthError {
+  if (typeof err !== "object" || err === null) return false;
+  if ((err as Record<PropertyKey, unknown>)[kAuthError] !== true) return false;
+  const status = (err as { status?: unknown }).status;
+  return typeof status === "number" && status >= min && status <= max;
+}
+
+/**
+ * Structural status check — no brand required. For the one boundary
+ * where provenance, not shape, is the authority: the middleware's
+ * scheme-iteration catch, where any 4xx thrown by a scheme is an auth
+ * error because of where it came from, so third-party schemes' own
+ * error classes participate without subclassing or opting in. Not
+ * re-exported from the package index; deployments should use
+ * {@link isAuthError}.
+ */
+export function hasErrorStatus(err: unknown, min: number, max: number): err is AuthError {
   if (typeof err !== "object" || err === null) return false;
   const status = (err as { status?: unknown }).status;
   return typeof status === "number" && status >= min && status <= max;

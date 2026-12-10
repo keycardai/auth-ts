@@ -668,6 +668,65 @@ describe("createAuth — downstream status range", () => {
   });
 });
 
+describe("createAuth — downstream brand requirement", () => {
+  it("lets an unbranded upstream 401 propagate instead of claiming it", async () => {
+    // The ofetch scenario: the handler calls a third-party API whose
+    // own credential expired, and the client error escapes with
+    // status: 401. That error is not about this request's credentials
+    // — translating it would tell the client its valid token is bad.
+    const upstream = Object.assign(new Error("upstream 401"), { status: 401 });
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([bearerLike("api")], async () => {
+      throw upstream;
+    });
+
+    await expect(handler(req())).rejects.toBe(upstream);
+  });
+
+  it("translates a third-party error that opts in via the brand", async () => {
+    class ThirdPartyAuthError extends Error {
+      readonly status = 403;
+      readonly scope = ["admin"];
+    }
+    Object.defineProperty(ThirdPartyAuthError.prototype, Symbol.for("keycardai.auth-error"), {
+      value: true,
+    });
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([bearerLike("api")], async () => {
+      throw new ThirdPartyAuthError("not yours");
+    });
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(403);
+    expect(res.headers.get("WWW-Authenticate")).toBe(
+      'Bearer realm="api", error="insufficient_scope", scope="admin"',
+    );
+  });
+
+  it("still translates AuthError across module copies (brand is registry-global)", async () => {
+    // Simulate a duplicate module copy: not instanceof this realm's
+    // AuthError, but branded with the same Symbol.for key and shaped
+    // like one — exactly what a second copy of this package constructs.
+    const foreign = Object.assign(new Error("expired"), {
+      status: 401,
+      code: "invalid_token",
+      [Symbol.for("keycardai.auth-error")]: true,
+    });
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([bearerLike("api")], async () => {
+      throw foreign;
+    });
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe(
+      'Bearer realm="api", error="invalid_token"',
+    );
+  });
+});
+
 describe("createAuth — throwOnFailure, authentication failures", () => {
   const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
     promise.then(

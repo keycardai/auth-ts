@@ -15,7 +15,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { isAuthError, UnauthorizedError } from "./errors.js";
+import { hasErrorStatus, isAuthError, UnauthorizedError } from "./errors.js";
 import type { AuthError } from "./errors.js";
 import type { AuthenticateOptions, Scheme } from "./scheme.js";
 
@@ -190,10 +190,11 @@ export function createAuth<TSubject, TContext = unknown>(
         // authentication failure: the scheme is recorded to contribute
         // a Response via `challenge(err)` should no scheme succeed,
         // and iteration continues.
-        // Structural check on `.status` (not `instanceof`) so third-
-        // party schemes' own error classes participate seamlessly and
-        // dual-realm module copies don't misclassify. The full client
-        // error range: a scheme's errors are auth errors by provenance.
+        // Structural check on `.status` (not `instanceof`, and not the
+        // brand `isAuthError` requires) so third-party schemes' own
+        // error classes participate seamlessly and dual-realm module
+        // copies don't misclassify. The full client error range, and
+        // no brand: a scheme's errors are auth errors by provenance.
         //
         // A failure deliberately does NOT veto a later scheme's
         // success. Credentials ride independent channels (an expired
@@ -206,7 +207,7 @@ export function createAuth<TSubject, TContext = unknown>(
         // when a stronger one fails enforces sufficiency on the
         // established identity instead: `auth.scheme()` (or the
         // context's mechanism fields) names which scheme won.
-        if (isAuthError(error, 400, 499)) {
+        if (hasErrorStatus(error, 400, 499)) {
           failure ??= error;
           pending.push({ scheme, error });
           continue;
@@ -249,11 +250,15 @@ export function createAuth<TSubject, TContext = unknown>(
         try {
           return await handler(req);
         } catch (err) {
-          // The default range, 401–403 — the statuses whose meaning
-          // belongs to authentication and authorization. Downstream is
-          // the deployment's own code, and its domain errors routinely
-          // carry other statuses without being requests for scheme
-          // translation; those propagate to the deployment's boundary.
+          // The brand plus the default range, 401–403 — the statuses
+          // whose meaning belongs to authentication and authorization.
+          // Downstream is the deployment's own code: its domain errors
+          // routinely carry other statuses, and an upstream client's
+          // escaped 401 (the server's own credential to a third-party
+          // API expired, say) carries this range without being about
+          // this request's credentials. Only an error deliberately
+          // addressed to the auth layer is translated; everything else
+          // propagates to the deployment's boundary.
           if (isAuthError(err)) {
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
