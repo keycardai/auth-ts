@@ -1,0 +1,14 @@
+packages/core/README.md
+  h_e96400b5b9f79e 7-8,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fc7b6fb047e0e4ca9baf51aa7aa18ea17b23e439",
+  "prompts": {},
+  "humans": {
+    "h_e96400b5b9f79e": {
+      "author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
