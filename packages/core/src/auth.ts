@@ -71,13 +71,17 @@ export type Auth<TSubject, TContext = unknown> = {
  * The value stashed in AsyncLocalStorage for the duration of a downstream
  * handler's execution when a scheme has successfully authenticated.
  *
+ * Named per Node's ALS vocabulary: the `AsyncLocalStorage` instance is
+ * the *storage*, the value `run()` carries and `getStore()` returns is
+ * the *store* (cf. Next.js's `RequestStore`/`WorkStore`).
+ *
  * `scheme` is retained (not just its name) so that when downstream throws
  * `AuthError`, the middleware can ask the *same* scheme that authenticated
  * to translate the error into a scheme-appropriate challenge (e.g. Bearer
  * building a `Bearer realm="...", error="..."` header from an
  * `UnauthorizedError` or `ForbiddenError`).
  */
-type StoreEntry<TSubject, TContext> = {
+type AuthStore<TSubject, TContext> = {
   subject: TSubject;
   context: TContext | undefined;
   scheme: Scheme<TSubject, TContext>;
@@ -114,7 +118,7 @@ type StoreEntry<TSubject, TContext> = {
 export function createAuth<TSubject, TContext = unknown>(
   options: CreateAuthOptions = {},
 ): Auth<TSubject, TContext> {
-  const store = new AsyncLocalStorage<StoreEntry<TSubject, TContext>>();
+  const storage = new AsyncLocalStorage<AuthStore<TSubject, TContext>>();
   const challenges = options.challenges ?? "respond";
 
   /**
@@ -219,17 +223,17 @@ export function createAuth<TSubject, TContext = unknown>(
       }
 
       // Success — stash the subject in ALS and run downstream.
-      const entry: StoreEntry<TSubject, TContext> = {
+      const store: AuthStore<TSubject, TContext> = {
         subject: result.subject,
         context: result.context,
         scheme,
       };
       // Wrap the downstream handler in an ALS scope so `subject()`
       // and friends work anywhere in its async subtree. The try/catch
-      // is *inside* the store.run callback so an `AuthError` thrown
+      // is *inside* the storage.run callback so an `AuthError` thrown
       // from downstream still sees the store — the successful scheme
       // is what translates the error into a response.
-      return store.run(entry, async () => {
+      return storage.run(store, async () => {
         try {
           return await handler(req);
         } catch (err) {
@@ -241,7 +245,7 @@ export function createAuth<TSubject, TContext = unknown>(
           if (isAuthError(err, 401, 403)) {
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
-            const contribution = await entry.scheme.challenge?.(err, options);
+            const contribution = await store.scheme.challenge?.(err, options);
             if (challenges === "throw") {
               // The boundary owns the body; the scheme's translation
               // rides the error as headers.
@@ -303,25 +307,25 @@ export function createAuth<TSubject, TContext = unknown>(
       run(schemes, req, handler, options);
 
   /**
-   * Reads the current ALS entry, throwing if called outside a scope
+   * Reads the current ALS store, throwing if called outside a scope
    * established by a successful authentication. Called by every context
    * accessor to enforce the invariant "you only call these inside an
    * authenticated handler."
    */
-  function getEntry(): StoreEntry<TSubject, TContext> {
-    const entry = store.getStore();
-    if (entry === undefined) {
+  function getStore(): AuthStore<TSubject, TContext> {
+    const store = storage.getStore();
+    if (store === undefined) {
       throw new Error(
         "no auth context — these accessors must be called inside an authenticated handler",
       );
     }
-    return entry;
+    return store;
   }
 
   return {
     authenticate,
     /** Returns the authenticated subject. Throws outside an auth scope. */
-    subject: () => getEntry().subject,
+    subject: () => getStore().subject,
     /**
      * Returns any context surfaced by the scheme's `verify` callback
      * (e.g., granted scope for Bearer, session data for a cookie
@@ -329,9 +333,9 @@ export function createAuth<TSubject, TContext = unknown>(
      * type is erased in the store, so callers narrow at read time.
      * Throws outside an auth scope.
      */
-    context: () => getEntry().context,
+    context: () => getStore().context,
     /** Returns the scheme that authenticated this request. Throws outside an auth scope. */
-    scheme: () => getEntry().scheme,
+    scheme: () => getStore().scheme,
   };
 }
 
