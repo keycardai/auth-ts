@@ -51,8 +51,9 @@ export type AuthErrorInit = ErrorOptions & {
  * vocabulary (`status`, `code`, `scope`, `message`), and the scheme's
  * `challenge()` is what renders it onto the wire. In `throwOnFailure`
  * mode the middleware attaches the rendered challenge to the error it
- * throws as a structural `headers` record — plumbing for the
- * deployment's boundary, not part of this class's contract.
+ * throws as a structural `headers` property (a WHATWG `Headers`) —
+ * plumbing for the deployment's boundary, not part of this class's
+ * contract.
  *
  * Prefer the named subclasses ({@link BadRequestError},
  * {@link UnauthorizedError}, {@link ForbiddenError}) for the common
