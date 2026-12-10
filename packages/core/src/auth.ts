@@ -239,12 +239,12 @@ export function createAuth<TSubject, TContext = unknown>(
         try {
           return await handler(req);
         } catch (err) {
-          // Only 401–403 — the statuses whose meaning belongs to
-          // authentication and authorization. Downstream is the
-          // deployment's own code, and its domain errors routinely
+          // The default range, 401–403 — the statuses whose meaning
+          // belongs to authentication and authorization. Downstream is
+          // the deployment's own code, and its domain errors routinely
           // carry other statuses without being requests for scheme
           // translation; those propagate to the deployment's boundary.
-          if (isAuthError(err, 401, 403)) {
+          if (isAuthError(err)) {
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
             const challenge = await store.scheme.challenge?.(err, options);
