@@ -1,0 +1,19 @@
+packages/core/src/errors.ts
+  s_0a7a3b4a132b67::t_b5bfe4462dd2ad 11,75-81,89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f3bc85bb7972e4f6b558d2ad03a8fce68fe5e1c3",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "unknown"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
