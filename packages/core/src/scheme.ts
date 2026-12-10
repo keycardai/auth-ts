@@ -58,12 +58,13 @@ export type Scheme<TSubject, TContext = void> = {
    * - `undefined` — fast-path "no credentials attempted" (missing header,
    *   wrong scheme). Equivalent to throwing
    *   `UnauthorizedError({ code: 'no-credentials' })`, but without the
-   *   allocation and stack-unwind cost. The middleware invokes
-   *   `challenge(err)` with a synthetic no-credentials error to build
-   *   the challenge Response.
+   *   allocation and stack-unwind cost. If no scheme succeeds, the
+   *   middleware invokes `challenge(undefined)` to build the
+   *   challenge Response.
    *
    * Throw an `AuthError` (4xx) to signal richer failure — the middleware
-   * catches, calls `challenge(err)`, and continues iteration.
+   * catches and continues iteration; `challenge(err)` is invoked only
+   * if no scheme succeeds.
    *
    * Anything else thrown propagates to the deployment's error
    * boundary as a server-side failure. Two consequences for scheme
@@ -78,12 +79,13 @@ export type Scheme<TSubject, TContext = void> = {
   /**
    * Given an `AuthError` (or `undefined` for the fast-path "no
    * credentials attempted" case), return the Response that describes
-   * the failure. Called by the middleware in three situations:
-   * - during scheme iteration when the scheme returned `undefined`
-   *   from `authenticate()` — `err` is `undefined`. Treat as
-   *   "unauthenticated, no credentials were sent."
-   * - during scheme iteration when the scheme threw a 4xx
-   *   `AuthError` — `err` is that error.
+   * the failure. Called by the middleware in three situations, the
+   * first two only after iteration ends with no scheme succeeding (a
+   * successful request never runs another scheme's translator):
+   * - the scheme returned `undefined` from `authenticate()` — `err`
+   *   is `undefined`. Treat as "unauthenticated, no credentials were
+   *   sent."
+   * - the scheme threw a 4xx `AuthError` — `err` is that error.
    * - on a downstream throw of `AuthError` (called on the successful
    *   scheme; its Response is used directly) — `err` is that error.
    *

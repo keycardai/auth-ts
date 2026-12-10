@@ -267,6 +267,89 @@ describe("createAuth — undefined-return fast path (no credentials)", () => {
   });
 });
 
+describe("createAuth — deferred challenge rendering", () => {
+  // challenge() may do I/O (an OAuth scheme persists PKCE state before
+  // its redirect), so a request a later scheme authenticates must
+  // neither pay for an earlier scheme's translator nor fail on it.
+
+  it("never runs an abstaining scheme's challenge when a later scheme succeeds", async () => {
+    const challenge = vi.fn(() => authChallenge('Bearer realm="api"'));
+    const abstaining: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge,
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [abstaining, schemeThatSucceeds()],
+      async () => new Response("ok"),
+    );
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(200);
+    expect(challenge).not.toHaveBeenCalled();
+  });
+
+  it("never runs a failing scheme's challenge when a later scheme succeeds", async () => {
+    const challenge = vi.fn(() => authChallenge('Bearer error="invalid_token"'));
+    const failing: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("expired");
+      },
+      challenge,
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [failing, schemeThatSucceeds()],
+      async () => new Response("ok"),
+    );
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(200);
+    expect(challenge).not.toHaveBeenCalled();
+  });
+
+  it("a translator's own failure cannot sink a request a later scheme carries", async () => {
+    const broken: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () => {
+        throw new Error("challenge store down");
+      },
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [broken, schemeThatSucceeds()],
+      async () => new Response("ok"),
+    );
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(200);
+  });
+
+  it("renders challenges in preference order once no scheme succeeds", async () => {
+    const order: string[] = [];
+    const recordingScheme = (name: string, header: string): Scheme<User, unknown> => ({
+      authenticate: async () => undefined,
+      challenge: () => {
+        order.push(name);
+        return authChallenge(header);
+      },
+    });
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [recordingScheme("first", 'Basic realm="a"'), recordingScheme("second", 'Bearer realm="b"')],
+      async () => new Response("never"),
+    );
+
+    const res = await handler(req());
+
+    expect(order).toEqual(["first", "second"]);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Basic realm="a", Bearer realm="b"');
+  });
+});
+
 describe("createAuth — unexpected scheme throw propagates", () => {
   it("propagates instead of consulting later schemes", async () => {
     // A server-side failure must not be papered over as a 401 — a

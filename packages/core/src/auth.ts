@@ -139,16 +139,20 @@ export function createAuth<TSubject, TContext = unknown>(
    *   "no credentials attempted" (no header / wrong-scheme header).
    *   Equivalent to a throw of `UnauthorizedError({ cause:
    *   'no-credentials' })`, but with no allocation or stack-capture
-   *   cost. The scheme's `challenge(err)` is asked to contribute a
-   *   challenge with a shared sentinel error, and iteration continues.
+   *   cost. The scheme is recorded and iteration continues.
    * - A scheme whose `authenticate()` throws an `AuthError` with a
    *   4xx status is treated as an authentication failure — the
-   *   scheme's `challenge(err)` is asked to contribute a challenge
-   *   (may return undefined), and iteration continues. In
+   *   scheme is recorded with its error, and iteration continues. In
    *   `throwOnFailure` mode the first such error is also what
    *   gets rethrown if no scheme ultimately succeeds — a failure on
    *   presented credentials outranks the generic "authentication
    *   required."
+   * - Only when no scheme succeeds is each recorded scheme's
+   *   `challenge(err)` asked to contribute a challenge (it may
+   *   abstain by returning undefined). A successful request never
+   *   runs another scheme's translator, so a challenge's side effects
+   *   (persisting PKCE state, say) and its failures stay off the
+   *   success path.
    * - Any other thrown value (non-`AuthError`, or `AuthError` with a
    *   non-4xx status) propagates — a server-side failure is the
    *   deployment's error boundary's to report, like any other route
@@ -161,7 +165,14 @@ export function createAuth<TSubject, TContext = unknown>(
     handler: Handler,
     options?: AuthenticateOptions,
   ): Promise<Response> {
-    const challenges: Response[] = [];
+    // Schemes that abstained or failed, recorded in preference order
+    // with the error each would translate (`undefined` for the
+    // no-credentials fast path). Challenge rendering is deferred to the
+    // no-scheme-succeeded path below: `challenge()` may do I/O (an
+    // OAuth scheme persists PKCE state before its redirect), and a
+    // request a later scheme authenticates must neither pay for that
+    // nor fail on it.
+    const pending: { scheme: Scheme<TSubject, TContext>; error: AuthError | undefined }[] = [];
     // The first scheme failure on credentials that were actually presented
     // (a thrown 4xx, as opposed to the undefined "nothing attempted" fast
     // path), kept in scheme-preference order. In `throwOnFailure` mode
@@ -176,8 +187,9 @@ export function createAuth<TSubject, TContext = unknown>(
       } catch (error) {
         // 4xx AuthError from a scheme (typically thrown by its verify
         // callback to signal e.g. an expired token) is treated as an
-        // authentication failure: the scheme gets to contribute a
-        // Response via `challenge(err)`, and iteration continues.
+        // authentication failure: the scheme is recorded to contribute
+        // a Response via `challenge(err)` should no scheme succeed,
+        // and iteration continues.
         // Structural check on `.status` (not `instanceof`) so third-
         // party schemes' own error classes participate seamlessly and
         // dual-realm module copies don't misclassify. The full client
@@ -196,8 +208,7 @@ export function createAuth<TSubject, TContext = unknown>(
         // context's mechanism fields) names which scheme won.
         if (isAuthError(error, 400, 499)) {
           failure ??= error;
-          const challenge = await scheme.challenge?.(error, options);
-          if (challenge) challenges.push(challenge);
+          pending.push({ scheme, error });
           continue;
         }
         // Anything else — a bug, or a scheme's backing store down —
@@ -215,12 +226,11 @@ export function createAuth<TSubject, TContext = unknown>(
       }
 
       // Fast-path: scheme returned undefined to signal "no credentials
-      // attempted." Ask the scheme for a challenge with `err: undefined`
-      // — schemes handle that as the unauthenticated case (e.g. Bearer
-      // emits a bare challenge per RFC 6750 §3).
+      // attempted." Record it with `err: undefined` — schemes render
+      // that as the unauthenticated case (e.g. Bearer emits a bare
+      // challenge per RFC 6750 §3).
       if (result === undefined) {
-        const challenge = await scheme.challenge?.(undefined, options);
-        if (challenge) challenges.push(challenge);
+        pending.push({ scheme, error: undefined });
         continue;
       }
 
@@ -290,7 +300,17 @@ export function createAuth<TSubject, TContext = unknown>(
       });
     }
 
-    // No scheme succeeded. A redirect challenge wins entirely in either
+    // No scheme succeeded — only now are challenges rendered, in the
+    // preference order `pending` preserved. A scheme whose translator
+    // abstains contributes nothing; a translator that throws fails the
+    // request, which is now honest — there is no success to protect.
+    const challenges: Response[] = [];
+    for (const { scheme, error } of pending) {
+      const challenge = await scheme.challenge?.(error, options);
+      if (challenge) challenges.push(challenge);
+    }
+
+    // A redirect challenge wins entirely in either
     // mode — a redirect-based scheme's answer is not an error, and only a
     // Response can carry it. Only redirects: an error-status challenge (the
     // HTTP Signature Keys spec's 400s, say) is still a failure, thrown or
