@@ -11,10 +11,10 @@
  * This module exports a factory `bearer(options)` that returns a
  * `Scheme<TSubject, TContext>` for use with `createAuth`. Failure
  * paths throw `UnauthorizedError` (or `BadRequestError` for a
- * malformed header, per RFC 6750 §3.1) — the middleware catches,
- * calls `challenge(err)` to build the WWW-Authenticate challenge,
- * and continues iteration. Successes return the subject (with
- * optional context payload).
+ * malformed header, per RFC 6750 §3.1) — the middleware catches and
+ * continues iteration, calling `challenge(err)` to build the
+ * WWW-Authenticate challenge only if no scheme succeeds. Successes
+ * return the subject (with optional context payload).
  */
 
 import { BadRequestError, UnauthorizedError } from "@keycardai/auth-core";
@@ -105,9 +105,10 @@ export function bearer<TSubject, TContext = void>(
       // No Authorization header, or a different scheme's header. This
       // is the fast path for unauthenticated crawlers — return
       // `undefined` to signal "no credentials attempted" without
-      // paying the throw cost. The middleware's shared sentinel has
-      // no `code`, so `challenge(err)` below emits the bare Bearer
-      // challenge (no `error` param per RFC 6750 §3).
+      // paying the throw cost. If no scheme succeeds, the middleware
+      // calls `challenge(undefined)` — no error, no `code` — and the
+      // bare Bearer challenge is emitted (no `error` param per
+      // RFC 6750 §3).
       if (!match) {
         return undefined;
       }
