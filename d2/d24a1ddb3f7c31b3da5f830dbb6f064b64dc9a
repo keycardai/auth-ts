@@ -1,0 +1,21 @@
+package-lock.json
+  s_0a7a3b4a132b67::t_4c23b072c58367 2,7
+packages/http-bearer/src/bearer.ts
+  s_0a7a3b4a132b67::t_48c7c3462feed4 14-17,108-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d2d24a1ddb3f7c31b3da5f830dbb6f064b64dc9a",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
