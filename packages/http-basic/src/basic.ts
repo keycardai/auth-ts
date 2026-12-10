@@ -15,7 +15,7 @@
  */
 
 import { UnauthorizedError } from "@keycardai/auth-core";
-import type { Scheme, SchemeResult, Verified } from "@keycardai/auth-core";
+import type { Scheme, Authenticated, Verified } from "@keycardai/auth-core";
 import { challengeResponse } from "@keycardai/http-auth";
 import type { Challenge } from "@keycardai/http-auth";
 

@@ -23,19 +23,19 @@ export type AuthenticateOptions = {
 };
 
 /**
- * A scheme's successful authentication result — a subject with optional
- * scheme-specific context. Failure paths do NOT return this shape; they
- * either return `undefined` (fast-path no-credentials) or throw an
- * `AuthError`.
+ * What `authenticate()` yields when a scheme succeeds — a subject with
+ * optional scheme-specific context. Success-only by design: failure
+ * never inhabits this type. A scheme returns `undefined` (fast-path
+ * no-credentials) or throws an `AuthError` instead.
  */
-export type SchemeResult<TSubject, TContext = void> = {
+export type Authenticated<TSubject, TContext = void> = {
   subject: TSubject;
   context?: TContext;
 };
 
 /**
  * What a scheme's user-supplied `verify` callback yields: a
- * {@link SchemeResult} when the credential is acceptable, `null` or
+ * {@link Authenticated} when the credential is acceptable, `null` or
  * `undefined` when it is not.
  *
  * Always the `{ subject, context? }` wrapper, never the bare subject.
@@ -45,7 +45,7 @@ export type SchemeResult<TSubject, TContext = void> = {
  * so the explicit shape is the contract.
  */
 export type Verified<TSubject, TContext = void> =
-  | SchemeResult<TSubject, TContext>
+  | Authenticated<TSubject, TContext>
   | null
   | undefined;
 
@@ -74,7 +74,7 @@ export type Scheme<TSubject, TContext = void> = {
    * status (503 with a `Retry-After` header, say) for the boundary
    * to render.
    */
-  authenticate(req: Request): Promise<SchemeResult<TSubject, TContext> | undefined>;
+  authenticate(req: Request): Promise<Authenticated<TSubject, TContext> | undefined>;
   /**
    * Given an `AuthError` (or `undefined` for the fast-path "no
    * credentials attempted" case), return the Response that describes

@@ -4,7 +4,7 @@ import type {
   Auth as CoreAuth,
   Handler,
   Scheme,
-  SchemeResult,
+  Authenticated,
 } from "@keycardai/auth-core";
 import type { AuthContext } from "@keycardai/auth-via";
 import { challengeResponse } from "@keycardai/http-auth";
@@ -46,7 +46,7 @@ function bind<T, C>(
 
 function schemeThatSucceeds(subject: User = alice): Scheme<User, unknown> {
   return {
-    authenticate: async (): Promise<SchemeResult<User, unknown>> => ({
+    authenticate: async (): Promise<Authenticated<User, unknown>> => ({
       subject,
     }),
   };

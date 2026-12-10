@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuth } from "../src/auth.js";
 import { AuthError, BadRequestError, ForbiddenError, UnauthorizedError } from "../src/errors.js";
-import type { Scheme, SchemeResult } from "../src/scheme.js";
+import type { Scheme, Authenticated } from "../src/scheme.js";
 
 type User = { id: string; name: string };
 const alice: User = { id: "a1", name: "Alice" };
@@ -24,7 +24,7 @@ function authChallenge(wwwAuthenticate: string, init?: ResponseInit): Response {
 
 function schemeThatSucceeds(subject: User = alice, context?: unknown): Scheme<User, unknown> {
   return {
-    authenticate: async (): Promise<SchemeResult<User, unknown>> =>
+    authenticate: async (): Promise<Authenticated<User, unknown>> =>
       context === undefined ? { subject } : { subject, context },
   };
 }
