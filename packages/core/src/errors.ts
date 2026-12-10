@@ -7,8 +7,8 @@
  */
 export type AuthErrorInit = ErrorOptions & {
   code?: string;
-  headers?: Record<string, string>;
   scope?: readonly string[];
+  headers?: Record<string, string>;
 };
 
 /**
@@ -56,13 +56,6 @@ export class AuthError extends Error {
   readonly status: number;
   readonly code?: string;
   /**
-   * Response headers the error obliges — a `Retry-After`, or the challenge
-   * headers the middleware lifts from a scheme's `challenge()` when it
-   * rethrows in `challenges: 'throw'` mode. Applied to the response by
-   * whatever boundary formats the error.
-   */
-  headers?: Record<string, string>;
-  /**
    * Scope tokens that would satisfy the request, stated
    * scheme-neutrally. The throw site (`requireScope`, a handler's own
    * authorization check) states the fact; the winning scheme's
@@ -79,14 +72,21 @@ export class AuthError extends Error {
    * answers with a 401 challenge.
    */
   readonly scope?: readonly string[];
+  /**
+   * Response headers the error obliges — a `Retry-After`, or the challenge
+   * headers the middleware lifts from a scheme's `challenge()` when it
+   * rethrows in `challenges: 'throw'` mode. Applied to the response by
+   * whatever boundary formats the error.
+   */
+  headers?: Record<string, string>;
 
   constructor(message: string | undefined, options: AuthErrorInit & { status: number }) {
     super(message, options);
     this.name = "AuthError";
     this.status = options.status;
     if (options.code !== undefined) this.code = options.code;
-    if (options.headers !== undefined) this.headers = options.headers;
     if (options.scope !== undefined) this.scope = options.scope;
+    if (options.headers !== undefined) this.headers = options.headers;
   }
 }
 
