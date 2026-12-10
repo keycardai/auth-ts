@@ -37,7 +37,7 @@ export type CreateAuthOptions = {
    *   successful scheme's translation), so the boundary owns the body —
    *   a Problem Details document, say — while the machine-readable
    *   challenge still rides the response headers. What is thrown when no
-   *   scheme succeeds: the first scheme refusal of credentials that were
+   *   scheme succeeds: the first scheme failure on credentials that were
    *   actually presented (the error the scheme threw, so the boundary
    *   can name "token expired" rather than a generic), or — when every
    *   scheme saw nothing attempted — a bare 401 "authentication
@@ -144,7 +144,7 @@ export function createAuth<TSubject, TContext = unknown>(
    *   scheme's `challenge(err)` is asked to contribute a challenge
    *   (may return undefined), and iteration continues. In
    *   `challenges: "throw"` mode the first such error is also what
-   *   gets rethrown if no scheme ultimately succeeds — a refusal of
+   *   gets rethrown if no scheme ultimately succeeds — a failure on
    *   presented credentials outranks the generic "authentication
    *   required."
    * - Any other thrown value (non-`AuthError`, or `AuthError` with a
@@ -160,12 +160,12 @@ export function createAuth<TSubject, TContext = unknown>(
     options?: AuthenticateOptions,
   ): Promise<Response> {
     const challenges: Response[] = [];
-    // The first scheme refusal of credentials that were actually presented
+    // The first scheme failure on credentials that were actually presented
     // (a thrown 4xx, as opposed to the undefined "nothing attempted" fast
     // path), kept in scheme-preference order. In `challenges: "throw"` mode
     // this is what gets rethrown: the scheme that examined what the caller
     // sent named what was wrong with it, and the boundary can say so.
-    let refusal: AuthError | undefined;
+    let failure: AuthError | undefined;
 
     for (const scheme of schemes) {
       let result;
@@ -181,19 +181,19 @@ export function createAuth<TSubject, TContext = unknown>(
         // dual-realm module copies don't misclassify. The full client
         // error range: a scheme's errors are auth errors by provenance.
         //
-        // A refusal deliberately does NOT veto a later scheme's
+        // A failure deliberately does NOT veto a later scheme's
         // success. Credentials ride independent channels (an expired
         // bearer token alongside a valid request signature is ordinary
         // skew, not an attack), and breaking here would not buy the
         // strict property anyway: success short-circuits, so a valid
         // credential ahead of an invalid one is never re-examined —
-        // "stop on refusal" rejects by registration order, not by
+        // "stop on failure" rejects by registration order, not by
         // policy. A deployment that must not accept a weaker proof
         // when a stronger one fails enforces sufficiency on the
         // established identity instead: `auth.scheme()` (or the
         // context's mechanism fields) names which scheme won.
         if (isAuthError(error, 400, 499)) {
-          refusal ??= error;
+          failure ??= error;
           const challenge = await scheme.challenge?.(error, options);
           if (challenge) challenges.push(challenge);
           continue;
@@ -275,13 +275,13 @@ export function createAuth<TSubject, TContext = unknown>(
     if (challengeMode === "throw") {
       // The deployment's boundary owns the body; the merged challenge —
       // the same header set aggregateFailureResponse would emit — rides
-      // the thrown error. A refusal of presented credentials is rethrown
+      // the thrown error. A failure on presented credentials is rethrown
       // as itself — "token expired" is the story, and the boundary can
       // name it; the generic "authentication required" is only for
       // requests that presented nothing any scheme examined.
-      if (refusal) {
-        decorateWithChallenge(refusal, mergedChallengeHeaders(challenges));
-        throw refusal;
+      if (failure) {
+        decorateWithChallenge(failure, mergedChallengeHeaders(challenges));
+        throw failure;
       }
       throw new UnauthorizedError("Authentication required.", {
         headers: mergedChallengeHeaders(challenges),

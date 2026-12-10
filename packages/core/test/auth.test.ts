@@ -628,7 +628,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
   it("throws rather than returning an error-status challenge", async () => {
     // Only a redirect is an answer. A scheme profiled to 400 — the HTTP
     // Signature Keys spec's default for signature failures — is still a
-    // failure: the refusal throws wearing the challenge's headers, and the
+    // failure: it throws wearing the challenge's headers, and the
     // boundary owns the body.
     const failing: Scheme<User, unknown> = {
       authenticate: async () => {
@@ -660,7 +660,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     expect(err.headers).toEqual({});
   });
 
-  it("rethrows a scheme's own refusal of presented credentials", async () => {
+  it("rethrows a scheme's own failure on presented credentials", async () => {
     // The scheme examined what the caller sent and named what was wrong;
     // that error — not a generic "authentication required" — is what the
     // boundary should get to represent.
@@ -676,7 +676,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     expect(err.code).toBe("invalid_dpop_proof");
   });
 
-  it("decorates the rethrown refusal with the merged challenge", async () => {
+  it("decorates the rethrown failure with the merged challenge", async () => {
     const refusing: Scheme<User, unknown> = {
       authenticate: async () => {
         throw new UnauthorizedError("Token expired.");
@@ -695,7 +695,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     expect(err.headers?.["www-authenticate"]).toBe('Bearer error="invalid_token", Basic realm="r"');
   });
 
-  it("lets the refusal's own headers win over the merged challenge", async () => {
+  it("lets the failure's own headers win over the merged challenge", async () => {
     const refusing: Scheme<User, unknown> = {
       authenticate: async () => {
         throw new UnauthorizedError("No.", {
@@ -713,9 +713,9 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     expect(err.headers?.["www-authenticate"]).toBeUndefined();
   });
 
-  it("prefers the first refusal in scheme order", async () => {
-    const first = new UnauthorizedError("First scheme's refusal.");
-    const second = new UnauthorizedError("Second scheme's refusal.");
+  it("prefers the first failure in scheme order", async () => {
+    const first = new UnauthorizedError("First scheme's failure.");
+    const second = new UnauthorizedError("Second scheme's failure.");
     const auth = createAuth<User>({ challenges: "throw" });
     const handler = auth.authenticate(
       [schemeThatThrows(first), schemeThatThrows(second)],
@@ -727,7 +727,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     expect(err).toBe(first);
   });
 
-  it("does not throw a refusal when a later scheme succeeds", async () => {
+  it("does not throw a failure when a later scheme succeeds", async () => {
     const auth = createAuth<User>({ challenges: "throw" });
     const handler = auth.authenticate(
       [schemeThatThrows(new UnauthorizedError("No.")), schemeThatSucceeds()],

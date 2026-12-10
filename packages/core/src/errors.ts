@@ -69,7 +69,7 @@ export class AuthError extends Error {
    * `challenge(err)` renders it in its own protocol's terms — Bearer
    * as `error="insufficient_scope"` with a `scope` parameter
    * (RFC 6750 §3). The throw site never chooses the rendering: the
-   * same refusal must produce the right wire output whichever scheme
+   * same failure must produce the right wire output whichever scheme
    * authenticated the request.
    *
    * Lives on the base class rather than {@link ForbiddenError} alone
@@ -145,7 +145,7 @@ export class UnauthorizedError extends AuthError {
  * authenticated subject is not permitted to perform the requested
  * action.
  *
- * For a refusal that a different credential could satisfy, state the
+ * For a failure that a different credential could satisfy, state the
  * requirement neutrally — `{ scope: [...] }` — and let the winning
  * scheme render it: Bearer emits `error="insufficient_scope"` with a
  * `scope` parameter (RFC 6750 §3). A bare `new ForbiddenError()`

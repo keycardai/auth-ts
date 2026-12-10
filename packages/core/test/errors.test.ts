@@ -1,6 +1,6 @@
 /**
- * The structured-refusal contract: `scope` states what would satisfy
- * a refused request, scheme-neutrally — the throw site declares the
+ * The structured-failure contract: `scope` states what would satisfy
+ * a failed request, scheme-neutrally — the throw site declares the
  * fact, and the winning scheme's `challenge()` renders it in its own
  * wire vocabulary.
  */
