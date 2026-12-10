@@ -13,4 +13,4 @@ authentication establishes.
 > Most applications should use [`@keycardai/auth`](https://github.com/keycardai/auth-ts/tree/main/packages/auth),
 > which is a higher-level wrapper around this package that moves authentication
 > flows from your app, API, or MCP to an identity provider (IdP), such as
-> [Keycard](https://www.keycard.ai/)).
+> [Keycard](https://www.keycard.ai/).
