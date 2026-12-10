@@ -5,6 +5,9 @@
   "license": "MIT",
   "author": "",
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "main": "dist/index.js",
   "exports": {
     ".": {

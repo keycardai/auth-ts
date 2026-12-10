@@ -248,6 +248,15 @@ export function createAuth<TSubject, TContext = unknown>(
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
             const challenge = await store.scheme.challenge?.(err, options);
+            // A redirect challenge is an answer, not an error, and only
+            // a Response can carry it — returned in either mode, the
+            // same carve-out as the no-scheme-succeeded path below.
+            // Throwing it would strand the bounce (and any state the
+            // scheme persisted for it) as a Location header on a 4xx,
+            // which no client follows.
+            if (challenge && challenge.status >= 300 && challenge.status < 400) {
+              return challenge;
+            }
             if (throwOnFailure) {
               // The boundary owns the body; the scheme's translation
               // rides the error as headers.
@@ -258,8 +267,23 @@ export function createAuth<TSubject, TContext = unknown>(
             }
             // Downstream Response owner-ship: the scheme's Response
             // (if any) is used directly. Otherwise fall back to a
-            // status-only response.
-            return challenge ?? new Response(null, { status: err.status });
+            // status-only response. Either way the thrower's own
+            // headers ride it, winning a collision — in this mode the
+            // middleware is the boundary that formats the error, so
+            // the promise on `AuthError.headers` is its to keep, by
+            // the same thrower-said-something-deliberate rule as
+            // decorateWithChallenge in throw mode.
+            const response = challenge ?? new Response(null, { status: err.status });
+            if (err.headers === undefined) return response;
+            const headers = new Headers(response.headers);
+            for (const [name, value] of Object.entries(err.headers)) {
+              if (typeof value === "string") headers.set(name, value);
+            }
+            return new Response(response.body, {
+              status: response.status,
+              statusText: response.statusText,
+              headers,
+            });
           }
           throw err;
         }
