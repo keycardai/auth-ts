@@ -33,7 +33,7 @@ export type CreateAuthOptions = {
    *   the boundary (`Deno.serve`, Hono, H3).
    * - `"throw"` — for deployments with an error boundary of their own:
    *   the middleware throws instead, decorating the error's `headers`
-   *   with the challenge (the merged scheme contributions, or the
+   *   with the challenge (the merged scheme challenges, or the
    *   successful scheme's translation), so the boundary owns the body —
    *   a Problem Details document, say — while the machine-readable
    *   challenge still rides the response headers. What is thrown when no
@@ -41,7 +41,7 @@ export type CreateAuthOptions = {
    *   actually presented (the error the scheme threw, so the boundary
    *   can name "token expired" rather than a generic), or — when every
    *   scheme saw nothing attempted — a bare 401 "authentication
-   *   required." One carve-out: a non-401 scheme contribution (a
+   *   required." One carve-out: a non-401 scheme challenge (a
    *   redirect-based scheme) is still returned as a Response — a
    *   redirect is not an error.
    */
@@ -119,7 +119,7 @@ export function createAuth<TSubject, TContext = unknown>(
   options: CreateAuthOptions = {},
 ): Auth<TSubject, TContext> {
   const storage = new AsyncLocalStorage<AuthStore<TSubject, TContext>>();
-  const challenges = options.challenges ?? "respond";
+  const challengeMode = options.challenges ?? "respond";
 
   /**
    * The single, canonical implementation of scheme iteration. The
@@ -159,7 +159,7 @@ export function createAuth<TSubject, TContext = unknown>(
     handler: Handler,
     options?: AuthenticateOptions,
   ): Promise<Response> {
-    const contributions: Response[] = [];
+    const challenges: Response[] = [];
     // The first scheme refusal of credentials that were actually presented
     // (a thrown 4xx, as opposed to the undefined "nothing attempted" fast
     // path), kept in scheme-preference order. In `challenges: "throw"` mode
@@ -194,8 +194,8 @@ export function createAuth<TSubject, TContext = unknown>(
         // context's mechanism fields) names which scheme won.
         if (isAuthError(error, 400, 499)) {
           refusal ??= error;
-          const contribution = await scheme.challenge?.(error, options);
-          if (contribution) contributions.push(contribution);
+          const challenge = await scheme.challenge?.(error, options);
+          if (challenge) challenges.push(challenge);
           continue;
         }
         // Anything else — a bug, or a scheme's backing store down —
@@ -217,8 +217,8 @@ export function createAuth<TSubject, TContext = unknown>(
       // — schemes handle that as the unauthenticated case (e.g. Bearer
       // emits a bare challenge per RFC 6750 §3).
       if (result === undefined) {
-        const contribution = await scheme.challenge?.(undefined, options);
-        if (contribution) contributions.push(contribution);
+        const challenge = await scheme.challenge?.(undefined, options);
+        if (challenge) challenges.push(challenge);
         continue;
       }
 
@@ -245,34 +245,34 @@ export function createAuth<TSubject, TContext = unknown>(
           if (isAuthError(err, 401, 403)) {
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
-            const contribution = await store.scheme.challenge?.(err, options);
-            if (challenges === "throw") {
+            const challenge = await store.scheme.challenge?.(err, options);
+            if (challengeMode === "throw") {
               // The boundary owns the body; the scheme's translation
               // rides the error as headers.
-              if (contribution) {
-                decorateWithChallenge(err, mergedChallengeHeaders([contribution]));
+              if (challenge) {
+                decorateWithChallenge(err, mergedChallengeHeaders([challenge]));
               }
               throw err;
             }
             // Downstream Response owner-ship: the scheme's Response
             // (if any) is used directly. Otherwise fall back to a
             // status-only response.
-            return contribution ?? new Response(null, { status: err.status });
+            return challenge ?? new Response(null, { status: err.status });
           }
           throw err;
         }
       });
     }
 
-    // No scheme succeeded. A redirect contribution wins entirely in either
+    // No scheme succeeded. A redirect challenge wins entirely in either
     // mode — a redirect-based scheme's answer is not an error, and only a
     // Response can carry it. Only redirects: an error-status challenge (the
     // HTTP Signature Keys spec's 400s, say) is still a failure, thrown or
     // aggregated like any other.
-    const redirect = contributions.find((r) => r.status >= 300 && r.status < 400);
+    const redirect = challenges.find((r) => r.status >= 300 && r.status < 400);
     if (redirect) return redirect;
 
-    if (challenges === "throw") {
+    if (challengeMode === "throw") {
       // The deployment's boundary owns the body; the merged challenge —
       // the same header set aggregateFailureResponse would emit — rides
       // the thrown error. A refusal of presented credentials is rethrown
@@ -280,16 +280,16 @@ export function createAuth<TSubject, TContext = unknown>(
       // name it; the generic "authentication required" is only for
       // requests that presented nothing any scheme examined.
       if (refusal) {
-        decorateWithChallenge(refusal, mergedChallengeHeaders(contributions));
+        decorateWithChallenge(refusal, mergedChallengeHeaders(challenges));
         throw refusal;
       }
       throw new UnauthorizedError("Authentication required.", {
-        headers: mergedChallengeHeaders(contributions),
+        headers: mergedChallengeHeaders(challenges),
       });
     }
 
-    // Merge scheme contributions into one response.
-    return aggregateFailureResponse(contributions);
+    // Merge scheme challenges into one response.
+    return aggregateFailureResponse(challenges);
   }
 
   /**
@@ -340,14 +340,14 @@ export function createAuth<TSubject, TContext = unknown>(
 }
 
 /**
- * Aggregates scheme-authored Response contributions into the single
+ * Aggregates scheme-authored challenge Responses into the single
  * response emitted when no scheme in the iteration succeeded.
  *
  * Aggregation policy:
- * - **Zero contributions** — default 401 with no body / no headers.
+ * - **Zero challenges** — default 401 with no body / no headers.
  *   Shouldn't happen in practice (schemes usually contribute something)
  *   but keeps us honest defensively.
- * - **Any redirect contribution** — first 3xx in caller order wins
+ * - **Any redirect challenge** — first 3xx in caller order wins
  *   entirely. Rationale: a redirect-based scheme (an authorization
  *   server bounce) is opting out of the aggregate-challenge model, and
  *   a redirect is an answer only a Response can carry. Error-status
@@ -363,24 +363,24 @@ export function createAuth<TSubject, TContext = unknown>(
  * include a body on their 401 (e.g. a JSON error object). Only one
  * body can survive; caller ordering decides which.
  */
-function aggregateFailureResponse(contributions: readonly Response[]): Response {
-  if (contributions.length === 0) {
+function aggregateFailureResponse(challenges: readonly Response[]): Response {
+  if (challenges.length === 0) {
     return new Response(null, { status: 401 });
   }
   // Any redirect → that response wins entirely (first in caller order).
-  const redirect = contributions.find((r) => r.status >= 300 && r.status < 400);
+  const redirect = challenges.find((r) => r.status >= 300 && r.status < 400);
   if (redirect) return redirect;
-  // Fast path for a single contribution: return it directly.
-  const first = contributions[0]!;
-  if (contributions.length === 1) return first;
+  // Fast path for a single challenge: return it directly.
+  const first = challenges[0]!;
+  if (challenges.length === 1) return first;
   // Merge headers. Start from the first response's headers, then append
   // every subsequent response's challenge headers; the first response's
   // status carries — schemes profiled to different failure statuses are
   // reconciled by caller order.
   const headers = new Headers(first.headers);
-  for (let i = 1; i < contributions.length; i++) {
+  for (let i = 1; i < challenges.length; i++) {
     for (const name of MERGEABLE_CHALLENGE_HEADERS) {
-      const value = contributions[i]!.headers.get(name);
+      const value = challenges[i]!.headers.get(name);
       if (value) headers.append(name, value);
     }
   }
@@ -392,14 +392,14 @@ function aggregateFailureResponse(contributions: readonly Response[]): Response 
 }
 
 /**
- * Response headers carried across from every 401 contribution when
+ * Response headers carried across from every 401 challenge when
  * several schemes fail, rather than only from the first.
  *
  * Merging is opt-in by name because it is only correct for fields
  * that are lists: appending produces a comma-joined value, which is
  * meaningful for a `#challenge` production and nonsense for a
  * singleton field like `Content-Type`. Everything not named here comes
- * from the first contribution alone.
+ * from the first challenge alone.
  *
  * - `WWW-Authenticate` — RFC 7235 §4.1's `#challenge` list. This is
  *   the original reason the merge exists: `[basic(), bearer()]` must
@@ -437,26 +437,26 @@ function isContentHeader(name: string): boolean {
 /**
  * The challenge a thrown failure carries in `challenges: "throw"` mode — the
  * same header set {@link aggregateFailureResponse} would emit: the first
- * contribution's headers, then every later contribution's mergeable
+ * challenge's headers, then every later challenge's mergeable
  * challenge headers appended. Keys are lowercased so appending merges rather
  * than duplicating under case variants.
  */
-function mergedChallengeHeaders(contributions: readonly Response[]): Record<string, string> {
+function mergedChallengeHeaders(challenges: readonly Response[]): Record<string, string> {
   const headers: Record<string, string> = {};
   const append = (name: string, value: string) => {
     const key = name.toLowerCase();
     headers[key] = headers[key] ? `${headers[key]}, ${value}` : value;
   };
-  const first = contributions[0];
+  const first = challenges[0];
   if (first) {
     for (const [name, value] of first.headers) {
       if (isContentHeader(name)) continue;
       append(name, value);
     }
   }
-  for (let i = 1; i < contributions.length; i++) {
+  for (let i = 1; i < challenges.length; i++) {
     for (const name of MERGEABLE_CHALLENGE_HEADERS) {
-      const value = contributions[i]!.headers.get(name);
+      const value = challenges[i]!.headers.get(name);
       if (value) append(name, value);
     }
   }

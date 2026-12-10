@@ -12,7 +12,7 @@
  * `Scheme<TSubject, TContext>` for use with `createAuth`. Failure
  * paths throw `UnauthorizedError` (or `BadRequestError` for a
  * malformed header, per RFC 6750 §3.1) — the middleware catches,
- * calls `challenge(err)` to build the WWW-Authenticate contribution,
+ * calls `challenge(err)` to build the WWW-Authenticate challenge,
  * and continues iteration. Successes return the subject (with
  * optional context payload).
  */
@@ -130,7 +130,7 @@ export function bearer<TSubject, TContext = void>(
       // "credentials invalid." Users who want to carry additional
       // failure context can throw `UnauthorizedError` themselves; the
       // throw propagates up to the middleware's run loop, which calls
-      // `challenge(err)` on us to build the contribution. If they set
+      // `challenge(err)` on us to build the challenge. If they set
       // `code` on the throw, it must be an RFC 6750 error value
       // (`invalid_token`, `invalid_request`, `insufficient_scope`).
       const verified = await options.verify(token);

@@ -60,7 +60,7 @@ export type Scheme<TSubject, TContext = void> = {
    *   `UnauthorizedError({ code: 'no-credentials' })`, but without the
    *   allocation and stack-unwind cost. The middleware invokes
    *   `challenge(err)` with a synthetic no-credentials error to build
-   *   the challenge contribution.
+   *   the challenge Response.
    *
    * Throw an `AuthError` (4xx) to signal richer failure — the middleware
    * catches, calls `challenge(err)`, and continues iteration.

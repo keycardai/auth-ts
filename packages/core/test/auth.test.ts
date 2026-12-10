@@ -191,7 +191,7 @@ describe("createAuth — merging non-WWW-Authenticate challenge headers", () => 
   });
 });
 
-describe("createAuth — error-status challenge contributions", () => {
+describe("createAuth — error-status challenges", () => {
   // Only a redirect opts out of the aggregate-challenge model. An
   // error-status challenge — a scheme profiled to the HTTP Signature Keys
   // spec's typically-400, say — is still a failure: aggregated here, thrown
@@ -205,7 +205,7 @@ describe("createAuth — error-status challenge contributions", () => {
       }),
   };
 
-  it("returns a lone 400 contribution with its own status", async () => {
+  it("returns a lone 400 challenge with its own status", async () => {
     const auth = createAuth<User>();
     const handler = auth.authenticate([badRequest], async () => new Response("ok"));
 
@@ -215,7 +215,7 @@ describe("createAuth — error-status challenge contributions", () => {
     expect(res.headers.get("Signature-Error")).toBe("error=invalid_signature");
   });
 
-  it("merges mixed-status contributions under the first's status", async () => {
+  it("merges mixed-status challenges under the first's status", async () => {
     const auth = createAuth<User>();
     const handler = auth.authenticate(
       [badRequest, schemeThatFails('Bearer realm="r"')],
@@ -224,7 +224,7 @@ describe("createAuth — error-status challenge contributions", () => {
 
     const res = await handler(req());
 
-    // The first contribution's status carries; schemes profiled to
+    // The first challenge's status carries; schemes profiled to
     // different failure statuses are reconciled by caller order. The later
     // scheme's challenge header still rides along.
     expect(res.status).toBe(400);
@@ -579,8 +579,8 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
 
     const err = await caught(handler(req()));
 
-    // The same header set respond mode would emit: first contribution's
-    // headers, later contributions' mergeable challenge headers appended.
+    // The same header set respond mode would emit: first challenge's
+    // headers, later challenges' mergeable challenge headers appended.
     expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r", Bearer realm="r"');
   });
 
@@ -605,7 +605,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     expect(err.headers?.["content-type"]).toBeUndefined();
   });
 
-  it("still returns a redirect contribution as a Response", async () => {
+  it("still returns a redirect challenge as a Response", async () => {
     // A redirect-based scheme's answer is not an error, and only a
     // Response can carry it.
     const redirecting: Scheme<User, unknown> = {
@@ -625,7 +625,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     expect(res.headers.get("Location")).toBe("https://idp.example/authorize");
   });
 
-  it("throws rather than returning an error-status contribution", async () => {
+  it("throws rather than returning an error-status challenge", async () => {
     // Only a redirect is an answer. A scheme profiled to 400 — the HTTP
     // Signature Keys spec's default for signature failures — is still a
     // failure: the refusal throws wearing the challenge's headers, and the

@@ -40,7 +40,7 @@
  * They are deliberately composable. A resource that serves both
  * browser-delegated OAuth clients and AAuth agents mounts both, and
  * the core middleware tries each in declaration order, aggregating
- * every scheme's contribution into one `WWW-Authenticate` header on
+ * every scheme's challenge into one `WWW-Authenticate` header on
  * failure.
  *
  * Future `via` implementations (session-backed, opaque token
