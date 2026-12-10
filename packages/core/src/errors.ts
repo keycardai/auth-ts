@@ -50,10 +50,10 @@ export type AuthErrorInit = ErrorOptions & {
  * `AuthError` deliberately carries no `headers`: the class is thrower
  * vocabulary (`status`, `code`, `scope`, `message`), and the scheme's
  * `challenge()` is what renders it onto the wire. In `throwOnFailure`
- * mode the middleware attaches the rendered challenge to the error it
- * throws as a structural `headers` property (a WHATWG `Headers`) —
- * plumbing for the deployment's boundary, not part of this class's
- * contract.
+ * mode the middleware throws its own {@link AuthChallengeError} — a
+ * subclass carrying the rendered challenge as `headers`, with the
+ * original failure chained as `cause` — so the caught error is never
+ * mutated and headers never become thrower vocabulary.
  *
  * Prefer the named subclasses ({@link BadRequestError},
  * {@link UnauthorizedError}, {@link ForbiddenError}) for the common
@@ -200,5 +200,42 @@ export class ForbiddenError extends AuthError {
   constructor(message?: string, options?: AuthErrorInit) {
     super(message, { ...options, status: 403 });
     this.name = "ForbiddenError";
+  }
+}
+
+/**
+ * The error the middleware throws in `throwOnFailure` mode — the wire
+ * answer as an error. Deployments render it, they don't construct it.
+ *
+ * The middleware authors a fresh instance for every failed request:
+ * thrower vocabulary (`status`, `code`, `scope`, `message`) copied
+ * from the failure it describes, the schemes' merged challenge as
+ * `headers`, and the original error — a scheme's own class, a
+ * downstream `ForbiddenError` — chained as `cause`. Throwing its own
+ * class, rather than decorating and rethrowing the caught one, is what
+ * keeps the middleware from ever mutating a caller's object and
+ * guarantees that everything it throws passes {@link isAuthError},
+ * whatever class the originating scheme threw.
+ *
+ * A boundary renders it directly:
+ *
+ * ```ts
+ * if (isAuthError(err)) {
+ *   return new Response(body, { status: err.status, headers: err.headers });
+ * }
+ * ```
+ *
+ * `headers` is always present (possibly empty — every scheme may have
+ * abstained). A boundary that needs the underlying failure — to match
+ * a deployment's own error class thrown downstream, say — looks at
+ * `cause`.
+ */
+export class AuthChallengeError extends AuthError {
+  readonly headers: Headers;
+
+  constructor(message: string | undefined, options: AuthErrorInit & { status: number; headers: Headers }) {
+    super(message, options);
+    this.name = "AuthChallengeError";
+    this.headers = options.headers;
   }
 }

@@ -2,6 +2,7 @@ export type { AuthenticateOptions, Authenticated, Verified, Scheme } from "./sch
 
 export {
   AuthError,
+  AuthChallengeError,
   BadRequestError,
   UnauthorizedError,
   ForbiddenError,
