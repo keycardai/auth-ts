@@ -34,9 +34,11 @@ export type CreateAuthOptions = {
    *   downstream. Right for runtimes where the middleware *is*
    *   the boundary (`Deno.serve`, Hono, H3).
    * - `true` — for deployments with an error boundary of their own:
-   *   the middleware throws instead, decorating the error's `headers`
-   *   with the challenge (the merged scheme challenges, or the
-   *   successful scheme's translation), so the boundary owns the body —
+   *   the middleware throws instead, attaching the challenge (the
+   *   merged scheme challenges, or the successful scheme's
+   *   translation) to the thrown error as a structural `headers`
+   *   record — `AuthError` itself carries no headers; an error that
+   *   already has some is passed through undecorated — so the boundary owns the body —
    *   a Problem Details document, say — while the machine-readable
    *   challenge still rides the response headers. What is thrown when no
    *   scheme succeeds: the first scheme failure on credentials that were
@@ -221,8 +223,8 @@ export function createAuth<TSubject, TContext = unknown>(
         // Propagating also keeps failures loud — a scheme silently
         // skipped is an outage whose only symptom is authentication
         // mysteriously failing. A scheme that wants to speak for its
-        // own outage throws an AuthError with a 5xx status (503 +
-        // Retry-After, say) and the boundary renders it.
+        // own outage throws an AuthError with a 5xx status (503, say)
+        // and the boundary renders it.
         throw error;
       }
 
@@ -282,23 +284,12 @@ export function createAuth<TSubject, TContext = unknown>(
             }
             // Downstream Response owner-ship: the scheme's Response
             // (if any) is used directly. Otherwise fall back to a
-            // status-only response. Either way the thrower's own
-            // headers ride it, winning a collision — in this mode the
-            // middleware is the boundary that formats the error, so
-            // the promise on `AuthError.headers` is its to keep, by
-            // the same thrower-said-something-deliberate rule as
-            // decorateWithChallenge in throw mode.
-            const response = challenge ?? new Response(null, { status: err.status });
-            if (err.headers === undefined) return response;
-            const headers = new Headers(response.headers);
-            for (const [name, value] of Object.entries(err.headers)) {
-              if (typeof value === "string") headers.set(name, value);
-            }
-            return new Response(response.body, {
-              status: response.status,
-              statusText: response.statusText,
-              headers,
-            });
+            // status-only response. The thrower's `err.headers` are
+            // deliberately NOT read here: a thrown error is a request
+            // for scheme translation, and the scheme's challenge is
+            // the wire output. A handler that wants bespoke failure
+            // output returns a Response instead of throwing.
+            return challenge ?? new Response(null, { status: err.status });
           }
           throw err;
         }
@@ -334,9 +325,9 @@ export function createAuth<TSubject, TContext = unknown>(
         decorateWithChallenge(failure, challenges);
         throw failure;
       }
-      throw new UnauthorizedError("Authentication required.", {
-        headers: mergedChallengeHeaders(challenges),
-      });
+      const required = new UnauthorizedError("Authentication required.");
+      decorateWithChallenge(required, challenges);
+      throw required;
     }
 
     // Merge scheme challenges into one response.
@@ -491,23 +482,22 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Record<string,
 }
 
 /**
- * Lift the schemes' challenges onto the error about to be rethrown, in
+ * Attach the schemes' challenges to the error about to be thrown, in
  * `throwOnFailure` mode, rendered to headers by
  * {@link mergedChallengeHeaders} (keys lowercased, content headers
- * excluded). The error's own headers win a collision: the thrower said
- * something deliberate; the challenge is decoration.
+ * excluded). `headers` is not part of `AuthError` — the class is
+ * thrower vocabulary, and this record is middleware→boundary plumbing
+ * attached structurally to the thrown error. Decoration fills a void,
+ * all or nothing: an error that already carries a `headers` property
+ * (a third-party scheme's own error shape) is passed through
+ * untouched, and the middleware never reads header contents — no
+ * merge, no collision policy, no assumptions about the shape. The
+ * ways a thrower influences the challenge are `code`, `message`, and
+ * `scope`, which the scheme's translator renders.
  */
 function decorateWithChallenge(
-  err: { headers?: Record<string, string> },
+  err: Error & { headers?: Record<string, string> },
   challenges: readonly Response[],
 ): void {
-  // Compare case-insensitively so a thrower's "WWW-Authenticate" is not
-  // shadowed by a lifted lowercase variant.
-  const existing = new Set(Object.keys(err.headers ?? {}).map((name) => name.toLowerCase()));
-  const additional: Record<string, string> = {};
-  for (const [name, value] of Object.entries(mergedChallengeHeaders(challenges))) {
-    if (existing.has(name)) continue;
-    additional[name] = value;
-  }
-  err.headers = { ...additional, ...err.headers };
+  err.headers ??= mergedChallengeHeaders(challenges);
 }

@@ -72,8 +72,7 @@ export type Scheme<TSubject, TContext = void> = {
    * must not throw or do fallible I/O — only verification of a
    * presented credential should be able to fail — and a scheme can
    * speak for its own outage by throwing an `AuthError` with a 5xx
-   * status (503 with a `Retry-After` header, say) for the boundary
-   * to render.
+   * status (503, say) for the boundary to render.
    */
   authenticate(req: Request): Promise<Authenticated<TSubject, TContext> | undefined>;
   /**

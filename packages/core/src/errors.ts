@@ -8,7 +8,6 @@
 export type AuthErrorInit = ErrorOptions & {
   code?: string;
   scope?: readonly string[];
-  headers?: Record<string, string>;
 };
 
 /**
@@ -45,8 +44,15 @@ export type AuthErrorInit = ErrorOptions & {
  *   deployment's error boundary, like any other server-side failure —
  *   a downed backing store must not be translated into a 401 that
  *   tells the client its credentials are bad. A scheme speaks for its
- *   own outage by throwing an `AuthError` with a 5xx status (503 with
- *   a `Retry-After` header, say) for the boundary to render.
+ *   own outage by throwing an `AuthError` with a 5xx status (503,
+ *   say) for the boundary to render.
+ *
+ * `AuthError` deliberately carries no `headers`: the class is thrower
+ * vocabulary (`status`, `code`, `scope`, `message`), and the scheme's
+ * `challenge()` is what renders it onto the wire. In `throwOnFailure`
+ * mode the middleware attaches the rendered challenge to the error it
+ * throws as a structural `headers` record — plumbing for the
+ * deployment's boundary, not part of this class's contract.
  *
  * Prefer the named subclasses ({@link BadRequestError},
  * {@link UnauthorizedError}, {@link ForbiddenError}) for the common
@@ -72,13 +78,6 @@ export class AuthError extends Error {
    * answers with a 401 challenge.
    */
   readonly scope?: readonly string[];
-  /**
-   * Response headers the error obliges — a `Retry-After`, or the challenge
-   * headers the middleware lifts from a scheme's `challenge()` when it
-   * rethrows in `throwOnFailure` mode. Applied to the response by
-   * whatever boundary formats the error.
-   */
-  headers?: Record<string, string>;
 
   constructor(message: string | undefined, options: AuthErrorInit & { status: number }) {
     super(message, options);
@@ -86,7 +85,6 @@ export class AuthError extends Error {
     this.status = options.status;
     if (options.code !== undefined) this.code = options.code;
     if (options.scope !== undefined) this.scope = options.scope;
-    if (options.headers !== undefined) this.headers = options.headers;
   }
 }
 
