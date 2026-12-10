@@ -487,6 +487,15 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Headers {
  * merge, no collision policy, no assumptions about the shape. The
  * ways a thrower influences the challenge are `code`, `message`, and
  * `scope`, which the scheme's translator renders.
+ *
+ * Decoration mutates the error — the "rethrown as itself" contract
+ * means there is no wrapper to hang the challenge on. Thrown auth
+ * errors must therefore be per-request objects: a module-level
+ * constant reused across requests keeps its first decoration (later
+ * requests' challenges are skipped — the void is already filled), and
+ * a frozen error turns the assignment into a TypeError. Shared or
+ * frozen error instances are unsupported throw-mode inputs by design;
+ * errors are cheap, and a shared one already lies about its stack.
  */
 function decorateWithChallenge(
   err: Error & { headers?: Headers },
