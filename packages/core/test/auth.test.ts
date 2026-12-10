@@ -451,6 +451,44 @@ describe("createAuth — AuthError from downstream", () => {
     });
     await expect(handler(req())).rejects.toThrow("unrelated crash");
   });
+
+  it("applies the thrower's own headers alongside the scheme's challenge", async () => {
+    // In respond mode the middleware is the boundary that formats the
+    // error, so the promise on `AuthError.headers` is its to keep.
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([bearerLike("api")], async () => {
+      throw new ForbiddenError("slow down", { headers: { "Retry-After": "120" } });
+    });
+    const res = await handler(req());
+    expect(res.status).toBe(403);
+    expect(res.headers.get("Retry-After")).toBe("120");
+    expect(res.headers.get("WWW-Authenticate")).toContain('Bearer realm="api"');
+  });
+
+  it("lets the thrower's headers win a collision with the challenge", async () => {
+    // Same thrower-said-something-deliberate rule as throw mode.
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([bearerLike("api")], async () => {
+      throw new UnauthorizedError("expired", {
+        headers: { "WWW-Authenticate": "Custom deliberate" },
+      });
+    });
+    const res = await handler(req());
+    expect(res.headers.get("WWW-Authenticate")).toBe("Custom deliberate");
+  });
+
+  it("applies the thrower's headers to the status-only fallback", async () => {
+    const bareSuccess: Scheme<User, unknown> = {
+      authenticate: async () => ({ subject: alice }),
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([bareSuccess], async () => {
+      throw new ForbiddenError("slow down", { headers: { "Retry-After": "120" } });
+    });
+    const res = await handler(req());
+    expect(res.status).toBe(403);
+    expect(res.headers.get("Retry-After")).toBe("120");
+  });
 });
 
 describe("createAuth — ALS context", () => {
@@ -802,6 +840,30 @@ describe("createAuth — throwOnFailure, AuthError from downstream", () => {
 
     expect(err).toBe(thrown);
     expect(err.headers).toBeUndefined();
+  });
+
+  it("returns a redirect challenge as a Response instead of throwing", async () => {
+    // A redirect is an answer, not an error — the same carve-out as the
+    // no-scheme-succeeded path. Throwing would strand the bounce (and
+    // any state the scheme persisted for it) as a Location header on a
+    // 4xx, which no client follows.
+    const redirecting: Scheme<User, unknown> = {
+      authenticate: async () => ({ subject: alice }),
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/step-up" },
+        }),
+    };
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate([redirecting], async () => {
+      throw new ForbiddenError("step-up required");
+    });
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://idp.example/step-up");
   });
 });
 

@@ -92,9 +92,10 @@ export type Scheme<TSubject, TContext = void> = {
    * PKCE verifier, nonce, or request ID before emitting the redirect
    * — so returning a `Promise<Response>` is a first-class case.
    *
-   * Use the exported `challengeResponse(challenges, init?)` helper for
-   * the common HTTP-standard case (401 with a `WWW-Authenticate`
-   * challenge). Construct a `Response` directly for anything else —
+   * Use `@keycardai/http-auth`'s `challengeResponse(challenges, init?)`
+   * helper for the common HTTP-standard case (401 with a
+   * `WWW-Authenticate` challenge); this package deliberately does not
+   * know the wire syntax. Construct a `Response` directly for anything else —
    * redirect-based schemes (OAuth, session), JSON error bodies, etc.
    * Return `undefined` to abstain from contributing.
    *
