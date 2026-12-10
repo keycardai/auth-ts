@@ -1,0 +1,36 @@
+packages/core/test/auth.test.ts
+  s_0a7a3b4a132b67::t_c4a7bdfa642db5 730
+  s_0a7a3b4a132b67::t_bb44af17d42dd2 663
+  s_0a7a3b4a132b67::t_1ed63cc0053357 631
+  s_0a7a3b4a132b67::t_305b3b28bac77d 679
+  s_0a7a3b4a132b67::t_c1f1803bbefe69 698
+  s_0a7a3b4a132b67::t_66c2c07ca6e386 716-718
+packages/core/test/errors.test.ts
+  s_0a7a3b4a132b67::t_644e422a2b875f 2-3
+packages/core/src/auth.ts
+  s_0a7a3b4a132b67::t_383c96730cd35b 163,168
+  s_0a7a3b4a132b67::t_e5be281bdc535f 40
+  s_0a7a3b4a132b67::t_b3af2a4d53e4b2 184,190
+  s_0a7a3b4a132b67::t_62f0fc80be72dc 147
+  s_0a7a3b4a132b67::t_555b09c5474709 196
+  s_0a7a3b4a132b67::t_e4074076fa7fc6 278,282-284
+packages/core/src/errors.ts
+  s_0a7a3b4a132b67::t_5bd71c4bb8fc7a 72
+  s_0a7a3b4a132b67::t_ddbdb5e5df0d06 148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3c79adc816434b7943de183400a45cf749c2471c",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
