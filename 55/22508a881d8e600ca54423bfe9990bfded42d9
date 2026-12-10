@@ -1,0 +1,19 @@
+packages/core/README.md
+  s_0a7a3b4a132b67::t_affcb519b05194 14-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5522508a881d8e600ca54423bfe9990bfded42d9",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "unknown"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
