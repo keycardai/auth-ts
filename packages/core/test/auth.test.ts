@@ -676,7 +676,7 @@ describe("createAuth — downstream brand requirement", () => {
       readonly status = 403;
       readonly scope = ["admin"];
     }
-    Object.defineProperty(ThirdPartyAuthError.prototype, Symbol.for("keycardai.auth-error"), {
+    Object.defineProperty(ThirdPartyAuthError.prototype, Symbol.for("keycard.auth.error"), {
       value: true,
     });
     const auth = createAuth<User>();
@@ -699,7 +699,7 @@ describe("createAuth — downstream brand requirement", () => {
     const foreign = Object.assign(new Error("expired"), {
       status: 401,
       code: "invalid_token",
-      [Symbol.for("keycardai.auth-error")]: true,
+      [Symbol.for("keycard.auth.error")]: true,
     });
     const auth = createAuth<User>();
     const handler = auth.authenticate([bearerLike("api")], async () => {

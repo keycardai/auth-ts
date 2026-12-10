@@ -102,10 +102,10 @@ export class AuthError extends Error {
  *
  * ```ts
  * Object.defineProperty(MyError.prototype,
- *   Symbol.for("keycardai.auth-error"), { value: true });
+ *   Symbol.for("keycard.auth.error"), { value: true });
  * ```
  */
-const kAuthError = Symbol.for("keycardai.auth-error");
+const kAuthError = Symbol.for("keycard.auth.error");
 Object.defineProperty(AuthError.prototype, kAuthError, { value: true });
 
 /**
