@@ -99,17 +99,18 @@ export class AuthError extends Error {
  * constructed by third-party schemes that don't subclass `AuthError`.
  *
  * The range is the caller's statement of which statuses it is prepared
- * to treat as authentication semantics: the middleware accepts any
- * client error (400–499, the default) from a scheme, whose errors are
- * auth errors by provenance, but only 401–403 from a downstream
- * handler — the statuses whose meaning belongs to authentication and
- * authorization — so a deployment's other status-bearing domain errors
- * propagate to its own boundary untouched.
+ * to treat as authentication semantics. The default, 401–403, is the
+ * range whose meaning belongs to authentication and authorization —
+ * right for deployment and adapter error boundaries, where a domain
+ * error that happens to carry a `status` (an `http-errors` 404, say)
+ * must propagate untouched. The middleware alone widens to 400–499,
+ * explicitly, for errors thrown by schemes: a scheme's errors are auth
+ * errors by provenance, whatever their status.
  *
  * Prefer this over `err instanceof AuthError` at boundaries where
  * errors may cross a package or realm.
  */
-export function isAuthError(err: unknown, min = 400, max = 499): err is AuthError {
+export function isAuthError(err: unknown, min = 401, max = 403): err is AuthError {
   if (typeof err !== "object" || err === null) return false;
   const status = (err as { status?: unknown }).status;
   return typeof status === "number" && status >= min && status <= max;

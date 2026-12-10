@@ -264,6 +264,33 @@ describe("express adapter — error handler passthrough", () => {
       expect(await res.text()).toBe("caught: handler crashed");
     });
   });
+
+  it("lets a domain error carrying a non-auth status flow past untouched", async () => {
+    // The http-errors idiom: a plain Error with a numeric `status`.
+    // Only 401–403 belong to authentication; a 404 is the app's to
+    // render, not ours to translate into a challenge.
+    const auth = createAuth<User>();
+    const bound = bind(auth, [schemeThatSucceeds()]);
+    const app = express();
+    app.use(authenticate(bound));
+    app.get("/missing", () => {
+      throw Object.assign(new Error("no such widget"), { status: 404 });
+    });
+    app.use(authErrorHandler(bound));
+    app.use(
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      (err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+        res.status(404).type("text/plain").send(`caught: ${err.message}`);
+      },
+    );
+
+    await withServer(app, async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/missing`);
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe("caught: no such widget");
+      expect(res.headers.get("WWW-Authenticate")).toBeNull();
+    });
+  });
 });
 
 describe("express adapter — augmented createAuth", () => {
