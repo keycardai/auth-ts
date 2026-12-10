@@ -252,7 +252,7 @@ export function createAuth<TSubject, TContext = unknown>(
               // The boundary owns the body; the scheme's translation
               // rides the error as headers.
               if (challenge) {
-                decorateWithChallenge(err, mergedChallengeHeaders([challenge]));
+                decorateWithChallenge(err, [challenge]);
               }
               throw err;
             }
@@ -282,7 +282,7 @@ export function createAuth<TSubject, TContext = unknown>(
       // name it; the generic "authentication required" is only for
       // requests that presented nothing any scheme examined.
       if (failure) {
-        decorateWithChallenge(failure, mergedChallengeHeaders(challenges));
+        decorateWithChallenge(failure, challenges);
         throw failure;
       }
       throw new UnauthorizedError("Authentication required.", {
@@ -449,21 +449,21 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Record<string,
 }
 
 /**
- * Lift challenge headers onto the error about to be rethrown, in
- * `throwOnFailure` mode. The error's own headers win a collision: the
- * thrower said something deliberate; the challenge is decoration. The
- * challenge record comes from {@link mergedChallengeHeaders}, so its keys
- * are lowercased and content headers are already excluded.
+ * Lift the schemes' challenges onto the error about to be rethrown, in
+ * `throwOnFailure` mode, rendered to headers by
+ * {@link mergedChallengeHeaders} (keys lowercased, content headers
+ * excluded). The error's own headers win a collision: the thrower said
+ * something deliberate; the challenge is decoration.
  */
 function decorateWithChallenge(
   err: { headers?: Record<string, string> },
-  challenge: Record<string, string>,
+  challenges: readonly Response[],
 ): void {
   // Compare case-insensitively so a thrower's "WWW-Authenticate" is not
   // shadowed by a lifted lowercase variant.
   const deliberate = new Set(Object.keys(err.headers ?? {}).map((name) => name.toLowerCase()));
   const lifted: Record<string, string> = {};
-  for (const [name, value] of Object.entries(challenge)) {
+  for (const [name, value] of Object.entries(mergedChallengeHeaders(challenges))) {
     if (deliberate.has(name)) continue;
     lifted[name] = value;
   }
