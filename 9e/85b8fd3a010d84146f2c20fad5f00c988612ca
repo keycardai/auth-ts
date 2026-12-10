@@ -1,0 +1,21 @@
+packages/core/src/errors.ts
+  s_0a7a3b4a132b67::t_559cc2e18c9745 102-108,113
+frameworks/express/test/express.test.ts
+  s_0a7a3b4a132b67::t_426429a5668d98 267-293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9e85b8fd3a010d84146f2c20fad5f00c988612ca",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
