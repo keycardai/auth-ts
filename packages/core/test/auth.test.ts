@@ -48,10 +48,11 @@ function schemeThatThrows(error: unknown): Scheme<User, unknown> {
 
 /**
  * What throwOnFailure mode actually throws: the error, with the
- * middleware's challenge attached as a structural `headers` record —
- * not part of AuthError itself, which is thrower vocabulary only.
+ * middleware's challenge attached as a structural `headers` property
+ * (a WHATWG Headers) — not part of AuthError itself, which is thrower
+ * vocabulary only.
  */
-type ThrownFailure = AuthError & { headers?: Record<string, string> };
+type ThrownFailure = AuthError & { headers?: Headers };
 
 function bearerLike(realm: string): Scheme<User, unknown> {
   return {
@@ -734,7 +735,7 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     expect(err).toBeInstanceOf(UnauthorizedError);
     expect(err.status).toBe(401);
-    expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r"');
+    expect(err.headers?.get("www-authenticate")).toBe('Basic realm="r"');
   });
 
   it("merges every scheme's challenge onto the thrown error", async () => {
@@ -748,7 +749,7 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     // The same header set respond mode would emit: first challenge's
     // headers, later challenges' headers appended.
-    expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r", Bearer realm="r"');
+    expect(err.headers?.get("www-authenticate")).toBe('Basic realm="r", Bearer realm="r"');
   });
 
   it("excludes content headers — the boundary authors the body", async () => {
@@ -768,8 +769,8 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     const err = await caught(handler(req()));
 
-    expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r"');
-    expect(err.headers?.["content-type"]).toBeUndefined();
+    expect(err.headers?.get("www-authenticate")).toBe('Basic realm="r"');
+    expect(err.headers?.get("content-type")).toBeNull();
   });
 
   it("still returns a redirect challenge as a Response", async () => {
@@ -813,7 +814,7 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
     const err = await caught(handler(req()));
 
     expect(err).toBeInstanceOf(BadRequestError);
-    expect(err.headers?.["signature-error"]).toBe("error=invalid_signature");
+    expect(err.headers?.get("signature-error")).toBe("error=invalid_signature");
   });
 
   it("throws a bare 401 when no scheme contributes", async () => {
@@ -824,7 +825,34 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
     const err = await caught(handler(req()));
 
     expect(err).toBeInstanceOf(UnauthorizedError);
-    expect(err.headers).toEqual({});
+    expect([...(err.headers ?? [])]).toEqual([]);
+  });
+
+  it("keeps Set-Cookie a list on the thrown error", async () => {
+    // Set-Cookie cannot be comma-joined — a comma is legal inside a
+    // single cookie's value (Expires dates) — which is why the thrown
+    // channel is a Headers, read back with getSetCookie(), rather than
+    // a string record.
+    const cookieScheme = (cookie: string): Scheme<User, unknown> => ({
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 401,
+          headers: { "Set-Cookie": cookie, "WWW-Authenticate": 'Cookie realm="r"' },
+        }),
+    });
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate(
+      [cookieScheme("session=; Max-Age=0; Path=/"), cookieScheme("csrf=abc; Path=/")],
+      async () => new Response("never"),
+    );
+
+    const err = await caught(handler(req()));
+
+    expect(err.headers?.getSetCookie()).toEqual([
+      "session=; Max-Age=0; Path=/",
+      "csrf=abc; Path=/",
+    ]);
   });
 
   it("rethrows a scheme's own failure on presented credentials", async () => {
@@ -859,19 +887,17 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
     const err = await caught(handler(req()));
 
     expect(err.message).toBe("Token expired.");
-    expect(err.headers?.["www-authenticate"]).toBe('Bearer error="invalid_token", Basic realm="r"');
+    expect(err.headers?.get("www-authenticate")).toBe('Bearer error="invalid_token", Basic realm="r"');
   });
 
   it("passes a failure that already carries headers through undecorated", async () => {
     // A third-party scheme's error shape (h3-style HTTPError, say) may
     // carry its own headers property. Decoration fills a void, all or
     // nothing — the middleware never reads or merges its contents.
+    const own = new Headers({ "WWW-Authenticate": "Deliberate" });
     const refusing: Scheme<User, unknown> = {
       authenticate: async () => {
-        throw Object.assign(new Error("No."), {
-          status: 401,
-          headers: { "WWW-Authenticate": "Deliberate" },
-        });
+        throw Object.assign(new Error("No."), { status: 401, headers: own });
       },
       challenge: () => authChallenge("Lifted"),
     };
@@ -880,8 +906,9 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     const err = await caught(handler(req()));
 
-    expect(err.headers?.["WWW-Authenticate"]).toBe("Deliberate");
-    expect(err.headers?.["www-authenticate"]).toBeUndefined();
+    // The very same object, untouched — not merged, not replaced.
+    expect(err.headers).toBe(own);
+    expect(err.headers?.get("WWW-Authenticate")).toBe("Deliberate");
   });
 
   it("prefers the first failure in scheme order", async () => {
@@ -937,7 +964,7 @@ describe("createAuth — throwOnFailure, AuthError from downstream", () => {
     expect(err).toBe(thrown);
     expect(err.status).toBe(403);
     // Lifted keys arrive lowercased — Headers iteration's casing.
-    expect(err.headers?.["www-authenticate"]).toBe(
+    expect(err.headers?.get("www-authenticate")).toBe(
       'Bearer realm="r", error="insufficient_scope", scope="admin"',
     );
   });
@@ -948,8 +975,9 @@ describe("createAuth — throwOnFailure, AuthError from downstream", () => {
     // upstream) opts out of decoration — the middleware never reads or
     // merges its contents.
     const auth = createAuth<User>({ throwOnFailure: true });
+    const own = new Headers({ "WWW-Authenticate": "Custom deliberate" });
     const thrown = Object.assign(new UnauthorizedError("expired", { code: "invalid_token" }), {
-      headers: { "WWW-Authenticate": "Custom deliberate" },
+      headers: own,
     });
     const handler = auth.authenticate([bearerLike("r")], async () => {
       throw thrown;
@@ -957,7 +985,8 @@ describe("createAuth — throwOnFailure, AuthError from downstream", () => {
 
     const err = await caught(handler(req()));
 
-    expect(err.headers).toEqual({ "WWW-Authenticate": "Custom deliberate" });
+    expect(err.headers).toBe(own);
+    expect(err.headers?.get("WWW-Authenticate")).toBe("Custom deliberate");
   });
 
   it("rethrows undecorated when the scheme abstains from a challenge", async () => {

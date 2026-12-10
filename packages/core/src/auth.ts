@@ -37,7 +37,7 @@ export type CreateAuthOptions = {
    *   the middleware throws instead, attaching the challenge (the
    *   merged scheme challenges, or the successful scheme's
    *   translation) to the thrown error as a structural `headers`
-   *   record — `AuthError` itself carries no headers; an error that
+   *   property, a WHATWG `Headers` — `AuthError` itself carries no headers; an error that
    *   already has some is passed through undecorated — so the boundary owns the body —
    *   a Problem Details document, say — while the machine-readable
    *   challenge still rides the response headers. What is thrown when no
@@ -453,29 +453,20 @@ function isContentHeader(name: string): boolean {
 
 /**
  * The challenge a thrown failure carries in `throwOnFailure` mode — the
- * same header set {@link aggregateFailureResponse} would emit: the first
- * challenge's headers, then every later challenge's headers appended
- * (content headers excluded throughout — no body travels with a thrown
- * error). Keys are lowercased so appending merges rather than duplicating
- * under case variants.
+ * same header set {@link aggregateFailureResponse} would emit, merged
+ * with the same idiom: `Headers.append`, which comma-joins list-valued
+ * fields and keeps `Set-Cookie` a true list (read it back with
+ * `getSetCookie()`; a record channel would corrupt it, commas being
+ * legal inside a cookie's own value). Content headers are excluded —
+ * no body travels with a thrown error. Case-insensitivity comes with
+ * the type.
  */
-function mergedChallengeHeaders(challenges: readonly Response[]): Record<string, string> {
-  const headers: Record<string, string> = {};
-  const append = (name: string, value: string) => {
-    const key = name.toLowerCase();
-    headers[key] = headers[key] ? `${headers[key]}, ${value}` : value;
-  };
-  const first = challenges[0];
-  if (first) {
-    for (const [name, value] of first.headers) {
+function mergedChallengeHeaders(challenges: readonly Response[]): Headers {
+  const headers = new Headers();
+  for (const challenge of challenges) {
+    for (const [name, value] of challenge.headers) {
       if (isContentHeader(name)) continue;
-      append(name, value);
-    }
-  }
-  for (let i = 1; i < challenges.length; i++) {
-    for (const [name, value] of challenges[i]!.headers) {
-      if (isContentHeader(name)) continue;
-      append(name, value);
+      headers.append(name, value);
     }
   }
   return headers;
@@ -483,11 +474,13 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Record<string,
 
 /**
  * Attach the schemes' challenges to the error about to be thrown, in
- * `throwOnFailure` mode, rendered to headers by
- * {@link mergedChallengeHeaders} (keys lowercased, content headers
- * excluded). `headers` is not part of `AuthError` — the class is
- * thrower vocabulary, and this record is middleware→boundary plumbing
- * attached structurally to the thrown error. Decoration fills a void,
+ * `throwOnFailure` mode, rendered by {@link mergedChallengeHeaders}
+ * into a WHATWG `Headers` (content headers excluded; `Set-Cookie`
+ * preserved as a list). `headers` is not part of `AuthError` — the
+ * class is thrower vocabulary, and this object is middleware→boundary
+ * plumbing attached structurally to the thrown error; a boundary can
+ * hand it straight to `new Response(body, { status, headers })`.
+ * Decoration fills a void,
  * all or nothing: an error that already carries a `headers` property
  * (a third-party scheme's own error shape) is passed through
  * untouched, and the middleware never reads header contents — no
@@ -496,7 +489,7 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Record<string,
  * `scope`, which the scheme's translator renders.
  */
 function decorateWithChallenge(
-  err: Error & { headers?: Record<string, string> },
+  err: Error & { headers?: Headers },
   challenges: readonly Response[],
 ): void {
   err.headers ??= mergedChallengeHeaders(challenges);
