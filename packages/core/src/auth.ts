@@ -355,9 +355,23 @@ export function createAuth<TSubject, TContext = unknown>(
  *   with 400 (the HTTP Signature Keys spec's default) still aggregates
  *   and, in throw mode, still throws. Caller controls precedence by
  *   listing preferred schemes first.
- * - **Otherwise** — merge each scheme's challenge headers (see
- *   {@link MERGEABLE_CHALLENGE_HEADERS}), keeping the first response's
- *   status/statusText/body and other headers.
+ * - **Otherwise** — the first response's status/statusText/body and
+ *   headers carry, and every later response contributes *all* of its
+ *   headers, appending when a name is already present. Content headers
+ *   are the one exception: a later response's body is discarded, so
+ *   the fields describing it would lie.
+ *
+ * Append-on-collision keeps the core scheme-neutral — no registry of
+ * scheme-specific challenge fields to fall out of date, and a
+ * third-party scheme's headers survive without core knowing them.
+ * It is also right where it matters: a header DISJOINT across schemes
+ * carries through untouched, and a header two schemes share is, in
+ * practice, a list-valued challenge vocabulary — `WWW-Authenticate`'s
+ * `#challenge` production, which is the original reason the merge
+ * exists (`[basic(), bearer()]` must offer both challenges, not just
+ * the first). Two schemes colliding on a singleton field would
+ * produce an invalid comma-join, but that is the schemes' shared
+ * vocabulary to reconcile, not this aggregator's to adjudicate.
  *
  * The first-response-wins-for-body rule matters for schemes that
  * include a body on their 401 (e.g. a JSON error object). Only one
@@ -373,15 +387,17 @@ function aggregateFailureResponse(challenges: readonly Response[]): Response {
   // Fast path for a single challenge: return it directly.
   const first = challenges[0]!;
   if (challenges.length === 1) return first;
-  // Merge headers. Start from the first response's headers, then append
-  // every subsequent response's challenge headers; the first response's
-  // status carries — schemes profiled to different failure statuses are
-  // reconciled by caller order.
+  // Merge headers. Start from the first response's headers, then carry
+  // every subsequent response's headers (content headers excepted —
+  // those bodies are discarded); `Headers.append` comma-joins a name
+  // already present. The first response's status carries — schemes
+  // profiled to different failure statuses are reconciled by caller
+  // order.
   const headers = new Headers(first.headers);
   for (let i = 1; i < challenges.length; i++) {
-    for (const name of MERGEABLE_CHALLENGE_HEADERS) {
-      const value = challenges[i]!.headers.get(name);
-      if (value) headers.append(name, value);
+    for (const [name, value] of challenges[i]!.headers) {
+      if (isContentHeader(name)) continue;
+      headers.append(name, value);
     }
   }
   return new Response(first.body, {
@@ -391,44 +407,10 @@ function aggregateFailureResponse(challenges: readonly Response[]): Response {
   });
 }
 
-/**
- * Response headers carried across from every 401 challenge when
- * several schemes fail, rather than only from the first.
- *
- * Merging is opt-in by name because it is only correct for fields
- * that are lists: appending produces a comma-joined value, which is
- * meaningful for a `#challenge` production and nonsense for a
- * singleton field like `Content-Type`. Everything not named here comes
- * from the first challenge alone.
- *
- * - `WWW-Authenticate` — RFC 7235 §4.1's `#challenge` list. This is
- *   the original reason the merge exists: `[basic(), bearer()]` must
- *   offer both challenges, not just the first.
- * - `AAuth-Requirement` — AAuth's own challenge field. AAuth never
- *   conveys requirements via `WWW-Authenticate`, and the specification
- *   states the two are independent fields that a response MAY carry
- *   together, so an AAuth scheme composed with Bearer has to
- *   contribute alongside it rather than instead of it.
- * - `Signature-Error`, `Accept-Signature-Scheme`, `Accept-Signature-Alg`
- *   — the HTTP Message Signature companions to that challenge. They
- *   say what went wrong and what would work instead, and are useless
- *   if dropped because the signature scheme happened to be listed
- *   second.
- *
- * A scheme emitting a header not on this list still has it honored
- * when it is the only contributor, or the first.
- */
-const MERGEABLE_CHALLENGE_HEADERS = [
-  "WWW-Authenticate",
-  "AAuth-Requirement",
-  "Signature-Error",
-  "Accept-Signature-Scheme",
-  "Accept-Signature-Alg",
-] as const;
-
-/** Headers that describe a body. Excluded when a challenge is lifted onto a
- * thrown error: the body they described is discarded, and the boundary that
- * formats the error authors its own. */
+/** Headers that describe a body. Excluded whenever a challenge's headers
+ * travel without that body: a later challenge merged into the aggregate
+ * (first body wins), or a challenge lifted onto a thrown error, where the
+ * boundary that formats the error authors its own. */
 function isContentHeader(name: string): boolean {
   const lower = name.toLowerCase();
   return lower === "content-type" || lower === "content-length";
@@ -437,9 +419,10 @@ function isContentHeader(name: string): boolean {
 /**
  * The challenge a thrown failure carries in `challenges: "throw"` mode — the
  * same header set {@link aggregateFailureResponse} would emit: the first
- * challenge's headers, then every later challenge's mergeable
- * challenge headers appended. Keys are lowercased so appending merges rather
- * than duplicating under case variants.
+ * challenge's headers, then every later challenge's headers appended
+ * (content headers excluded throughout — no body travels with a thrown
+ * error). Keys are lowercased so appending merges rather than duplicating
+ * under case variants.
  */
 function mergedChallengeHeaders(challenges: readonly Response[]): Record<string, string> {
   const headers: Record<string, string> = {};
@@ -455,9 +438,9 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Record<string,
     }
   }
   for (let i = 1; i < challenges.length; i++) {
-    for (const name of MERGEABLE_CHALLENGE_HEADERS) {
-      const value = challenges[i]!.headers.get(name);
-      if (value) append(name, value);
+    for (const [name, value] of challenges[i]!.headers) {
+      if (isContentHeader(name)) continue;
+      append(name, value);
     }
   }
   return headers;

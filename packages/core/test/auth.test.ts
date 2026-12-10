@@ -580,7 +580,7 @@ describe("createAuth — challenges: 'throw' mode, authentication failures", () 
     const err = await caught(handler(req()));
 
     // The same header set respond mode would emit: first challenge's
-    // headers, later challenges' mergeable challenge headers appended.
+    // headers, later challenges' headers appended.
     expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r", Bearer realm="r"');
   });
 

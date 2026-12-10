@@ -33,8 +33,8 @@ import type { SignatureErrorShape } from "./errors.js";
  * mechanism (its HTTPSig presentation profile is where the component
  * requirements come from), and a companion proof mechanism (DPoP, say)
  * composes alongside as a second scheme — auth-core aggregates their
- * challenges, and its mergeable-header set already carries `Signature-Error`
- * and the `Accept-Signature-*` fields.
+ * challenges, carrying `Signature-Error` and the `Accept-Signature-*`
+ * fields across the merge like any other challenge header.
  *
  * This package's second scheme, when it arrives, is the `HTTPSig`
  * authorization scheme of draft-richer-oauth-signature: an access token in
