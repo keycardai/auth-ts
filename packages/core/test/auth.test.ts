@@ -1,0 +1,862 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAuth } from "../src/auth.js";
+import { AuthError, BadRequestError, ForbiddenError, UnauthorizedError } from "../src/errors.js";
+import type { Scheme, Authenticated } from "../src/scheme.js";
+
+type User = { id: string; name: string };
+const alice: User = { id: "a1", name: "Alice" };
+
+// Core's own tests avoid depending on @keycardai/http-auth (that would
+// make the runtime graph http-auth → auth *and* the test graph
+// auth-tests → http-auth). We build the WWW-Authenticate challenges
+// manually here — the values are trivial enough that we don't need
+// the composer's quoting logic.
+function authChallenge(wwwAuthenticate: string, init?: ResponseInit): Response {
+  return new Response(null, {
+    status: 401,
+    ...init,
+    headers: {
+      ...(init?.headers ?? {}),
+      "WWW-Authenticate": wwwAuthenticate,
+    },
+  });
+}
+
+function schemeThatSucceeds(subject: User = alice, context?: unknown): Scheme<User, unknown> {
+  return {
+    authenticate: async (): Promise<Authenticated<User, unknown>> =>
+      context === undefined ? { subject } : { subject, context },
+  };
+}
+
+function schemeThatFails(wwwAuthenticate: string): Scheme<User, unknown> {
+  // Fast-path: return undefined (no credentials attempted) and let
+  // challenge() supply the Response the test expects on the aggregate.
+  return {
+    authenticate: async () => undefined,
+    challenge: () => authChallenge(wwwAuthenticate),
+  };
+}
+
+function schemeThatThrows(error: unknown): Scheme<User, unknown> {
+  return {
+    authenticate: async () => {
+      throw error;
+    },
+  };
+}
+
+function bearerLike(realm: string): Scheme<User, unknown> {
+  return {
+    authenticate: async () => ({ subject: alice }),
+    challenge: (err) => {
+      if (err?.status === 401) {
+        return authChallenge(`Bearer realm="${realm}", error="invalid_token"`);
+      }
+      if (err?.status === 403) {
+        const scope = (err as { scope?: string[] }).scope;
+        const scopePart = scope?.length ? `, scope="${scope.join(" ")}"` : "";
+        return authChallenge(`Bearer realm="${realm}", error="insufficient_scope"${scopePart}`, {
+          status: 403,
+        });
+      }
+      return undefined;
+    },
+  };
+}
+
+const req = () => new Request("https://example.test/resource");
+
+describe("createAuth — happy path", () => {
+  it("invokes handler when scheme succeeds and returns handler response", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [schemeThatSucceeds()],
+      async () => new Response("ok", { status: 200 }),
+    );
+    const res = await handler(req());
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("ok");
+  });
+
+  it("does not try later schemes once one succeeds", async () => {
+    const laterSpy = vi.fn(async () => undefined) as Scheme<User, unknown>["authenticate"];
+
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [schemeThatSucceeds(), { authenticate: laterSpy }],
+      async () => new Response("ok"),
+    );
+    await handler(req());
+    expect(laterSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("createAuth — 401 emission", () => {
+  it("returns 401 with WWW-Authenticate when all schemes fail", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [schemeThatFails('Bearer realm="api"'), schemeThatFails('Basic realm="admin"')],
+      async () => new Response("should not reach"),
+    );
+    const res = await handler(req());
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api", Basic realm="admin"');
+  });
+
+  it("preserves caller order in the WWW-Authenticate header", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [schemeThatFails('Basic realm="a"'), schemeThatFails('Bearer realm="b"')],
+      async () => new Response("x"),
+    );
+    const res = await handler(req());
+    expect(res.headers.get("WWW-Authenticate")).toBe('Basic realm="a", Bearer realm="b"');
+  });
+
+  it("emits a single WWW-Authenticate header, not multiple", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [schemeThatFails("Bearer"), schemeThatFails("Basic")],
+      async () => new Response("x"),
+    );
+    const res = await handler(req());
+    const collected: string[] = [];
+    res.headers.forEach((v, k) => {
+      if (k.toLowerCase() === "www-authenticate") collected.push(v);
+    });
+    expect(collected).toHaveLength(1);
+  });
+});
+
+describe("createAuth — merging non-WWW-Authenticate challenge headers", () => {
+  // A scheme whose challenge lives in its own header rather than in
+  // WWW-Authenticate. AAuth is the motivating case: it never conveys
+  // requirements via WWW-Authenticate, and its spec states that the
+  // two fields are independent and may both appear on one response.
+  function aauthLike(requirement: string): Scheme<User, unknown> {
+    return {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 401,
+          headers: {
+            "AAuth-Requirement": `requirement=${requirement}`,
+            "Signature-Error": "error=invalid_request",
+          },
+        }),
+    };
+  }
+
+  it("carries AAuth-Requirement from a scheme that is not listed first", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [schemeThatFails('Bearer realm="api"'), aauthLike("agent-token")],
+      async () => new Response("x"),
+    );
+    const res = await handler(req());
+    expect(res.status).toBe(401);
+    // Both challenges survive — neither scheme's is dropped because of
+    // where the caller listed it.
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api"');
+    expect(res.headers.get("AAuth-Requirement")).toBe("requirement=agent-token");
+    expect(res.headers.get("Signature-Error")).toBe("error=invalid_request");
+  });
+
+  it("carries WWW-Authenticate from a scheme listed after an AAuth-style one", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [aauthLike("auth-token"), schemeThatFails('Bearer realm="api"')],
+      async () => new Response("x"),
+    );
+    const res = await handler(req());
+    expect(res.headers.get("AAuth-Requirement")).toBe("requirement=auth-token");
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api"');
+  });
+
+  it("does not merge headers outside the challenge allowlist", async () => {
+    // Only list-valued challenge fields may be appended; comma-joining
+    // a singleton field like Content-Type would produce nonsense.
+    const auth = createAuth<User>();
+    const withBody = (type: string): Scheme<User, unknown> => ({
+      authenticate: async () => undefined,
+      challenge: () => new Response("{}", { status: 401, headers: { "Content-Type": type } }),
+    });
+    const handler = auth.authenticate(
+      [withBody("application/json"), withBody("application/problem+json")],
+      async () => new Response("x"),
+    );
+    const res = await handler(req());
+    expect(res.headers.get("Content-Type")).toBe("application/json");
+  });
+});
+
+describe("createAuth — error-status challenges", () => {
+  // Only a redirect opts out of the aggregate-challenge model. An
+  // error-status challenge — a scheme profiled to the HTTP Signature Keys
+  // spec's typically-400, say — is still a failure: aggregated here, thrown
+  // in throw mode (tested with that mode's suite).
+  const badRequest: Scheme<User, unknown> = {
+    authenticate: async () => undefined,
+    challenge: () =>
+      new Response(null, {
+        status: 400,
+        headers: { "Signature-Error": "error=invalid_signature" },
+      }),
+  };
+
+  it("returns a lone 400 challenge with its own status", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([badRequest], async () => new Response("ok"));
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get("Signature-Error")).toBe("error=invalid_signature");
+  });
+
+  it("merges mixed-status challenges under the first's status", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [badRequest, schemeThatFails('Bearer realm="r"')],
+      async () => new Response("ok"),
+    );
+
+    const res = await handler(req());
+
+    // The first challenge's status carries; schemes profiled to
+    // different failure statuses are reconciled by caller order. The later
+    // scheme's challenge header still rides along.
+    expect(res.status).toBe(400);
+    expect(res.headers.get("Signature-Error")).toBe("error=invalid_signature");
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="r"');
+  });
+});
+
+describe("createAuth — undefined-return fast path (no credentials)", () => {
+  it("passes undefined to scheme.challenge() for the fast-path signal", async () => {
+    let receivedErr: unknown = "not-called";
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: (err) => {
+        receivedErr = err;
+        return authChallenge('Bearer realm="api"');
+      },
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([scheme], async () => new Response("never"));
+    const res = await handler(req());
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api"');
+    // Middleware passes `undefined` directly — schemes interpret that
+    // as "no credentials attempted."
+    expect(receivedErr).toBeUndefined();
+  });
+
+  it("does not stop iteration — later schemes still run", async () => {
+    const auth = createAuth<User>();
+    const passing: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+    };
+    const handler = auth.authenticate(
+      [passing, schemeThatSucceeds()],
+      async () => new Response("ok"),
+    );
+    const res = await handler(req());
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("createAuth — unexpected scheme throw propagates", () => {
+  it("propagates instead of consulting later schemes", async () => {
+    // A server-side failure must not be papered over as a 401 — a
+    // challenge tells the client its credentials are bad, and clients
+    // act on that (purge the token, re-login) when the truth was
+    // "retry later." The deployment's error boundary reports it like
+    // any other route error.
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [schemeThatThrows(new Error("db is down")), schemeThatSucceeds()],
+      async () => new Response("never"),
+    );
+    await expect(handler(req())).rejects.toThrow("db is down");
+  });
+
+  it("propagates a 5xx AuthError so a scheme can speak for its own outage", async () => {
+    const auth = createAuth<User>();
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new AuthError(undefined, { status: 503, headers: { "retry-after": "30" } });
+      },
+    };
+    const handler = auth.authenticate(
+      [scheme, schemeThatSucceeds()],
+      async () => new Response("never"),
+    );
+    await expect(handler(req())).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe("createAuth — AuthError thrown from scheme.authenticate()", () => {
+  it("treats 4xx AuthError as a failure, not a server error", async () => {
+    const auth = createAuth<User>();
+    const scheme = bearerLike("api");
+    // Override authenticate to throw UnauthorizedError (as if verify did)
+    const throwing: Scheme<User, unknown> = {
+      ...scheme,
+      authenticate: async () => {
+        throw new UnauthorizedError();
+      },
+    };
+    const handler = auth.authenticate([throwing], async () => new Response("never"));
+    const res = await handler(req());
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api", error="invalid_token"');
+  });
+
+  it("accepts other 4xx codes (e.g. 400 BadRequest)", async () => {
+    const auth = createAuth<User>();
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new BadRequestError();
+      },
+      // no challenge translator for 400 — contributes nothing
+    };
+    const handler = auth.authenticate([scheme], async () => new Response("never"));
+    const res = await handler(req());
+    expect(res.status).toBe(401);
+  });
+
+  it("uses the successful-scheme's challenge output for the aggregate 401", async () => {
+    // 4xx from one scheme, another scheme fails via normal fail result —
+    // both contribute to the aggregate.
+    const auth = createAuth<User>();
+    const throwing: Scheme<User, unknown> = {
+      ...bearerLike("bearer-realm"),
+      authenticate: async () => {
+        throw new UnauthorizedError();
+      },
+    };
+    const handler = auth.authenticate(
+      [throwing, schemeThatFails('Basic realm="basic"')],
+      async () => new Response("never"),
+    );
+    const res = await handler(req());
+    expect(res.headers.get("WWW-Authenticate")).toBe(
+      'Bearer realm="bearer-realm", error="invalid_token", Basic realm="basic"',
+    );
+  });
+});
+
+describe("createAuth — duck-typed AuthError interop", () => {
+  it("accepts a third-party error that has status but does not extend AuthError", async () => {
+    class ThirdPartyError extends Error {
+      readonly status = 401;
+    }
+    const auth = createAuth<User>();
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new ThirdPartyError("nope");
+      },
+      challenge: (err) =>
+        err?.status === 401
+          ? authChallenge('Bearer realm="api", error="invalid_token"')
+          : undefined,
+    };
+    const handler = auth.authenticate([scheme], async () => new Response("never"));
+    const res = await handler(req());
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api", error="invalid_token"');
+  });
+
+  it("accepts a plain object thrown with a status property", async () => {
+    const auth = createAuth<User>();
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        // biome-ignore lint/suspicious/noExplicitAny: intentional
+        throw { status: 401 } as any;
+      },
+    };
+    const handler = auth.authenticate([scheme], async () => new Response("never"));
+    const res = await handler(req());
+    expect(res.status).toBe(401);
+  });
+});
+
+
+describe("createAuth — AuthError from downstream", () => {
+  it("returns 403 when downstream throws ForbiddenError", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([schemeThatSucceeds()], async () => {
+      throw new ForbiddenError();
+    });
+    const res = await handler(req());
+    expect(res.status).toBe(403);
+  });
+
+  it("uses the error's status for the response (e.g. 401)", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([schemeThatSucceeds()], async () => {
+      throw new UnauthorizedError();
+    });
+    const res = await handler(req());
+    expect(res.status).toBe(401);
+  });
+
+  it("includes WWW-Authenticate when the successful scheme translates the error", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([bearerLike("api")], async () => {
+      throw new ForbiddenError("admin/write scope required", {
+        scope: ["admin", "write"],
+      });
+    });
+    const res = await handler(req());
+    expect(res.status).toBe(403);
+    expect(res.headers.get("WWW-Authenticate")).toBe(
+      'Bearer realm="api", error="insufficient_scope", scope="admin write"',
+    );
+  });
+
+  it("omits WWW-Authenticate when the scheme returns undefined from the translator", async () => {
+    const noTranslate: Scheme<User, unknown> = {
+      authenticate: async () => ({ subject: alice }),
+      challenge: () => undefined,
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([noTranslate], async () => {
+      throw new ForbiddenError();
+    });
+    const res = await handler(req());
+    expect(res.status).toBe(403);
+    expect(res.headers.get("WWW-Authenticate")).toBe(null);
+  });
+
+  it("omits WWW-Authenticate when the scheme has no translator", async () => {
+    const bareSuccess: Scheme<User, unknown> = {
+      authenticate: async () => ({ subject: alice }),
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([bareSuccess], async () => {
+      throw new ForbiddenError();
+    });
+    const res = await handler(req());
+    expect(res.status).toBe(403);
+    expect(res.headers.get("WWW-Authenticate")).toBe(null);
+  });
+
+  it("rethrows non-AuthError from downstream handler", async () => {
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([schemeThatSucceeds()], async () => {
+      throw new Error("unrelated crash");
+    });
+    await expect(handler(req())).rejects.toThrow("unrelated crash");
+  });
+});
+
+describe("createAuth — ALS context", () => {
+  it("exposes subject, scheme, and context inside the handler", async () => {
+    const scheme = schemeThatSucceeds(alice, { scope: ["read"] });
+    const auth = createAuth<User>();
+    let observed: {
+      subject: User;
+      scheme: unknown;
+      context: unknown;
+    } | null = null;
+    const handler = auth.authenticate([scheme], async () => {
+      observed = {
+        subject: auth.subject(),
+        scheme: auth.scheme(),
+        context: auth.context(),
+      };
+      return new Response("ok");
+    });
+    await handler(req());
+    expect(observed).not.toBeNull();
+    expect(observed!.subject).toBe(alice);
+    expect(observed!.scheme).toBe(scheme);
+    expect(observed!.context).toEqual({ scope: ["read"] });
+  });
+
+  it("preserves context across await boundaries", async () => {
+    const auth = createAuth<User>();
+    let observed: User | null = null;
+    const handler = auth.authenticate([schemeThatSucceeds()], async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => setImmediate(r));
+      observed = auth.subject();
+      return new Response("ok");
+    });
+    await handler(req());
+    expect(observed).toBe(alice);
+  });
+
+  it("isolates contexts between concurrent requests", async () => {
+    const auth = createAuth<User>();
+    const bob: User = { id: "b1", name: "Bob" };
+    function schemeFor(user: User): Scheme<User, unknown> {
+      return {
+        authenticate: async () => ({ subject: user }),
+      };
+    }
+    const handlerA = auth.authenticate([schemeFor(alice)], async () => {
+      await new Promise((r) => setTimeout(r, 10));
+      return new Response(auth.subject().id);
+    });
+    const handlerB = auth.authenticate([schemeFor(bob)], async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      return new Response(auth.subject().id);
+    });
+    const [ra, rb] = await Promise.all([handlerA(req()), handlerB(req())]);
+    expect(await ra.text()).toBe("a1");
+    expect(await rb.text()).toBe("b1");
+  });
+
+  it("throws when accessors are called outside an authenticated handler", () => {
+    const auth = createAuth<User>();
+    expect(() => auth.subject()).toThrow(/no auth context/);
+    expect(() => auth.scheme()).toThrow(/no auth context/);
+    expect(() => auth.context()).toThrow(/no auth context/);
+  });
+});
+
+describe("createAuth — downstream status range", () => {
+  it("translates only 401\u2013403 from downstream; other statuses propagate", async () => {
+    // 401 and 403 are the statuses whose meaning belongs to
+    // authentication and authorization. A 400 — even a BadRequestError,
+    // which is scheme vocabulary — is not a request for translation
+    // when thrown by the deployment's own handler.
+    const auth = createAuth<User>();
+    const thrown = new BadRequestError("malformed payload");
+    const handler = auth.authenticate([bearerLike("r")], async () => {
+      throw thrown;
+    });
+
+    await expect(handler(req())).rejects.toBe(thrown);
+  });
+
+  it("lets a status-bearing domain error outside the range propagate", async () => {
+    const auth = createAuth<User>();
+    const domain = Object.assign(new Error("upstream dependency failed"), {
+      status: 502,
+    });
+    const handler = auth.authenticate([bearerLike("r")], async () => {
+      throw domain;
+    });
+
+    await expect(handler(req())).rejects.toBe(domain);
+  });
+});
+
+describe("createAuth — throwOnFailure, authentication failures", () => {
+  const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
+    promise.then(
+      () => {
+        throw new Error("expected a throw");
+      },
+      (e) => e as AuthError,
+    );
+
+  it("throws the aggregate failure for the boundary to represent", async () => {
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate(
+      [schemeThatFails('Basic realm="r"')],
+      async () => new Response("ok"),
+    );
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err.status).toBe(401);
+    expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r"');
+  });
+
+  it("merges every scheme's challenge onto the thrown error", async () => {
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate(
+      [schemeThatFails('Basic realm="r"'), schemeThatFails('Bearer realm="r"')],
+      async () => new Response("ok"),
+    );
+
+    const err = await caught(handler(req()));
+
+    // The same header set respond mode would emit: first challenge's
+    // headers, later challenges' headers appended.
+    expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r", Bearer realm="r"');
+  });
+
+  it("excludes content headers — the boundary authors the body", async () => {
+    const bodied: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response("challenge body", {
+          status: 401,
+          headers: {
+            "WWW-Authenticate": 'Basic realm="r"',
+            "Content-Type": "text/plain",
+          },
+        }),
+    };
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate([bodied], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err.headers?.["www-authenticate"]).toBe('Basic realm="r"');
+    expect(err.headers?.["content-type"]).toBeUndefined();
+  });
+
+  it("still returns a redirect challenge as a Response", async () => {
+    // A redirect-based scheme's answer is not an error, and only a
+    // Response can carry it.
+    const redirecting: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/authorize" },
+        }),
+    };
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate([redirecting], async () => new Response("ok"));
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://idp.example/authorize");
+  });
+
+  it("throws rather than returning an error-status challenge", async () => {
+    // Only a redirect is an answer. A scheme profiled to 400 — the HTTP
+    // Signature Keys spec's default for signature failures — is still a
+    // failure: it throws wearing the challenge's headers, and the
+    // boundary owns the body.
+    const failing: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new BadRequestError("bad signature");
+      },
+      challenge: () =>
+        new Response(null, {
+          status: 400,
+          headers: { "Signature-Error": "error=invalid_signature" },
+        }),
+    };
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate([failing], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBeInstanceOf(BadRequestError);
+    expect(err.headers?.["signature-error"]).toBe("error=invalid_signature");
+  });
+
+  it("throws a bare 401 when no scheme contributes", async () => {
+    const silent: Scheme<User, unknown> = { authenticate: async () => undefined };
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate([silent], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err.headers).toEqual({});
+  });
+
+  it("rethrows a scheme's own failure on presented credentials", async () => {
+    // The scheme examined what the caller sent and named what was wrong;
+    // that error — not a generic "authentication required" — is what the
+    // boundary should get to represent.
+    const refused = new UnauthorizedError("The proof's signature did not verify.", {
+      code: "invalid_dpop_proof",
+    });
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate([schemeThatThrows(refused)], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBe(refused);
+    expect(err.code).toBe("invalid_dpop_proof");
+  });
+
+  it("decorates the rethrown failure with the merged challenge", async () => {
+    const refusing: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("Token expired.");
+      },
+      challenge: () => authChallenge('Bearer error="invalid_token"'),
+    };
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate(
+      [refusing, schemeThatFails('Basic realm="r"')],
+      async () => new Response("ok"),
+    );
+
+    const err = await caught(handler(req()));
+
+    expect(err.message).toBe("Token expired.");
+    expect(err.headers?.["www-authenticate"]).toBe('Bearer error="invalid_token", Basic realm="r"');
+  });
+
+  it("lets the failure's own headers win over the merged challenge", async () => {
+    const refusing: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("No.", {
+          headers: { "WWW-Authenticate": "Deliberate" },
+        });
+      },
+      challenge: () => authChallenge("Lifted"),
+    };
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate([refusing], async () => new Response("ok"));
+
+    const err = await caught(handler(req()));
+
+    expect(err.headers?.["WWW-Authenticate"]).toBe("Deliberate");
+    expect(err.headers?.["www-authenticate"]).toBeUndefined();
+  });
+
+  it("prefers the first failure in scheme order", async () => {
+    const first = new UnauthorizedError("First scheme's failure.");
+    const second = new UnauthorizedError("Second scheme's failure.");
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate(
+      [schemeThatThrows(first), schemeThatThrows(second)],
+      async () => new Response("ok"),
+    );
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBe(first);
+  });
+
+  it("does not throw a failure when a later scheme succeeds", async () => {
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate(
+      [schemeThatThrows(new UnauthorizedError("No.")), schemeThatSucceeds()],
+      async () => new Response("ok"),
+    );
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("createAuth — throwOnFailure, AuthError from downstream", () => {
+  const caught = async (promise: Promise<unknown>): Promise<AuthError> =>
+    promise.then(
+      () => {
+        throw new Error("expected a throw");
+      },
+      (e) => e as AuthError,
+    );
+
+  it("rethrows the same error decorated with the scheme's challenge", async () => {
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const thrown = new ForbiddenError("not yours", {
+      code: "insufficient_scope",
+      scope: ["admin"],
+    });
+    const handler = auth.authenticate([bearerLike("r")], async () => {
+      throw thrown;
+    });
+
+    const err = await caught(handler(req()));
+
+    // The boundary sees the thrower's status and code, with the scheme's
+    // translation riding as headers.
+    expect(err).toBe(thrown);
+    expect(err.status).toBe(403);
+    // Lifted keys arrive lowercased — Headers iteration's casing.
+    expect(err.headers?.["www-authenticate"]).toBe(
+      'Bearer realm="r", error="insufficient_scope", scope="admin"',
+    );
+  });
+
+  it("lets the thrower's own headers win a collision with the challenge", async () => {
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const thrown = new UnauthorizedError("expired", {
+      code: "invalid_token",
+      headers: { "WWW-Authenticate": "Custom deliberate" },
+    });
+    const handler = auth.authenticate([bearerLike("r")], async () => {
+      throw thrown;
+    });
+
+    const err = await caught(handler(req()));
+
+    // The thrower said something deliberate; the challenge is decoration —
+    // and no case-variant duplicate shadows it.
+    expect(err.headers).toEqual({ "WWW-Authenticate": "Custom deliberate" });
+  });
+
+  it("rethrows undecorated when the scheme abstains from a challenge", async () => {
+    const abstaining: Scheme<User, unknown> = {
+      authenticate: async () => ({ subject: alice }),
+    };
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const thrown = new ForbiddenError("not yours");
+    const handler = auth.authenticate([abstaining], async () => {
+      throw thrown;
+    });
+
+    const err = await caught(handler(req()));
+
+    expect(err).toBe(thrown);
+    expect(err.headers).toBeUndefined();
+  });
+});
+
+describe("createAuth — mount options reach challenges", () => {
+  // The mount's declared requirements are advertisement data: core
+  // threads them to challenge() on every path a challenge is built —
+  // nothing attempted, credentials refused, and a downstream
+  // AuthError — so a scheme can name them in its own vocabulary.
+  it("passes options alongside the no-credentials sentinel", async () => {
+    const seen: unknown[] = [];
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: (_err, options) => {
+        seen.push(options);
+        return undefined;
+      },
+    };
+    const auth = createAuth<User>();
+    await auth.authenticate([scheme], async () => new Response("x"), { scope: ["a"] })(req());
+    expect(seen).toEqual([{ scope: ["a"] }]);
+  });
+
+  it("passes options alongside a refused credential's error", async () => {
+    const seen: unknown[] = [];
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("expired");
+      },
+      challenge: (_err, options) => {
+        seen.push(options);
+        return undefined;
+      },
+    };
+    const auth = createAuth<User>();
+    await auth.authenticate([scheme], async () => new Response("x"), { scope: ["a"] })(req());
+    expect(seen).toEqual([{ scope: ["a"] }]);
+  });
+
+  it("passes options when translating a downstream AuthError", async () => {
+    const seen: unknown[] = [];
+    const scheme: Scheme<User, unknown> = {
+      authenticate: async () => ({ subject: alice }),
+      challenge: (_err, options) => {
+        seen.push(options);
+        return undefined;
+      },
+    };
+    const auth = createAuth<User>();
+    await auth.authenticate(
+      [scheme],
+      async () => {
+        throw new ForbiddenError("nope");
+      },
+      { scope: ["a"] },
+    )(req());
+    expect(seen).toEqual([{ scope: ["a"] }]);
+  });
+});
