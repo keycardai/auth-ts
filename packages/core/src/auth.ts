@@ -15,7 +15,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { hasErrorStatus, isAuthError, UnauthorizedError } from "./errors.js";
+import { AuthChallengeError, hasErrorStatus, isAuthError } from "./errors.js";
 import type { AuthError } from "./errors.js";
 import type { AuthenticateOptions, Scheme } from "./scheme.js";
 
@@ -34,20 +34,18 @@ export type CreateAuthOptions = {
    *   downstream. Right for runtimes where the middleware *is*
    *   the boundary (`Deno.serve`, Hono, H3).
    * - `true` — for deployments with an error boundary of their own:
-   *   the middleware throws instead, attaching the challenge (the
-   *   merged scheme challenges, or the successful scheme's
-   *   translation) to the thrown error as a structural `headers`
-   *   property, a WHATWG `Headers` — `AuthError` itself carries no headers; an error that
-   *   already has some is passed through undecorated — so the boundary owns the body —
-   *   a Problem Details document, say — while the machine-readable
-   *   challenge still rides the response headers. What is thrown when no
-   *   scheme succeeds: the first scheme failure on credentials that were
-   *   actually presented (the error the scheme threw, so the boundary
-   *   can name "token expired" rather than a generic), or — when every
-   *   scheme saw nothing attempted — a bare 401 "authentication
-   *   required." One carve-out: a non-401 scheme challenge (a
-   *   redirect-based scheme) is still returned as a Response — a
-   *   redirect is not an error.
+   *   the middleware throws an `AuthChallengeError` instead — the
+   *   challenge (the merged scheme challenges, or the successful
+   *   scheme's translation) as `headers`, the failure's own
+   *   vocabulary (`status`, `code`, `scope`, `message`) copied so the
+   *   boundary can name "token expired" rather than a generic, and
+   *   the original error chained as `cause`. The boundary owns the
+   *   body — a Problem Details document, say — while the
+   *   machine-readable challenge still rides the response headers.
+   *   When every scheme saw nothing attempted, the throw is a bare
+   *   401 "authentication required." One carve-out: a non-401 scheme
+   *   challenge (a redirect-based scheme) is still returned as a
+   *   Response — a redirect is not an error.
    */
   throwOnFailure?: boolean;
 };
@@ -145,10 +143,11 @@ export function createAuth<TSubject, TContext = unknown>(
    * - A scheme whose `authenticate()` throws an `AuthError` with a
    *   4xx status is treated as an authentication failure — the
    *   scheme is recorded with its error, and iteration continues. In
-   *   `throwOnFailure` mode the first such error is also what
-   *   gets rethrown if no scheme ultimately succeeds — a failure on
-   *   presented credentials outranks the generic "authentication
-   *   required."
+   *   `throwOnFailure` mode the first such error is also what the
+   *   thrown `AuthChallengeError` describes (vocabulary copied, the
+   *   error itself as `cause`) if no scheme ultimately succeeds — a
+   *   failure on presented credentials outranks the generic
+   *   "authentication required."
    * - Only when no scheme succeeds is each recorded scheme's
    *   `challenge(err)` asked to contribute a challenge (it may
    *   abstain by returning undefined). A successful request never
@@ -180,8 +179,9 @@ export function createAuth<TSubject, TContext = unknown>(
     // The first scheme failure on credentials that were actually presented
     // (a thrown 4xx, as opposed to the undefined "nothing attempted" fast
     // path), kept in scheme-preference order. In `throwOnFailure` mode
-    // this is what gets rethrown: the scheme that examined what the caller
-    // sent named what was wrong with it, and the boundary can say so.
+    // this is what the thrown AuthChallengeError describes: the scheme
+    // that examined what the caller sent named what was wrong with it,
+    // and the boundary can say so.
     let failure: AuthError | undefined;
 
     for (const scheme of schemes) {
@@ -277,12 +277,11 @@ export function createAuth<TSubject, TContext = unknown>(
               return challenge;
             }
             if (throwOnFailure) {
-              // The boundary owns the body; the scheme's translation
-              // rides the error as headers.
-              if (challenge) {
-                decorateWithChallenge(err, [challenge]);
-              }
-              throw err;
+              // The boundary owns the body; the middleware throws its
+              // own AuthChallengeError — the thrower's vocabulary
+              // copied, the scheme's translation as headers, and the
+              // caught error as cause.
+              throw challengeError(err, challenge ? [challenge] : []);
             }
             // Downstream Response owner-ship: the scheme's Response
             // (if any) is used directly. Otherwise fall back to a
@@ -317,19 +316,21 @@ export function createAuth<TSubject, TContext = unknown>(
     if (redirect) return redirect;
 
     if (throwOnFailure) {
-      // The deployment's boundary owns the body; the merged challenge —
-      // the same header set aggregateFailureResponse would emit — rides
-      // the thrown error. A failure on presented credentials is rethrown
-      // as itself — "token expired" is the story, and the boundary can
-      // name it; the generic "authentication required" is only for
-      // requests that presented nothing any scheme examined.
+      // The deployment's boundary owns the body; the middleware throws
+      // its own AuthChallengeError carrying the merged challenge — the
+      // same header set aggregateFailureResponse would emit. A failure
+      // on presented credentials supplies the vocabulary — "token
+      // expired" is the story, copied so the boundary can name it, with
+      // the scheme's error chained as cause; the generic
+      // "authentication required" is only for requests that presented
+      // nothing any scheme examined.
       if (failure) {
-        decorateWithChallenge(failure, challenges);
-        throw failure;
+        throw challengeError(failure, challenges);
       }
-      const required = new UnauthorizedError("Authentication required.");
-      decorateWithChallenge(required, challenges);
-      throw required;
+      throw new AuthChallengeError("Authentication required.", {
+        status: 401,
+        headers: mergedChallengeHeaders(challenges),
+      });
     }
 
     // Merge scheme challenges into one response.
@@ -475,33 +476,35 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Headers {
 }
 
 /**
- * Attach the schemes' challenges to the error about to be thrown, in
- * `throwOnFailure` mode, rendered by {@link mergedChallengeHeaders}
- * into a WHATWG `Headers` (content headers excluded; `Set-Cookie`
- * preserved as a list). `headers` is not part of `AuthError` — the
- * class is thrower vocabulary, and this object is middleware→boundary
- * plumbing attached structurally to the thrown error; a boundary can
- * hand it straight to `new Response(body, { status, headers })`.
- * Decoration fills a void,
- * all or nothing: an error that already carries a `headers` property
- * (a third-party scheme's own error shape) is passed through
- * untouched, and the middleware never reads header contents — no
- * merge, no collision policy, no assumptions about the shape. The
- * ways a thrower influences the challenge are `code`, `message`, and
- * `scope`, which the scheme's translator renders.
+ * Build the {@link AuthChallengeError} thrown in `throwOnFailure`
+ * mode: thrower vocabulary copied from the failure it describes, the
+ * schemes' merged challenge as `headers` (rendered by
+ * {@link mergedChallengeHeaders} — content headers excluded,
+ * `Set-Cookie` preserved as a list), and the original error chained
+ * as `cause`. Constructing a fresh error, rather than decorating and
+ * rethrowing the caught one, means the middleware never mutates a
+ * caller's object — shared or frozen error instances are fine — and
+ * everything it throws passes `isAuthError`, whatever class the
+ * originating scheme threw.
  *
- * Decoration mutates the error — the "rethrown as itself" contract
- * means there is no wrapper to hang the challenge on. Thrown auth
- * errors must therefore be per-request objects: a module-level
- * constant reused across requests keeps its first decoration (later
- * requests' challenges are skipped — the void is already filled), and
- * a frozen error turns the assignment into a TypeError. Shared or
- * frozen error instances are unsupported throw-mode inputs by design;
- * errors are cheap, and a shared one already lies about its stack.
+ * `code` and `scope` are read structurally and validated: the failure
+ * may be a third-party scheme's own error shape (accepted by
+ * provenance), and a differently-shaped property is someone else's
+ * field, not auth vocabulary.
  */
-function decorateWithChallenge(
-  err: Error & { headers?: Headers },
-  challenges: readonly Response[],
-): void {
-  err.headers ??= mergedChallengeHeaders(challenges);
+function challengeError(original: AuthError, challenges: readonly Response[]): AuthChallengeError {
+  const code = typeof original.code === "string" ? original.code : undefined;
+  const raw = (original as { scope?: unknown }).scope;
+  const scope =
+    Array.isArray(raw) && raw.length > 0 && raw.every((s) => typeof s === "string")
+      ? (raw as readonly string[])
+      : undefined;
+  const message = typeof original.message === "string" && original.message !== "" ? original.message : undefined;
+  return new AuthChallengeError(message, {
+    status: original.status,
+    ...(code !== undefined ? { code } : {}),
+    ...(scope !== undefined ? { scope } : {}),
+    headers: mergedChallengeHeaders(challenges),
+    cause: original,
+  });
 }
