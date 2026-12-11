@@ -15,7 +15,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { AuthChallengeError, hasErrorStatus, isAuthError } from "./errors.js";
+import { AuthChallengeError, hasClientErrorStatus, isAuthError } from "./errors.js";
 import type { AuthError } from "./errors.js";
 import type { AuthenticateOptions, Scheme } from "./scheme.js";
 
@@ -211,7 +211,7 @@ export function createAuth<TSubject, TContext = unknown>(
         // when a stronger one fails enforces sufficiency on the
         // established identity instead: `auth.scheme()` (or the
         // context's mechanism fields) names which scheme won.
-        if (hasErrorStatus(error)) {
+        if (hasClientErrorStatus(error)) {
           failure ??= error;
           attempted.push({ scheme, error });
           continue;
