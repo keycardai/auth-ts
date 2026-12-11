@@ -91,9 +91,9 @@ export type BasicOptions<TSubject, TContext = void> = {
 export function basic<TSubject, TContext = void>(
   options: BasicOptions<TSubject, TContext>,
 ): Scheme<TSubject, TContext> {
-  const baseParams: Record<string, string> = {};
-  if (options.realm) baseParams.realm = options.realm;
-  if (options.charset) baseParams.charset = options.charset;
+  const params: Record<string, string> = {};
+  if (options.realm) params.realm = options.realm;
+  if (options.charset) params.charset = options.charset;
 
   // Basic's challenge is the same for every 401 (RFC 7617 defines no
   // scheme-specific error codes): realm, optional charset, nothing
@@ -101,10 +101,10 @@ export function basic<TSubject, TContext = void>(
   // once here; the Response is constructed fresh per challenge —
   // Responses are single-use objects, and schemes should not share
   // instances across requests.
-  const params = Object.entries(baseParams)
+  const authParams = Object.entries(params)
     .map(([key, value]) => `${key}=${quoteParam(value)}`)
     .join(", ");
-  const challenge = params.length > 0 ? `Basic ${params}` : "Basic";
+  const challenge = authParams.length > 0 ? `Basic ${authParams}` : "Basic";
 
   return {
     async authenticate(req) {
