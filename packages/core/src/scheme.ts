@@ -73,6 +73,17 @@ export type Scheme<TSubject, TContext = void> = {
    * presented credential should be able to fail — and a scheme can
    * speak for its own outage by throwing an `AuthError` with a 5xx
    * status (503, say) for the boundary to render.
+   *
+   * The middleware treats any 4xx thrown here as an authentication
+   * failure by provenance — no particular class required, so a
+   * third-party scheme's own errors participate. The obligation that
+   * buys: a scheme whose verification does backend I/O (introspection,
+   * a JWKS fetch, a session store) must not let its HTTP client's
+   * errors escape. An upstream 429 or a 401 on the *server's* own
+   * backend credential carries a 4xx status without being about the
+   * caller's credentials; escaped, it becomes a challenge telling the
+   * client its valid token is bad. Catch backend trouble and translate
+   * it to the 5xx outage above.
    */
   authenticate(req: Request): Promise<Authenticated<TSubject, TContext> | undefined>;
   /**
