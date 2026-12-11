@@ -15,7 +15,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { ChallengeError, hasClientErrorStatus, isAuthError } from "./errors.js";
+import { ChallengeError, hasClientErrorStatus, isAuthError, isChallengeError } from "./errors.js";
 import type { AuthError } from "./errors.js";
 import type { AuthenticateOptions, Scheme } from "./scheme.js";
 
@@ -264,6 +264,17 @@ export function createAuth<TSubject, TContext = unknown>(
           // into the brand, is translated; everything else propagates
           // to the deployment's boundary.
           if (isAuthError(err)) {
+            // A nested mount's ChallengeError is a finished wire
+            // answer, not a request for translation — rendering this
+            // mount's challenge over it would replace the inner
+            // mount's headers with the wrong scheme's story. Pass it
+            // through: rethrown in throw mode, materialized in respond
+            // mode (only throw mode constructs these, so there is
+            // never a body to preserve).
+            if (isChallengeError(err)) {
+              if (throwOnFailure) throw err;
+              return new Response(null, { status: err.status, headers: err.headers });
+            }
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
             const challenge = await store.scheme.challenge?.(err, options);
