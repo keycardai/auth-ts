@@ -14,3 +14,11 @@ authentication establishes.
 > which is a higher-level wrapper around this package that moves authentication
 > flows from your app, API, or MCP to an identity provider (IdP), such as
 > [Keycard](https://www.keycard.ai/).
+
+## Runtime Notes
+
+The auth context accessors are backed by `AsyncLocalStorage`
+(`node:async_hooks`), available natively on Node.js, Deno, and Bun. On
+Cloudflare Workers, enable the
+[`nodejs_compat`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/asynclocalstorage/)
+(or `nodejs_als`) compatibility flag.

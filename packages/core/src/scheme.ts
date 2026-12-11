@@ -56,11 +56,10 @@ export type Scheme<TSubject, TContext = void> = {
    * Return values:
    * - `{ subject, context? }` — authentication succeeded.
    * - `undefined` — fast-path "no credentials attempted" (missing header,
-   *   wrong scheme). Equivalent to throwing
-   *   `UnauthorizedError({ code: 'no-credentials' })`, but without the
-   *   allocation and stack-unwind cost. If no scheme succeeds, the
-   *   middleware invokes `challenge(undefined)` to build the
-   *   challenge Response.
+   *   wrong scheme). Equivalent to throwing a no-credentials
+   *   `UnauthorizedError`, but without the allocation and stack-unwind
+   *   cost. If no scheme succeeds, the middleware invokes
+   *   `challenge(undefined)` to build the challenge Response.
    *
    * Throw an `AuthError` (4xx) to signal richer failure — the middleware
    * catches and continues iteration; `challenge(err)` is invoked only

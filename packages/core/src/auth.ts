@@ -137,9 +137,9 @@ export function createAuth<TSubject, TContext = unknown>(
    *   context are stashed in ALS for the downstream handler.
    * - A scheme that returns `undefined` is signaling the fast-path
    *   "no credentials attempted" (no header / wrong-scheme header).
-   *   Equivalent to a throw of `UnauthorizedError({ cause:
-   *   'no-credentials' })`, but with no allocation or stack-capture
-   *   cost. The scheme is recorded and iteration continues.
+   *   Equivalent to a throw of a no-credentials `UnauthorizedError`,
+   *   but with no allocation or stack-capture cost. The scheme is
+   *   recorded and iteration continues.
    * - A scheme whose `authenticate()` throws an `AuthError` with a
    *   4xx status is treated as an authentication failure — the
    *   scheme is recorded with its error, and iteration continues. In
@@ -356,12 +356,14 @@ export function createAuth<TSubject, TContext = unknown>(
     }
 
     // Merge scheme challenges into the single respond-mode failure
-    // Response. Zero challenges (every scheme abstained) is a default
-    // bare 401 — shouldn't happen in practice, but keeps us honest
-    // defensively. Otherwise the first challenge's status/statusText/
-    // body and headers carry — only one body can survive, and caller
-    // ordering decides which, as it does for schemes profiled to
-    // different failure statuses — and every later challenge
+    // Response. The status is the first failure's when credentials
+    // were presented — the same precedence throw mode gives it; an
+    // abstaining scheme's challenge must not relabel another scheme's
+    // 400 as its own 401 — falling back to the first challenge's
+    // status (schemes profiled to different failure statuses are
+    // reconciled by caller order), then to a bare 401. The first
+    // challenge's body and headers carry — only one body can survive,
+    // and caller ordering decides which — and every later challenge
     // contributes all of its headers except content headers (its body
     // is discarded, so the fields describing it would lie), with
     // `Headers.append` comma-joining a name already present.
@@ -377,8 +379,12 @@ export function createAuth<TSubject, TContext = unknown>(
     // colliding on a singleton field is their shared vocabulary to
     // reconcile, not this merge's to adjudicate.
     const first = challenges[0];
-    if (first === undefined) return new Response(null, { status: 401 });
-    if (challenges.length === 1) return first;
+    const status = failure?.status ?? first?.status ?? 401;
+    if (first === undefined) return new Response(null, { status });
+    if (challenges.length === 1) {
+      if (first.status === status) return first;
+      return new Response(first.body, { status, headers: first.headers });
+    }
     const headers = new Headers(first.headers);
     for (let i = 1; i < challenges.length; i++) {
       for (const [name, value] of challenges[i]!.headers) {
@@ -386,11 +392,7 @@ export function createAuth<TSubject, TContext = unknown>(
         headers.append(name, value);
       }
     }
-    return new Response(first.body, {
-      status: first.status,
-      statusText: first.statusText,
-      headers,
-    });
+    return new Response(first.body, { status, headers });
   }
 
   /**
@@ -399,7 +401,9 @@ export function createAuth<TSubject, TContext = unknown>(
    * The returned function is a WHATWG-fetch-native handler that can be
    * mounted directly on any runtime that accepts `(req) => Response`
    * (Cloudflare Workers, `Deno.serve`, `Bun.serve`, Next.js Route
-   * Handlers). Framework integrations (Hono, H3, Express) construct
+   * Handlers). One runtime caveat: the ALS accessors need
+   * `node:async_hooks`, which on Cloudflare Workers requires the
+   * `nodejs_compat` (or `nodejs_als`) compatibility flag. Framework integrations (Hono, H3, Express) construct
    * their own middleware locally by passing a per-request closure as
    * the `handler` argument — see the framework adapter packages.
    */
@@ -430,9 +434,7 @@ export function createAuth<TSubject, TContext = unknown>(
     /**
      * Returns any context surfaced by the scheme's `verify` callback
      * (e.g., granted scope for Bearer, session data for a cookie
-     * scheme). The generic `T` is a caller-declared cast — the context
-     * type is erased in the store, so callers narrow at read time.
-     * Throws outside an auth scope.
+     * scheme). Throws outside an auth scope.
      */
     context: () => getStore().context,
     /** Returns the scheme that authenticated this request. Throws outside an auth scope. */
