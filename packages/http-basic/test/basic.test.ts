@@ -1,4 +1,4 @@
-import { AuthError, ForbiddenError, UnauthorizedError } from "@keycardai/auth-core";
+import { AuthError, BadRequestError, ForbiddenError, UnauthorizedError } from "@keycardai/auth-core";
 import { describe, expect, it, vi } from "vitest";
 import { basic } from "../src/basic.js";
 
@@ -43,22 +43,26 @@ describe("basic — request parsing", () => {
     expect(result).toBeUndefined();
   });
 
-  it("throws UnauthorizedError when encoded payload is empty", async () => {
+  it("throws BadRequestError when encoded payload is empty", async () => {
     const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq("Basic ")));
-    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err).toBeInstanceOf(BadRequestError);
+    expect((err as BadRequestError).message).toBe("Missing credentials");
   });
 
-  it("throws UnauthorizedError when payload is not valid base64", async () => {
+  it("throws BadRequestError when payload is not valid base64", async () => {
     const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq("Basic !!!not-base64!!!")));
-    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err).toBeInstanceOf(BadRequestError);
   });
 
-  it("throws UnauthorizedError when decoded payload has no colon", async () => {
+  it("throws BadRequestError when decoded payload has no colon", async () => {
+    // Per RFC 7617 the credentials are base64(user-id ":" password);
+    // a payload without the mandatory separator is a malformed
+    // request, not rejected credentials.
     const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq(`Basic ${encode("nocolon")}`)));
-    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err).toBeInstanceOf(BadRequestError);
   });
 });
 

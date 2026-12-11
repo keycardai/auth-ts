@@ -10,11 +10,12 @@
  *
  * Failure paths mirror Bearer's: return `undefined` for the fast-path
  * "no credentials attempted" (missing header, wrong scheme), throw
- * `UnauthorizedError` for malformed credentials, and let verify signal
- * rejection with `null`/`undefined` or by throwing.
+ * `BadRequestError` for syntactically malformed credentials, and let
+ * verify signal rejection — `UnauthorizedError` — with
+ * `null`/`undefined` or by throwing.
  */
 
-import { UnauthorizedError } from "@keycardai/auth-core";
+import { BadRequestError, UnauthorizedError } from "@keycardai/auth-core";
 import type { Scheme, Authenticated, Verified } from "@keycardai/auth-core";
 
 /**
@@ -119,28 +120,28 @@ export function basic<TSubject, TContext = void>(
 
       const encoded = (match[1] ?? "").trim();
       if (encoded.length === 0) {
-        throw new UnauthorizedError();
+        throw new BadRequestError("Missing credentials");
       }
 
       const decoded = safeDecodeUtf8Base64(encoded);
       if (decoded === null) {
-        throw new UnauthorizedError();
+        throw new BadRequestError("Malformed credentials");
       }
 
       // Split on the first colon; per RFC 7617 the username cannot
       // contain a colon but the password may. `indexOf(':') === -1`
       // means the base64 payload didn't carry the mandatory separator.
-      const separatorIdx = decoded.indexOf(":");
-      if (separatorIdx === -1) {
-        throw new UnauthorizedError();
+      const idx = decoded.indexOf(":");
+      if (idx === -1) {
+        throw new BadRequestError("Malformed credentials");
       }
 
-      const username = decoded.slice(0, separatorIdx);
-      const password = decoded.slice(separatorIdx + 1);
+      const username = decoded.slice(0, idx);
+      const password = decoded.slice(idx + 1);
 
       const verified = await options.verify(username, password);
       if (verified == null) {
-        throw new UnauthorizedError();
+        throw new UnauthorizedError("Invalid credentials");
       }
 
       return verified;
