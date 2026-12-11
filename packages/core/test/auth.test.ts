@@ -354,6 +354,32 @@ describe("createAuth — deferred challenge rendering", () => {
     expect(order).toEqual(["first", "second"]);
     expect(res.headers.get("WWW-Authenticate")).toBe('Basic realm="a", Bearer realm="b"');
   });
+
+  it("stops rendering once a redirect challenge wins", async () => {
+    // A later scheme's challenge could never reach the wire past the
+    // redirect, so its translator's side effects must not run.
+    const later = vi.fn(() => authChallenge('Bearer realm="never"'));
+    const redirecting: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/authorize" },
+        }),
+    };
+    const abstaining: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: later,
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([redirecting, abstaining], async () => new Response("never"));
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://idp.example/authorize");
+    expect(later).not.toHaveBeenCalled();
+  });
 });
 
 describe("createAuth — unexpected scheme throw propagates", () => {

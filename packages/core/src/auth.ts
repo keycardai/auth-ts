@@ -305,19 +305,22 @@ export function createAuth<TSubject, TContext = unknown>(
     // preference order `attempted` preserved. A scheme whose translator
     // abstains contributes nothing; a translator that throws fails the
     // request, which is now honest — there is no success to protect.
+    //
+    // A redirect challenge wins entirely in either mode — a
+    // redirect-based scheme's answer is not an error, and only a
+    // Response can carry it — and the first one returns immediately:
+    // later schemes' challenges could never reach the wire, so their
+    // translators' side effects (persisting PKCE state, say) should not
+    // run. Only redirects win this way: an error-status challenge (the
+    // HTTP Signature Keys spec's 400s, say) is still a failure, thrown
+    // or aggregated like any other.
     const challenges: Response[] = [];
     for (const { scheme, error } of attempted) {
       const challenge = await scheme.challenge?.(error, options);
-      if (challenge) challenges.push(challenge);
+      if (challenge === undefined) continue;
+      if (challenge.status >= 300 && challenge.status < 400) return challenge;
+      challenges.push(challenge);
     }
-
-    // A redirect challenge wins entirely in either
-    // mode — a redirect-based scheme's answer is not an error, and only a
-    // Response can carry it. Only redirects: an error-status challenge (the
-    // HTTP Signature Keys spec's 400s, say) is still a failure, thrown or
-    // aggregated like any other.
-    const redirect = challenges.find((r) => r.status >= 300 && r.status < 400);
-    if (redirect) return redirect;
 
     if (throwOnFailure) {
       // The deployment's boundary owns the body; the middleware throws
