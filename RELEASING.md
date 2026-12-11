@@ -52,8 +52,10 @@ push it again.
 
 `.github/workflows/publish.yml` then checks that the tagged commit is on
 `main` and that the tag's version matches `package.json` and `.cz.toml`. It
-builds, typechecks, tests and lints, then publishes over npm trusted
-publishing (OIDC) with provenance. Prerelease versions such as `0.1.0-rc.1`
+builds, typechecks, tests, lints, and packs the package without OIDC
+permissions. A separate job downloads the tarball and publishes it over npm
+trusted publishing (OIDC) with provenance, without checking out the repository
+or installing dependencies. Prerelease versions such as `0.1.0-rc.1`
 go to the `next` dist-tag; everything else goes to `latest`. A version that's
 already on npm is skipped.
 
