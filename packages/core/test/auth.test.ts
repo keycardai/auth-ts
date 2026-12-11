@@ -752,6 +752,55 @@ describe("createAuth — downstream brand requirement", () => {
   });
 });
 
+describe("createAuth — nested mounts", () => {
+  // An inner mount's ChallengeError is a finished wire answer; the
+  // outer mount must pass it through rather than translate it again —
+  // rendering the outer scheme's challenge over it would replace the
+  // inner mount's headers with the wrong scheme's story.
+
+  const nested = (outerThrows: boolean) => {
+    const outerChallenge = vi.fn(() => authChallenge('Bearer realm="outer"'));
+    const outerScheme: Scheme<User, unknown> = {
+      authenticate: async () => ({ subject: alice }),
+      challenge: outerChallenge,
+    };
+    const inner = createAuth<User>({ throwOnFailure: true });
+    const innerHandler = inner.authenticate(
+      [schemeThatFails('Basic realm="inner"')],
+      async () => new Response("never"),
+    );
+    const outer = createAuth<User>({ throwOnFailure: outerThrows });
+    const handler = outer.authenticate([outerScheme], (r) => innerHandler(r));
+    return { handler, outerChallenge };
+  };
+
+  it("materializes an inner mount's ChallengeError in respond mode", async () => {
+    const { handler, outerChallenge } = nested(false);
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Basic realm="inner"');
+    expect(outerChallenge).not.toHaveBeenCalled();
+  });
+
+  it("rethrows an inner mount's ChallengeError as-is in throw mode", async () => {
+    const { handler, outerChallenge } = nested(true);
+
+    const err = await handler(req()).then(
+      () => {
+        throw new Error("expected a throw");
+      },
+      (e) => e as ChallengeError,
+    );
+
+    expect(err).toBeInstanceOf(ChallengeError);
+    expect(err.message).toBe("Authentication required.");
+    expect(err.headers.get("WWW-Authenticate")).toBe('Basic realm="inner"');
+    expect(outerChallenge).not.toHaveBeenCalled();
+  });
+});
+
 describe("createAuth — throwOnFailure, authentication failures", () => {
   const caught = async (promise: Promise<unknown>): Promise<ChallengeError> =>
     promise.then(

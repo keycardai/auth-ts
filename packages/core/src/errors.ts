@@ -242,3 +242,25 @@ export class ChallengeError extends AuthError {
     this.headers = options.headers;
   }
 }
+
+/**
+ * The brand distinguishing a finished wire answer from thrower
+ * vocabulary within the branded family — same registry idiom as
+ * {@link kAuthError}, so a `ChallengeError` from a duplicate module
+ * copy still matches.
+ */
+const kChallenge = Symbol.for("keycard.auth.challenge");
+Object.defineProperty(ChallengeError.prototype, kChallenge, { value: true });
+
+/**
+ * Guard for an already-rendered {@link ChallengeError}, across module
+ * copies. The middleware uses it to recognize a nested mount's thrown
+ * wire answer and pass it through rather than translate it again — a
+ * `ChallengeError` is a completed translation, and rendering the outer
+ * scheme's challenge over it would replace the inner mount's headers
+ * with the wrong scheme's story. Not re-exported from the package
+ * index; deployments render via {@link isAuthError}.
+ */
+export function isChallengeError(err: unknown): err is ChallengeError {
+  return isAuthError(err) && (err as unknown as Record<PropertyKey, unknown>)[kChallenge] === true;
+}
