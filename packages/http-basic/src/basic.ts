@@ -16,7 +16,7 @@
  */
 
 import { BadRequestError, UnauthorizedError } from "@keycardai/auth-core";
-import type { Scheme, Authenticated, Verified } from "@keycardai/auth-core";
+import type { Scheme, Verified } from "@keycardai/auth-core";
 
 /**
  * Matches the `Authorization` header value for the Basic scheme.
