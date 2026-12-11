@@ -15,7 +15,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { AuthChallengeError, hasClientErrorStatus, isAuthError } from "./errors.js";
+import { ChallengeError, hasClientErrorStatus, isAuthError } from "./errors.js";
 import type { AuthError } from "./errors.js";
 import type { AuthenticateOptions, Scheme } from "./scheme.js";
 
@@ -34,7 +34,7 @@ export type CreateAuthOptions = {
    *   downstream. Right for runtimes where the middleware *is*
    *   the boundary (`Deno.serve`, Hono, H3).
    * - `true` — for deployments with an error boundary of their own:
-   *   the middleware throws an `AuthChallengeError` instead — the
+   *   the middleware throws an `ChallengeError` instead — the
    *   challenge (the merged scheme challenges, or the successful
    *   scheme's translation) as `headers`, the failure's `status` and
    *   `message` so the boundary can name "token expired" rather than
@@ -144,7 +144,7 @@ export function createAuth<TSubject, TContext = unknown>(
    *   4xx status is treated as an authentication failure — the
    *   scheme is recorded with its error, and iteration continues. In
    *   `throwOnFailure` mode the first such error is also what the
-   *   thrown `AuthChallengeError` describes (status and message
+   *   thrown `ChallengeError` describes (status and message
    *   carried, the error itself as `cause`) if no scheme ultimately
    *   succeeds — a failure on presented credentials outranks the
    *   generic "authentication required."
@@ -179,7 +179,7 @@ export function createAuth<TSubject, TContext = unknown>(
     // The first scheme failure on credentials that were actually presented
     // (a thrown 4xx, as opposed to the undefined "nothing attempted" fast
     // path), kept in scheme-preference order. In `throwOnFailure` mode
-    // this is what the thrown AuthChallengeError describes: the scheme
+    // this is what the thrown ChallengeError describes: the scheme
     // that examined what the caller sent named what was wrong with it,
     // and the boundary can say so.
     let failure: AuthError | undefined;
@@ -278,10 +278,10 @@ export function createAuth<TSubject, TContext = unknown>(
             }
             if (throwOnFailure) {
               // The boundary owns the body; the middleware throws its
-              // own AuthChallengeError — the thrower's status and
+              // own ChallengeError — the thrower's status and
               // message, the scheme's translation as headers, and the
               // caught error as cause.
-              throw new AuthChallengeError(err.message, {
+              throw new ChallengeError(err.message, {
                 status: err.status,
                 headers: mergedChallengeHeaders(challenge ? [challenge] : []),
                 cause: err,
@@ -321,7 +321,7 @@ export function createAuth<TSubject, TContext = unknown>(
 
     if (throwOnFailure) {
       // The deployment's boundary owns the body; the middleware throws
-      // its own AuthChallengeError carrying the merged challenge — the
+      // its own ChallengeError carrying the merged challenge — the
       // same header set aggregateFailureResponse would emit. A failure
       // on presented credentials supplies the vocabulary — "token
       // expired" is the story, copied so the boundary can name it, with
@@ -329,13 +329,13 @@ export function createAuth<TSubject, TContext = unknown>(
       // "authentication required" is only for requests that presented
       // nothing any scheme examined.
       if (failure) {
-        throw new AuthChallengeError(failure.message, {
+        throw new ChallengeError(failure.message, {
           status: failure.status,
           headers: mergedChallengeHeaders(challenges),
           cause: failure,
         });
       }
-      throw new AuthChallengeError("Authentication required.", {
+      throw new ChallengeError("Authentication required.", {
         status: 401,
         headers: mergedChallengeHeaders(challenges),
       });

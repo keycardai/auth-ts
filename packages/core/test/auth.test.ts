@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuth } from "../src/auth.js";
 import {
-  AuthChallengeError,
+  ChallengeError,
   AuthError,
   BadRequestError,
   ForbiddenError,
@@ -727,12 +727,12 @@ describe("createAuth — downstream brand requirement", () => {
 });
 
 describe("createAuth — throwOnFailure, authentication failures", () => {
-  const caught = async (promise: Promise<unknown>): Promise<AuthChallengeError> =>
+  const caught = async (promise: Promise<unknown>): Promise<ChallengeError> =>
     promise.then(
       () => {
         throw new Error("expected a throw");
       },
-      (e) => e as AuthChallengeError,
+      (e) => e as ChallengeError,
     );
 
   it("throws the aggregate failure for the boundary to represent", async () => {
@@ -744,7 +744,7 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     const err = await caught(handler(req()));
 
-    expect(err).toBeInstanceOf(AuthChallengeError);
+    expect(err).toBeInstanceOf(ChallengeError);
     expect(err.status).toBe(401);
     expect(err.headers.get("www-authenticate")).toBe('Basic realm="r"');
   });
@@ -824,7 +824,7 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     const err = await caught(handler(req()));
 
-    expect(err).toBeInstanceOf(AuthChallengeError);
+    expect(err).toBeInstanceOf(ChallengeError);
     expect(err.status).toBe(400);
     expect(err.cause).toBeInstanceOf(BadRequestError);
     expect(err.headers.get("signature-error")).toBe("error=invalid_signature");
@@ -837,7 +837,7 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     const err = await caught(handler(req()));
 
-    expect(err).toBeInstanceOf(AuthChallengeError);
+    expect(err).toBeInstanceOf(ChallengeError);
     expect(err.message).toBe("Authentication required.");
     expect(err.cause).toBeUndefined();
     expect([...err.headers]).toEqual([]);
@@ -883,7 +883,7 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     const err = await caught(handler(req()));
 
-    expect(err).toBeInstanceOf(AuthChallengeError);
+    expect(err).toBeInstanceOf(ChallengeError);
     expect(err.message).toBe("The proof's signature did not verify.");
     expect(err.status).toBe(401);
     // code (and any other detail) lives on the cause alone — the
@@ -964,12 +964,12 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 });
 
 describe("createAuth — throwOnFailure, AuthError from downstream", () => {
-  const caught = async (promise: Promise<unknown>): Promise<AuthChallengeError> =>
+  const caught = async (promise: Promise<unknown>): Promise<ChallengeError> =>
     promise.then(
       () => {
         throw new Error("expected a throw");
       },
-      (e) => e as AuthChallengeError,
+      (e) => e as ChallengeError,
     );
 
   it("throws a challenge error describing the downstream failure", async () => {
@@ -987,7 +987,7 @@ describe("createAuth — throwOnFailure, AuthError from downstream", () => {
     // The boundary sees the thrower's status and message on the
     // challenge error, the scheme's translation as headers, and the
     // thrown error itself as cause — code and scope live there.
-    expect(err).toBeInstanceOf(AuthChallengeError);
+    expect(err).toBeInstanceOf(ChallengeError);
     expect(err.cause).toBe(thrown);
     expect(err.status).toBe(403);
     expect(err.code).toBeUndefined();
@@ -1031,7 +1031,7 @@ describe("createAuth — throwOnFailure, AuthError from downstream", () => {
 
     const err = await caught(handler(req()));
 
-    expect(err).toBeInstanceOf(AuthChallengeError);
+    expect(err).toBeInstanceOf(ChallengeError);
     expect(err.cause).toBe(thrown);
     expect(err.message).toBe("not yours");
     expect([...err.headers]).toEqual([]);
