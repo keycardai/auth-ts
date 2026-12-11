@@ -70,9 +70,10 @@ export type Scheme<TSubject, TContext = void> = {
    * boundary as a server-side failure. Two consequences for scheme
    * authors: credential *detection* (deciding to return `undefined`)
    * must not throw or do fallible I/O — only verification of a
-   * presented credential should be able to fail — and a scheme can
-   * speak for its own outage by throwing an `AuthError` with a 5xx
-   * status (503, say) for the boundary to render.
+   * presented credential should be able to fail — and an outage is
+   * not an auth fact: a scheme whose backend is down throws an
+   * ordinary `Error` (never a 4xx-status one) for the deployment's
+   * boundary to report. Auth errors are 4xx by definition.
    *
    * The middleware treats any 4xx thrown here as an authentication
    * failure by provenance — no particular class required, so a
@@ -82,8 +83,8 @@ export type Scheme<TSubject, TContext = void> = {
    * errors escape. An upstream 429 or a 401 on the *server's* own
    * backend credential carries a 4xx status without being about the
    * caller's credentials; escaped, it becomes a challenge telling the
-   * client its valid token is bad. Catch backend trouble and translate
-   * it to the 5xx outage above.
+   * client its valid token is bad. Catch backend trouble and rethrow
+   * it as the ordinary outage error above.
    */
   authenticate(req: Request): Promise<Authenticated<TSubject, TContext> | undefined>;
   /**

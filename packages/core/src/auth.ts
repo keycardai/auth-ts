@@ -197,8 +197,8 @@ export function createAuth<TSubject, TContext = unknown>(
         // Structural check on `.status` (not `instanceof`, and not the
         // brand `isAuthError` requires) so third-party schemes' own
         // error classes participate seamlessly and dual-realm module
-        // copies don't misclassify. The full client error range, and
-        // no brand: a scheme's errors are auth errors by provenance.
+        // copies don't misclassify. No brand: a scheme's errors are
+        // auth errors by provenance.
         //
         // A failure deliberately does NOT veto a later scheme's
         // success. Credentials ride independent channels (an expired
@@ -211,7 +211,7 @@ export function createAuth<TSubject, TContext = unknown>(
         // when a stronger one fails enforces sufficiency on the
         // established identity instead: `auth.scheme()` (or the
         // context's mechanism fields) names which scheme won.
-        if (hasErrorStatus(error, 400, 499)) {
+        if (hasErrorStatus(error)) {
           failure ??= error;
           attempted.push({ scheme, error });
           continue;
@@ -224,9 +224,9 @@ export function createAuth<TSubject, TContext = unknown>(
         // token, force re-login) when the truth was "retry later."
         // Propagating also keeps failures loud — a scheme silently
         // skipped is an outage whose only symptom is authentication
-        // mysteriously failing. A scheme that wants to speak for its
-        // own outage throws an AuthError with a 5xx status (503, say)
-        // and the boundary renders it.
+        // mysteriously failing. An outage is not an auth fact: a
+        // scheme whose backend is down lets an ordinary Error
+        // propagate for the deployment's boundary to report.
         throw error;
       }
 
@@ -254,15 +254,15 @@ export function createAuth<TSubject, TContext = unknown>(
         try {
           return await handler(req);
         } catch (err) {
-          // The brand plus the default range, 401–403 — the statuses
-          // whose meaning belongs to authentication and authorization.
-          // Downstream is the deployment's own code: its domain errors
-          // routinely carry other statuses, and an upstream client's
+          // The brand, plus a 4xx status. Downstream is the
+          // deployment's own code: its domain errors routinely carry
+          // statuses — an http-errors 404, an upstream client's
           // escaped 401 (the server's own credential to a third-party
-          // API expired, say) carries this range without being about
-          // this request's credentials. Only an error deliberately
-          // addressed to the auth layer is translated; everything else
-          // propagates to the deployment's boundary.
+          // API expired, say) — without being about this request's
+          // credentials. Only an error deliberately addressed to the
+          // auth layer, by throwing this package's classes or opting
+          // into the brand, is translated; everything else propagates
+          // to the deployment's boundary.
           if (isAuthError(err)) {
             // `challenge` may be async (e.g. OAuth needs to persist
             // PKCE state before redirecting).
