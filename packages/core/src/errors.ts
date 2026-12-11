@@ -249,8 +249,8 @@ export class ChallengeError extends AuthError {
  * {@link kAuthError}, so a `ChallengeError` from a duplicate module
  * copy still matches.
  */
-const kChallenge = Symbol.for("keycard.auth.challenge");
-Object.defineProperty(ChallengeError.prototype, kChallenge, { value: true });
+const kChallengeError = Symbol.for("keycard.auth.challenge-error");
+Object.defineProperty(ChallengeError.prototype, kChallengeError, { value: true });
 
 /**
  * Guard for an already-rendered {@link ChallengeError}, across module
@@ -262,5 +262,5 @@ Object.defineProperty(ChallengeError.prototype, kChallenge, { value: true });
  * index; deployments render via {@link isAuthError}.
  */
 export function isChallengeError(err: unknown): err is ChallengeError {
-  return isAuthError(err) && (err as unknown as Record<PropertyKey, unknown>)[kChallenge] === true;
+  return isAuthError(err) && (err as unknown as Record<PropertyKey, unknown>)[kChallengeError] === true;
 }
