@@ -872,9 +872,12 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     expect(err).toBeInstanceOf(AuthChallengeError);
     expect(err.message).toBe("The proof's signature did not verify.");
-    expect(err.code).toBe("invalid_dpop_proof");
     expect(err.status).toBe(401);
+    // code (and any other detail) lives on the cause alone — the
+    // challenge headers already carry it in wire form.
+    expect(err.code).toBeUndefined();
     expect(err.cause).toBe(refused);
+    expect((err.cause as AuthError).code).toBe("invalid_dpop_proof");
   });
 
   it("decorates the rethrown failure with the merged challenge", async () => {
@@ -968,13 +971,14 @@ describe("createAuth — throwOnFailure, AuthError from downstream", () => {
 
     const err = await caught(handler(req()));
 
-    // The boundary sees the thrower's status and code copied onto the
+    // The boundary sees the thrower's status and message on the
     // challenge error, the scheme's translation as headers, and the
-    // thrown error itself as cause.
+    // thrown error itself as cause — code and scope live there.
     expect(err).toBeInstanceOf(AuthChallengeError);
     expect(err.cause).toBe(thrown);
     expect(err.status).toBe(403);
-    expect(err.code).toBe("insufficient_scope");
+    expect(err.code).toBeUndefined();
+    expect((err.cause as AuthError).code).toBe("insufficient_scope");
     expect(err.message).toBe("not yours");
     expect(err.headers.get("www-authenticate")).toBe(
       'Bearer realm="r", error="insufficient_scope", scope="admin"',
