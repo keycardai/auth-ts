@@ -40,12 +40,12 @@ export type AuthErrorInit = ErrorOptions & {
  * - **4xx** thrown from a downstream handler produce a response with
  *   the error's `status`, and the successful scheme's `challenge(err)`
  *   supplies the `WWW-Authenticate` header (if any).
- * - **5xx** (or thrown non-`AuthError` values) propagate to the
- *   deployment's error boundary, like any other server-side failure —
- *   a downed backing store must not be translated into a 401 that
- *   tells the client its credentials are bad. A scheme speaks for its
- *   own outage by throwing an `AuthError` with a 5xx status (503,
- *   say) for the boundary to render.
+ * - **Anything else** propagates to the deployment's error boundary,
+ *   like any other server-side failure — a downed backing store must
+ *   not be translated into a 401 that tells the client its
+ *   credentials are bad. An outage is not an auth fact: a scheme
+ *   whose backend is down throws an ordinary `Error`, not an
+ *   `AuthError` — auth failures are 4xx by definition.
  *
  * `AuthError` deliberately carries no `headers`: the class is thrower
  * vocabulary (`status`, `code`, `scope`, `message`), and the scheme's
@@ -110,8 +110,7 @@ Object.defineProperty(AuthError.prototype, kAuthError, { value: true });
 
 /**
  * Type-guard for errors deliberately addressed to the authentication
- * layer: the brand (see {@link kAuthError}) plus a `status` in the
- * given range.
+ * layer: the brand (see {@link kAuthError}) plus a 4xx `status`.
  *
  * The brand matters because a bare `status` check claims too much at
  * an error boundary. A handler that lets an upstream client's error
@@ -123,28 +122,30 @@ Object.defineProperty(AuthError.prototype, kAuthError, { value: true });
  * restricts translation to errors thrown *at* the auth layer on
  * purpose; everything else propagates to the deployment's boundary.
  *
- * The range is the caller's statement of which statuses it is
- * prepared to treat as authentication semantics. The default,
- * 401–403, is the range whose meaning belongs to authentication and
- * authorization.
+ * The 4xx bound is an invariant, not a knob: auth failures are client
+ * errors by definition, and an outage is not an auth fact — it throws
+ * an ordinary error, propagating like any other server-side failure.
+ * Everything the middleware itself throws in `throwOnFailure` mode
+ * (an {@link AuthChallengeError}, whatever 4xx the failure carried)
+ * passes this guard.
  *
  * Note the middleware deliberately does NOT use this for errors
  * thrown by schemes: those are auth errors by provenance, whatever
- * their class or status, and are matched structurally on `status`
- * alone ({@link hasErrorStatus}).
+ * their class, and are matched structurally on `status` alone
+ * ({@link hasErrorStatus}).
  *
  * Prefer this over `err instanceof AuthError` at boundaries where
  * errors may cross a package or realm.
  */
-export function isAuthError(err: unknown, min = 401, max = 403): err is AuthError {
+export function isAuthError(err: unknown): err is AuthError {
   if (typeof err !== "object" || err === null) return false;
   if ((err as Record<PropertyKey, unknown>)[kAuthError] !== true) return false;
   const status = (err as { status?: unknown }).status;
-  return typeof status === "number" && status >= min && status <= max;
+  return typeof status === "number" && status >= 400 && status <= 499;
 }
 
 /**
- * Structural status check — no brand required. For the one boundary
+ * Structural 4xx check — no brand required. For the one boundary
  * where provenance, not shape, is the authority: the middleware's
  * scheme-iteration catch, where any 4xx thrown by a scheme is an auth
  * error because of where it came from, so third-party schemes' own
@@ -152,10 +153,10 @@ export function isAuthError(err: unknown, min = 401, max = 403): err is AuthErro
  * re-exported from the package index; deployments should use
  * {@link isAuthError}.
  */
-export function hasErrorStatus(err: unknown, min: number, max: number): err is AuthError {
+export function hasErrorStatus(err: unknown): err is AuthError {
   if (typeof err !== "object" || err === null) return false;
   const status = (err as { status?: unknown }).status;
-  return typeof status === "number" && status >= min && status <= max;
+  return typeof status === "number" && status >= 400 && status <= 499;
 }
 
 /**

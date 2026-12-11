@@ -371,7 +371,10 @@ describe("createAuth — unexpected scheme throw propagates", () => {
     await expect(handler(req())).rejects.toThrow("db is down");
   });
 
-  it("propagates a 5xx AuthError so a scheme can speak for its own outage", async () => {
+  it("propagates a scheme's non-4xx throw — an outage is not an auth fact", async () => {
+    // The contract says outages throw ordinary Errors; this pins the
+    // defensive behavior for a 5xx-status error thrown anyway: it
+    // propagates rather than becoming a challenge, whatever its class.
     const auth = createAuth<User>();
     const scheme: Scheme<User, unknown> = {
       authenticate: async () => {
@@ -626,22 +629,32 @@ describe("createAuth — ALS context", () => {
   });
 });
 
-describe("createAuth — downstream status range", () => {
-  it("translates only 401\u2013403 from downstream; other statuses propagate", async () => {
-    // 401 and 403 are the statuses whose meaning belongs to
-    // authentication and authorization. A 400 — even a BadRequestError,
-    // which is scheme vocabulary — is not a request for translation
-    // when thrown by the deployment's own handler.
+describe("createAuth — downstream status handling", () => {
+  it("translates any branded 4xx from downstream", async () => {
+    // Throwing this package's classes is a deliberate request for auth
+    // handling, whatever the 4xx — a handler with a domain 400 throws a
+    // domain error instead, which propagates unbranded.
     const auth = createAuth<User>();
-    const thrown = new BadRequestError("malformed payload");
     const handler = auth.authenticate([bearerLike("r")], async () => {
-      throw thrown;
+      throw new BadRequestError("malformed credential material");
     });
 
-    await expect(handler(req())).rejects.toBe(thrown);
+    const res = await handler(req());
+
+    expect(res.status).toBe(400);
   });
 
-  it("lets a status-bearing domain error outside the range propagate", async () => {
+  it("lets a branded non-4xx propagate — auth errors are 4xx by definition", async () => {
+    const auth = createAuth<User>();
+    const outage = new AuthError("backing store down", { status: 503 });
+    const handler = auth.authenticate([bearerLike("r")], async () => {
+      throw outage;
+    });
+
+    await expect(handler(req())).rejects.toBe(outage);
+  });
+
+  it("lets a status-bearing domain error propagate, unbranded", async () => {
     const auth = createAuth<User>();
     const domain = Object.assign(new Error("upstream dependency failed"), {
       status: 502,
