@@ -238,6 +238,93 @@ describe("createAuth — error-status challenges", () => {
     expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="r"');
   });
 
+  it("does not let an abstaining scheme's redirect mask a presented failure", async () => {
+    // [session-style redirect abstainer, bearer-style thrower]: a
+    // machine client with an expired token needs the 401 and its error
+    // code, not a 302 to an interactive login — whatever the order.
+    const redirectingAbstainer: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/login" },
+        }),
+    };
+    const expired: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("expired");
+      },
+      challenge: () => authChallenge('Bearer realm="api", error="invalid_token"'),
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [redirectingAbstainer, expired],
+      async () => new Response("never"),
+    );
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api", error="invalid_token"');
+    expect(res.headers.get("Location")).toBeNull();
+  });
+
+  it("throws the failure rather than returning an abstainer's redirect", async () => {
+    const redirectingAbstainer: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/login" },
+        }),
+    };
+    const expired: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("expired");
+      },
+      challenge: () => authChallenge('Bearer error="invalid_token"'),
+    };
+    const auth = createAuth<User>({ throwOnFailure: true });
+    const handler = auth.authenticate(
+      [redirectingAbstainer, expired],
+      async () => new Response("never"),
+    );
+
+    const err = await handler(req()).then(
+      () => {
+        throw new Error("expected a throw");
+      },
+      (e) => e as ChallengeError,
+    );
+
+    expect(err).toBeInstanceOf(ChallengeError);
+    expect(err.status).toBe(401);
+    expect(err.headers.get("WWW-Authenticate")).toBe('Bearer error="invalid_token"');
+    expect(err.headers.get("Location")).toBeNull();
+  });
+
+  it("still returns a redirect from the scheme whose credentials failed", async () => {
+    // A session scheme bouncing on its own expired session is answering
+    // the request's actual disposition — the redirect wins.
+    const session: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("session expired");
+      },
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/reauthorize" },
+        }),
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate([session], async () => new Response("never"));
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://idp.example/reauthorize");
+  });
+
   it("prefers the failure's status over an abstaining scheme's challenge", async () => {
     // [a abstains with a 401 challenge, b fails with a 400]: the
     // response is the failure's 400 wearing a's challenge — an
