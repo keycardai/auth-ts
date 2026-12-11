@@ -95,17 +95,15 @@ export function basic<TSubject, TContext = void>(
   if (options.charset) baseParams.charset = options.charset;
 
   // Basic's challenge is the same for every 401 (RFC 7617 defines no
-  // scheme-specific error codes), so we render it once at factory
-  // time and reuse the Response. Note: Response bodies are single-use
-  // streams, but this one has a null body so re-emission from the
-  // middleware is safe.
+  // scheme-specific error codes): realm, optional charset, nothing
+  // else. The header value is a pure function of the options, rendered
+  // once here; the Response is constructed fresh per challenge —
+  // Responses are single-use objects, and schemes should not share
+  // instances across requests.
   const params = Object.entries(baseParams)
     .map(([key, value]) => `${key}=${quoteParam(value)}`)
     .join(", ");
-  const default401 = new Response(null, {
-    status: 401,
-    headers: { "WWW-Authenticate": params.length > 0 ? `Basic ${params}` : "Basic" },
-  });
+  const wwwAuthenticate = params.length > 0 ? `Basic ${params}` : "Basic";
 
   return {
     async authenticate(req) {
@@ -163,7 +161,12 @@ export function basic<TSubject, TContext = void>(
      * meaningful to add there.
      */
     challenge(err) {
-      if (!err || err.status === 401) return default401;
+      if (!err || err.status === 401) {
+        return new Response(null, {
+          status: 401,
+          headers: { "WWW-Authenticate": wwwAuthenticate },
+        });
+      }
       return undefined;
     },
   };
