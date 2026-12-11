@@ -132,7 +132,7 @@ Object.defineProperty(AuthError.prototype, kAuthError, { value: true });
  * Note the middleware deliberately does NOT use this for errors
  * thrown by schemes: those are auth errors by provenance, whatever
  * their class, and are matched structurally on `status` alone
- * ({@link hasErrorStatus}).
+ * ({@link hasClientErrorStatus}).
  *
  * Prefer this over `err instanceof AuthError` at boundaries where
  * errors may cross a package or realm.
@@ -153,7 +153,7 @@ export function isAuthError(err: unknown): err is AuthError {
  * re-exported from the package index; deployments should use
  * {@link isAuthError}.
  */
-export function hasErrorStatus(err: unknown): err is AuthError {
+export function hasClientErrorStatus(err: unknown): err is AuthError {
   if (typeof err !== "object" || err === null) return false;
   const status = (err as { status?: unknown }).status;
   return typeof status === "number" && status >= 400 && status <= 499;
