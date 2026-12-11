@@ -59,3 +59,18 @@ handler and middleware conventions used when building apps.
 ## Schemes
 
 - [@keycardai/auth-http-bearer](https://github.com/keycardai/auth-ts/tree/main/packages/http-bearer) - HTTP Bearer scheme.
+
+## Development
+
+Use pnpm 9.15.0 (pinned in `package.json`) from the repository root:
+
+```sh
+pnpm install
+pnpm build
+pnpm typecheck
+pnpm run test --run
+pnpm lint
+```
+
+Use `workspace:^` for dependencies and peer dependencies on sibling
+`@keycardai/*` packages. pnpm rewrites those ranges to caret ranges on publish.
