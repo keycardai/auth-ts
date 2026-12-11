@@ -1,0 +1,46 @@
+packages/http-basic/src/basic.ts
+  s_0a7a3b4a132b67::t_4a9bc1397c5af0 1,15,20,23,25-35,37,48,54,64,71,89,170,172,177,189
+  s_0a7a3b4a132b67::t_688f60c06f7550 98-108
+  s_0a7a3b4a132b67::t_027317ac5a540c 2-4,12-14
+  s_0a7a3b4a132b67::t_35e770f88217bc 16-19
+  s_0a7a3b4a132b67::t_d7817ff886f715 21-22
+  s_0a7a3b4a132b67::t_540e33712b29d9 24
+  s_0a7a3b4a132b67::t_e7496268fee8a6 36
+  s_0a7a3b4a132b67::t_ba4f1e63d85593 38-40,45-47
+  s_0a7a3b4a132b67::t_0e4a4159b62964 49-53
+  s_0a7a3b4a132b67::t_22b2a5600d353e 55-57,61-63
+  s_0a7a3b4a132b67::t_e7479099a12e28 65-70
+  s_0a7a3b4a132b67::t_c4e7695191ac48 72-74,86-88
+  s_0a7a3b4a132b67::t_f3f5a173bf369a 90-92,95-97
+  s_0a7a3b4a132b67::t_1052404590f5ba 109-111,167-169
+  s_0a7a3b4a132b67::t_4b168119ef1cbf 171
+  s_0a7a3b4a132b67::t_3b0a6494b49886 173-176
+  s_0a7a3b4a132b67::t_a7f2fa55435bfd 178-180,186-188
+  s_0a7a3b4a132b67::t_65f7e5505b81dc 5-11,41-44,58-60,75-85,93-94,112-166,181-185
+package-lock.json
+  s_0a7a3b4a132b67::t_95f61a4f02f6f4 113-116,2352-2359
+packages/http-basic/package.json
+  s_0a7a3b4a132b67::t_fab27461f3eeab 1-31
+packages/http-basic/src/index.ts
+  s_0a7a3b4a132b67::t_f99bfe1f891b47 1
+packages/http-basic/test/basic.test.ts
+  s_0a7a3b4a132b67::t_0d610d43c4ed0c 1-205
+packages/http-basic/tsconfig.json
+  s_0a7a3b4a132b67::t_fb519f6ac68a9e 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9aa8d8432ec170347891d292b278177859ddbab",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
