@@ -1,0 +1,24 @@
+examples/srvx/basic/server.ts
+  s_0a7a3b4a132b67::t_225b19eb94b9d6 4-8,12,19-21,26
+  s_0a7a3b4a132b67::t_d7bd448a5f01d1 9-10
+  s_0a7a3b4a132b67::t_7308ab3e5ae6de 11
+examples/srvx/basic/README.md
+  s_0a7a3b4a132b67::t_d7bd448a5f01d1 13
+  s_0a7a3b4a132b67::t_3a42e4dc915605 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "669180cd9e273f8f17b069326a14df760b0a1ff2",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
