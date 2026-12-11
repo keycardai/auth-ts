@@ -11,6 +11,6 @@
   "dependencies": {
     "@keycardai/auth-core": "file:../../../packages/core",
     "@keycardai/auth-http-basic": "file:../../../packages/http-basic",
-    "srvx": "^1.0.5"
+    "srvx": "^1.0.10"
   }
 }

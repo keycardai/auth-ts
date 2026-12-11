@@ -1,4 +1,4 @@
-# srvx Basic Example
+# srvx / Basic Example
 
 HTTP Basic authentication (RFC 7617) with `@keycardai/auth-core` and
 `@keycardai/auth-http-basic`.
