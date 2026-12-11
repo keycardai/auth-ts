@@ -236,7 +236,10 @@ export class ForbiddenError extends AuthError {
 export class ChallengeError extends AuthError {
   readonly headers: Headers;
 
-  constructor(message: string | undefined, options: ErrorOptions & { status: number; headers: Headers }) {
+  constructor(
+    message: string | undefined,
+    options: ErrorOptions & { status: number; headers: Headers },
+  ) {
     super(message, options);
     this.name = "ChallengeError";
     this.headers = options.headers;
@@ -262,5 +265,7 @@ Object.defineProperty(ChallengeError.prototype, kChallengeError, { value: true }
  * index; deployments render via {@link isAuthError}.
  */
 export function isChallengeError(err: unknown): err is ChallengeError {
-  return isAuthError(err) && (err as unknown as Record<PropertyKey, unknown>)[kChallengeError] === true;
+  return (
+    isAuthError(err) && (err as unknown as Record<PropertyKey, unknown>)[kChallengeError] === true
+  );
 }

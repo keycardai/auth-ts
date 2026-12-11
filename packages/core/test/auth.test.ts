@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createAuth } from "../src/auth.js";
 import {
   ChallengeError,
@@ -22,7 +22,7 @@ function authChallenge(wwwAuthenticate: string, init?: ResponseInit): Response {
     status: 401,
     ...init,
     headers: {
-      ...(init?.headers ?? {}),
+      ...init?.headers,
       "WWW-Authenticate": wwwAuthenticate,
     },
   });
@@ -237,6 +237,24 @@ describe("createAuth — error-status challenges", () => {
     expect(res.headers.get("Signature-Error")).toBe("error=invalid_signature");
     expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="r"');
   });
+
+  it("prefers the failure's status over an abstaining scheme's challenge", async () => {
+    // [a abstains with a 401 challenge, b fails with a 400]: the
+    // response is the failure's 400 wearing a's challenge — an
+    // abstaining scheme must not relabel the failure as its own 401.
+    // Throw mode agrees: the ChallengeError copies the failure's
+    // status.
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [schemeThatFails('Basic realm="a"'), schemeThatThrows(new BadRequestError("malformed"))],
+      async () => new Response("never"),
+    );
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Basic realm="a"');
+  });
 });
 
 describe("createAuth — undefined-return fast path (no credentials)", () => {
@@ -433,6 +451,8 @@ describe("createAuth — AuthError thrown from scheme.authenticate()", () => {
   });
 
   it("accepts other 4xx codes (e.g. 400 BadRequest)", async () => {
+    // The failure's status carries even when its scheme abstains from
+    // rendering a challenge — the same precedence throw mode gives it.
     const auth = createAuth<User>();
     const scheme: Scheme<User, unknown> = {
       authenticate: async () => {
@@ -442,7 +462,7 @@ describe("createAuth — AuthError thrown from scheme.authenticate()", () => {
     };
     const handler = auth.authenticate([scheme], async () => new Response("never"));
     const res = await handler(req());
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(400);
   });
 
   it("uses the successful-scheme's challenge output for the aggregate 401", async () => {
@@ -500,7 +520,6 @@ describe("createAuth — duck-typed AuthError interop", () => {
     expect(res.status).toBe(401);
   });
 });
-
 
 describe("createAuth — AuthError from downstream", () => {
   it("returns 403 when downstream throws ForbiddenError", async () => {
@@ -746,9 +765,7 @@ describe("createAuth — downstream brand requirement", () => {
     const res = await handler(req());
 
     expect(res.status).toBe(401);
-    expect(res.headers.get("WWW-Authenticate")).toBe(
-      'Bearer realm="api", error="invalid_token"',
-    );
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api", error="invalid_token"');
   });
 });
 
@@ -939,10 +956,7 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
 
     const err = await caught(handler(req()));
 
-    expect(err.headers.getSetCookie()).toEqual([
-      "session=; Max-Age=0; Path=/",
-      "csrf=abc; Path=/",
-    ]);
+    expect(err.headers.getSetCookie()).toEqual(["session=; Max-Age=0; Path=/", "csrf=abc; Path=/"]);
   });
 
   it("describes a scheme's own failure on presented credentials", async () => {
@@ -984,7 +998,9 @@ describe("createAuth — throwOnFailure, authentication failures", () => {
     const err = await caught(handler(req()));
 
     expect(err.message).toBe("Token expired.");
-    expect(err.headers?.get("www-authenticate")).toBe('Bearer error="invalid_token", Basic realm="r"');
+    expect(err.headers?.get("www-authenticate")).toBe(
+      'Bearer error="invalid_token", Basic realm="r"',
+    );
   });
 
   it("carries the challenge even when the failure has its own headers", async () => {

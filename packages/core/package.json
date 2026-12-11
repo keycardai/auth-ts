@@ -4,10 +4,10 @@
   "description": "",
   "license": "MIT",
   "author": "",
-  "type": "module",
   "files": [
     "dist"
   ],
+  "type": "module",
   "main": "dist/index.js",
   "exports": {
     ".": {
