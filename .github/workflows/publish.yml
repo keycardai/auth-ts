@@ -1,0 +1,130 @@
+name: Publish to npm
+
+# A person pushes a tag like v0.0.2-keycardai-auth-core on a commit on main.
+# The tag names one package: @keycardai/auth-core at version 0.0.2.
+on:
+  push:
+    tags:
+      - "v*-keycardai-*"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check the tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Determine package from tag
+        id: package
+        env:
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          rest="${TAG#v}"
+          version="${rest%%-keycardai-*}"
+          name="@keycardai/${rest#*-keycardai-}"
+
+          dir="$(pnpm ls -r --depth -1 --json | jq -r --arg name "$name" '.[] | select(.name == $name) | .path')"
+          if [[ -z "$dir" ]]; then
+            echo "::error::$TAG names $name, which is not a workspace package."
+            exit 1
+          fi
+
+          dir="$(realpath --relative-to=. "$dir")"
+          manifest="$dir/package.json"
+          if [[ "$(jq -r .private "$manifest")" == "true" ]]; then
+            echo "::error::$name is private."
+            exit 1
+          fi
+          manifest_version="$(jq -r .version "$manifest")"
+          if [[ "$manifest_version" != "$version" ]]; then
+            echo "::error::$TAG is version $version, but $manifest has $manifest_version."
+            exit 1
+          fi
+          cz_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$dir/.cz.toml")"
+          if [[ "$cz_version" != "$version" ]]; then
+            echo "::error::$TAG is version $version, but $dir/.cz.toml has ${cz_version:-no version}."
+            exit 1
+          fi
+          # npm rejects a provenance statement whose repository doesn't match the package's.
+          repository_url="$(jq -r '.repository.url // .repository // ""' "$manifest")"
+          if [[ "$repository_url" != *"github.com/$REPOSITORY"* ]]; then
+            echo "::error::$manifest needs repository.url set to git+https://github.com/$REPOSITORY.git."
+            exit 1
+          fi
+
+          if [[ "$version" == *-* ]]; then
+            npm_tag=next
+          else
+            npm_tag=latest
+          fi
+
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::notice::$name@$version is already on npm; skipping."
+            published=true
+          else
+            published=false
+          fi
+
+          {
+            echo "name=$name"
+            echo "version=$version"
+            echo "npm-tag=$npm_tag"
+            echo "published=$published"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        if: steps.package.outputs.published == 'false'
+        run: pnpm run build
+
+      - name: Typecheck
+        if: steps.package.outputs.published == 'false'
+        run: pnpm run typecheck
+
+      - name: Test
+        if: steps.package.outputs.published == 'false'
+        run: pnpm run test --run
+
+      - name: Lint
+        if: steps.package.outputs.published == 'false'
+        run: pnpm run lint
+
+      - name: Upgrade npm for OIDC trusted publishing
+        if: steps.package.outputs.published == 'false'
+        run: npm install -g npm@11.5.2
+
+      - name: Publish
+        if: steps.package.outputs.published == 'false'
+        env:
+          NAME: ${{ steps.package.outputs.name }}
+          NPM_TAG: ${{ steps.package.outputs.npm-tag }}
+        run: pnpm --filter "$NAME" publish --access public --no-git-checks --provenance --tag "$NPM_TAG"
