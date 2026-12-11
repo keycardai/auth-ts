@@ -104,7 +104,7 @@ export function basic<TSubject, TContext = void>(
   const params = Object.entries(baseParams)
     .map(([key, value]) => `${key}=${quoteParam(value)}`)
     .join(", ");
-  const wwwAuthenticate = params.length > 0 ? `Basic ${params}` : "Basic";
+  const challenge = params.length > 0 ? `Basic ${params}` : "Basic";
 
   return {
     async authenticate(req) {
@@ -167,7 +167,7 @@ export function basic<TSubject, TContext = void>(
       if (err && err.status !== 401) return undefined;
       return new Response(null, {
         status: 401,
-        headers: { "WWW-Authenticate": wwwAuthenticate },
+        headers: { "WWW-Authenticate": challenge },
       });
     },
   };
