@@ -50,7 +50,7 @@ export type AuthErrorInit = ErrorOptions & {
  * `AuthError` deliberately carries no `headers`: the class is thrower
  * vocabulary (`status`, `code`, `scope`, `message`), and the scheme's
  * `challenge()` is what renders it onto the wire. In `throwOnFailure`
- * mode the middleware throws its own {@link AuthChallengeError} — a
+ * mode the middleware throws its own {@link ChallengeError} — a
  * subclass carrying the rendered challenge as `headers`, with the
  * original failure chained as `cause` — so the caught error is never
  * mutated and headers never become thrower vocabulary.
@@ -126,7 +126,7 @@ Object.defineProperty(AuthError.prototype, kAuthError, { value: true });
  * errors by definition, and an outage is not an auth fact — it throws
  * an ordinary error, propagating like any other server-side failure.
  * Everything the middleware itself throws in `throwOnFailure` mode
- * (an {@link AuthChallengeError}, whatever 4xx the failure carried)
+ * (an {@link ChallengeError}, whatever 4xx the failure carried)
  * passes this guard.
  *
  * Note the middleware deliberately does NOT use this for errors
@@ -233,12 +233,12 @@ export class ForbiddenError extends AuthError {
  * a deployment's own error class thrown downstream, say — looks at
  * `cause`.
  */
-export class AuthChallengeError extends AuthError {
+export class ChallengeError extends AuthError {
   readonly headers: Headers;
 
   constructor(message: string | undefined, options: ErrorOptions & { status: number; headers: Headers }) {
     super(message, options);
-    this.name = "AuthChallengeError";
+    this.name = "ChallengeError";
     this.headers = options.headers;
   }
 }
