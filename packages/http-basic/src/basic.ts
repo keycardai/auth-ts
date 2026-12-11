@@ -161,13 +161,13 @@ export function basic<TSubject, TContext = void>(
      * meaningful to add there.
      */
     challenge(err) {
-      if (!err || err.status === 401) {
-        return new Response(null, {
-          status: 401,
-          headers: { "WWW-Authenticate": wwwAuthenticate },
-        });
-      }
-      return undefined;
+      // Abstain from statuses Basic has no vocabulary for; `undefined`
+      // is "no credentials attempted," which gets the challenge.
+      if (err && err.status !== 401) return undefined;
+      return new Response(null, {
+        status: 401,
+        headers: { "WWW-Authenticate": wwwAuthenticate },
+      });
     },
   };
 }
