@@ -278,10 +278,14 @@ export function createAuth<TSubject, TContext = unknown>(
             }
             if (throwOnFailure) {
               // The boundary owns the body; the middleware throws its
-              // own AuthChallengeError — the thrower's vocabulary
-              // copied, the scheme's translation as headers, and the
+              // own AuthChallengeError — the thrower's status and
+              // message, the scheme's translation as headers, and the
               // caught error as cause.
-              throw challengeError(err, challenge ? [challenge] : []);
+              throw new AuthChallengeError(err.message, {
+                status: err.status,
+                headers: mergedChallengeHeaders(challenge ? [challenge] : []),
+                cause: err,
+              });
             }
             // Downstream Response owner-ship: the scheme's Response
             // (if any) is used directly. Otherwise fall back to a
@@ -325,7 +329,11 @@ export function createAuth<TSubject, TContext = unknown>(
       // "authentication required" is only for requests that presented
       // nothing any scheme examined.
       if (failure) {
-        throw challengeError(failure, challenges);
+        throw new AuthChallengeError(failure.message, {
+          status: failure.status,
+          headers: mergedChallengeHeaders(challenges),
+          cause: failure,
+        });
       }
       throw new AuthChallengeError("Authentication required.", {
         status: 401,
@@ -473,32 +481,4 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Headers {
     }
   }
   return headers;
-}
-
-/**
- * Build the {@link AuthChallengeError} thrown in `throwOnFailure`
- * mode: the wire answer — the failure's `status` and the schemes'
- * merged challenge as `headers` (rendered by
- * {@link mergedChallengeHeaders} — content headers excluded,
- * `Set-Cookie` preserved as a list) — with the failure's `message`
- * carried over for one-glance logs, and the original error chained as
- * `cause`. Everything else (`code`, `scope`, a scheme's own fields)
- * lives on the cause alone: the scheme's `challenge()` already
- * rendered that vocabulary into the headers, so copying it would
- * serve no renderer — and not copying means this function never reads
- * a provenance-admitted foreign shape beyond `status` and `message`.
- *
- * Constructing a fresh error, rather than decorating and rethrowing
- * the caught one, means the middleware never mutates a caller's
- * object — shared or frozen error instances are fine — and everything
- * it throws passes `isAuthError`, whatever class the originating
- * scheme threw.
- */
-function challengeError(original: AuthError, challenges: readonly Response[]): AuthChallengeError {
-  const message = typeof original.message === "string" && original.message !== "" ? original.message : undefined;
-  return new AuthChallengeError(message, {
-    status: original.status,
-    headers: mergedChallengeHeaders(challenges),
-    cause: original,
-  });
 }
