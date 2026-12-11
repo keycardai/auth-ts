@@ -43,9 +43,12 @@ export type CreateAuthOptions = {
    *   body — a Problem Details document, say — while the
    *   machine-readable challenge still rides the response headers.
    *   When every scheme saw nothing attempted, the throw is a bare
-   *   401 "authentication required." One carve-out: a non-401 scheme
-   *   challenge (a redirect-based scheme) is still returned as a
-   *   Response — a redirect is not an error.
+   *   401 "authentication required." One carve-out: a redirect
+   *   challenge is still returned as a Response — a redirect is not an
+   *   error — when it answers the request's disposition: rendered by
+   *   the scheme whose credentials failed, or on a request that
+   *   presented nothing. An abstaining scheme's redirect never masks a
+   *   presented credential's failure.
    */
   throwOnFailure?: boolean;
 };
@@ -325,11 +328,25 @@ export function createAuth<TSubject, TContext = unknown>(
     // run. Only redirects win this way: an error-status challenge (the
     // HTTP Signature Keys spec's 400s, say) is still a failure, thrown
     // or aggregated like any other.
+    //
+    // But a redirect wins only when it answers the request's actual
+    // disposition: from the scheme that examined credentials (its own
+    // failure — a session scheme bouncing on its expired session), or
+    // on a request where nothing was presented. An abstaining scheme's
+    // bounce-to-login must not mask a presented credential's failure —
+    // an API client holding an expired token needs the 401 and its
+    // error code, not a 302 to an interactive login — and scheme order
+    // could not defend against it, since a redirect outranks position.
+    // Such a redirect is dropped rather than merged: Location is a
+    // singleton answer, not challenge vocabulary.
     const challenges: Response[] = [];
     for (const { scheme, error } of attempted) {
       const challenge = await scheme.challenge?.(error, options);
       if (challenge === undefined) continue;
-      if (challenge.status >= 300 && challenge.status < 400) return challenge;
+      if (challenge.status >= 300 && challenge.status < 400) {
+        if (failure === undefined || error !== undefined) return challenge;
+        continue;
+      }
       challenges.push(challenge);
     }
 
