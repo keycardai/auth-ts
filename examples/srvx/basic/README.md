@@ -10,5 +10,5 @@ Then:
 $ curl -i http://localhost:3000
 → 401 with `WWW-Authenticate: Basic realm="example"`
 
-$ curl -i -u admin:letmein http://localhost:3000
-→ 200 "Hello, admin!"
+$ curl -i -u alice:sunshine http://localhost:3000
+→ 200 "Hello, Alice!"
