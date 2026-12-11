@@ -1,19 +1,16 @@
 {
   "name": "@keycardai/auth-monorepo",
   "private": true,
-  "workspaces": [
-    "packages/*",
-    "frameworks/*"
-  ],
+  "packageManager": "pnpm@9.15.0",
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
-    "fmt": "npm run fmt --workspaces --if-present",
-    "fmt:check": "npm run fmt:check --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present",
-    "lint:fix": "npm run lint:fix --workspaces --if-present",
+    "build": "pnpm -r run --if-present build",
+    "fmt": "pnpm -r run --if-present fmt",
+    "fmt:check": "pnpm -r run --if-present fmt:check",
+    "lint": "pnpm -r run --if-present lint",
+    "lint:fix": "pnpm -r run --if-present lint:fix",
     "test": "vitest",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "pnpm -r run --if-present typecheck"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
