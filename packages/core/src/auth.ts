@@ -325,7 +325,7 @@ export function createAuth<TSubject, TContext = unknown>(
     if (throwOnFailure) {
       // The deployment's boundary owns the body; the middleware throws
       // its own ChallengeError carrying the merged challenge — the
-      // same header set aggregateFailureResponse would emit. A failure
+      // same header set respond mode's merge below would emit. A failure
       // on presented credentials supplies the vocabulary — "token
       // expired" is the story, copied so the boundary can name it, with
       // the scheme's error chained as cause; the generic
@@ -344,8 +344,42 @@ export function createAuth<TSubject, TContext = unknown>(
       });
     }
 
-    // Merge scheme challenges into one response.
-    return aggregateFailureResponse(challenges);
+    // Merge scheme challenges into the single respond-mode failure
+    // Response. Zero challenges (every scheme abstained) is a default
+    // bare 401 — shouldn't happen in practice, but keeps us honest
+    // defensively. Otherwise the first challenge's status/statusText/
+    // body and headers carry — only one body can survive, and caller
+    // ordering decides which, as it does for schemes profiled to
+    // different failure statuses — and every later challenge
+    // contributes all of its headers except content headers (its body
+    // is discarded, so the fields describing it would lie), with
+    // `Headers.append` comma-joining a name already present.
+    //
+    // Append-on-collision keeps the core scheme-neutral: no registry
+    // of scheme-specific challenge fields to fall out of date, and a
+    // third-party scheme's headers survive without core knowing them.
+    // A header disjoint across schemes carries through untouched, and
+    // a header two schemes share is, in practice, list-valued
+    // challenge vocabulary — WWW-Authenticate's #challenge production,
+    // the original reason the merge exists ([basic(), bearer()] must
+    // offer both challenges, not just the first). Two schemes
+    // colliding on a singleton field is their shared vocabulary to
+    // reconcile, not this merge's to adjudicate.
+    const first = challenges[0];
+    if (first === undefined) return new Response(null, { status: 401 });
+    if (challenges.length === 1) return first;
+    const headers = new Headers(first.headers);
+    for (let i = 1; i < challenges.length; i++) {
+      for (const [name, value] of challenges[i]!.headers) {
+        if (isContentHeader(name)) continue;
+        headers.append(name, value);
+      }
+    }
+    return new Response(first.body, {
+      status: first.status,
+      statusText: first.statusText,
+      headers,
+    });
   }
 
   /**
@@ -395,67 +429,6 @@ export function createAuth<TSubject, TContext = unknown>(
   };
 }
 
-/**
- * Aggregates scheme-authored challenge Responses into the single
- * response emitted when no scheme in the iteration succeeded.
- *
- * Redirect challenges never reach this function — `run` returns the
- * first 3xx before entering either failure path, so by the time
- * aggregation happens every challenge is a failure to merge.
- *
- * Aggregation policy:
- * - **Zero challenges** — default 401 with no body / no headers.
- *   Shouldn't happen in practice (schemes usually contribute something)
- *   but keeps us honest defensively.
- * - **Otherwise** — the first response's status/statusText/body and
- *   headers carry, and every later response contributes *all* of its
- *   headers, appending when a name is already present. Content headers
- *   are the one exception: a later response's body is discarded, so
- *   the fields describing it would lie.
- *
- * Append-on-collision keeps the core scheme-neutral — no registry of
- * scheme-specific challenge fields to fall out of date, and a
- * third-party scheme's headers survive without core knowing them.
- * It is also right where it matters: a header DISJOINT across schemes
- * carries through untouched, and a header two schemes share is, in
- * practice, a list-valued challenge vocabulary — `WWW-Authenticate`'s
- * `#challenge` production, which is the original reason the merge
- * exists (`[basic(), bearer()]` must offer both challenges, not just
- * the first). Two schemes colliding on a singleton field would
- * produce an invalid comma-join, but that is the schemes' shared
- * vocabulary to reconcile, not this aggregator's to adjudicate.
- *
- * The first-response-wins-for-body rule matters for schemes that
- * include a body on their 401 (e.g. a JSON error object). Only one
- * body can survive; caller ordering decides which.
- */
-function aggregateFailureResponse(challenges: readonly Response[]): Response {
-  if (challenges.length === 0) {
-    return new Response(null, { status: 401 });
-  }
-  // Fast path for a single challenge: return it directly.
-  const first = challenges[0]!;
-  if (challenges.length === 1) return first;
-  // Merge headers. Start from the first response's headers, then carry
-  // every subsequent response's headers (content headers excepted —
-  // those bodies are discarded); `Headers.append` comma-joins a name
-  // already present. The first response's status carries — schemes
-  // profiled to different failure statuses are reconciled by caller
-  // order.
-  const headers = new Headers(first.headers);
-  for (let i = 1; i < challenges.length; i++) {
-    for (const [name, value] of challenges[i]!.headers) {
-      if (isContentHeader(name)) continue;
-      headers.append(name, value);
-    }
-  }
-  return new Response(first.body, {
-    status: first.status,
-    statusText: first.statusText,
-    headers,
-  });
-}
-
 /** Headers that describe a body. Excluded whenever a challenge's headers
  * travel without that body: a later challenge merged into the aggregate
  * (first body wins), or a challenge lifted onto a thrown error, where the
@@ -467,7 +440,7 @@ function isContentHeader(name: string): boolean {
 
 /**
  * The challenge a thrown failure carries in `throwOnFailure` mode — the
- * same header set {@link aggregateFailureResponse} would emit, merged
+ * same header set respond mode's aggregate merge emits, merged
  * with the same idiom: `Headers.append`, which comma-joins list-valued
  * fields and keeps `Set-Cookie` a true list (read it back with
  * `getSetCookie()`; a record channel would corrupt it, commas being
