@@ -36,10 +36,10 @@ export type CreateAuthOptions = {
    * - `true` — for deployments with an error boundary of their own:
    *   the middleware throws an `AuthChallengeError` instead — the
    *   challenge (the merged scheme challenges, or the successful
-   *   scheme's translation) as `headers`, the failure's own
-   *   vocabulary (`status`, `code`, `scope`, `message`) copied so the
-   *   boundary can name "token expired" rather than a generic, and
-   *   the original error chained as `cause`. The boundary owns the
+   *   scheme's translation) as `headers`, the failure's `status` and
+   *   `message` so the boundary can name "token expired" rather than
+   *   a generic, and the original error chained as `cause` for any
+   *   further detail (`code`, `scope`). The boundary owns the
    *   body — a Problem Details document, say — while the
    *   machine-readable challenge still rides the response headers.
    *   When every scheme saw nothing attempted, the throw is a bare
@@ -144,10 +144,10 @@ export function createAuth<TSubject, TContext = unknown>(
    *   4xx status is treated as an authentication failure — the
    *   scheme is recorded with its error, and iteration continues. In
    *   `throwOnFailure` mode the first such error is also what the
-   *   thrown `AuthChallengeError` describes (vocabulary copied, the
-   *   error itself as `cause`) if no scheme ultimately succeeds — a
-   *   failure on presented credentials outranks the generic
-   *   "authentication required."
+   *   thrown `AuthChallengeError` describes (status and message
+   *   carried, the error itself as `cause`) if no scheme ultimately
+   *   succeeds — a failure on presented credentials outranks the
+   *   generic "authentication required."
    * - Only when no scheme succeeds is each recorded scheme's
    *   `challenge(err)` asked to contribute a challenge (it may
    *   abstain by returning undefined). A successful request never
@@ -477,33 +477,27 @@ function mergedChallengeHeaders(challenges: readonly Response[]): Headers {
 
 /**
  * Build the {@link AuthChallengeError} thrown in `throwOnFailure`
- * mode: thrower vocabulary copied from the failure it describes, the
- * schemes' merged challenge as `headers` (rendered by
+ * mode: the wire answer — the failure's `status` and the schemes'
+ * merged challenge as `headers` (rendered by
  * {@link mergedChallengeHeaders} — content headers excluded,
- * `Set-Cookie` preserved as a list), and the original error chained
- * as `cause`. Constructing a fresh error, rather than decorating and
- * rethrowing the caught one, means the middleware never mutates a
- * caller's object — shared or frozen error instances are fine — and
- * everything it throws passes `isAuthError`, whatever class the
- * originating scheme threw.
+ * `Set-Cookie` preserved as a list) — with the failure's `message`
+ * carried over for one-glance logs, and the original error chained as
+ * `cause`. Everything else (`code`, `scope`, a scheme's own fields)
+ * lives on the cause alone: the scheme's `challenge()` already
+ * rendered that vocabulary into the headers, so copying it would
+ * serve no renderer — and not copying means this function never reads
+ * a provenance-admitted foreign shape beyond `status` and `message`.
  *
- * `code` and `scope` are read structurally and validated: the failure
- * may be a third-party scheme's own error shape (accepted by
- * provenance), and a differently-shaped property is someone else's
- * field, not auth vocabulary.
+ * Constructing a fresh error, rather than decorating and rethrowing
+ * the caught one, means the middleware never mutates a caller's
+ * object — shared or frozen error instances are fine — and everything
+ * it throws passes `isAuthError`, whatever class the originating
+ * scheme threw.
  */
 function challengeError(original: AuthError, challenges: readonly Response[]): AuthChallengeError {
-  const code = typeof original.code === "string" ? original.code : undefined;
-  const raw = (original as { scope?: unknown }).scope;
-  const scope =
-    Array.isArray(raw) && raw.length > 0 && raw.every((s) => typeof s === "string")
-      ? (raw as readonly string[])
-      : undefined;
   const message = typeof original.message === "string" && original.message !== "" ? original.message : undefined;
   return new AuthChallengeError(message, {
     status: original.status,
-    ...(code !== undefined ? { code } : {}),
-    ...(scope !== undefined ? { scope } : {}),
     headers: mergedChallengeHeaders(challenges),
     cause: original,
   });

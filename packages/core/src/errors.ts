@@ -208,14 +208,16 @@ export class ForbiddenError extends AuthError {
  * answer as an error. Deployments render it, they don't construct it.
  *
  * The middleware authors a fresh instance for every failed request:
- * thrower vocabulary (`status`, `code`, `scope`, `message`) copied
- * from the failure it describes, the schemes' merged challenge as
- * `headers`, and the original error — a scheme's own class, a
- * downstream `ForbiddenError` — chained as `cause`. Throwing its own
- * class, rather than decorating and rethrowing the caught one, is what
- * keeps the middleware from ever mutating a caller's object and
- * guarantees that everything it throws passes {@link isAuthError},
- * whatever class the originating scheme threw.
+ * the failure's `status`, the schemes' merged challenge as `headers`,
+ * the failure's `message` carried over for one-glance logs, and the
+ * original error — a scheme's own class, a downstream
+ * `ForbiddenError` — chained as `cause`. Everything else (`code`,
+ * `scope`, a scheme's own fields) lives on the cause alone; the
+ * challenge headers already carry that vocabulary in wire form.
+ * Throwing its own class, rather than decorating and rethrowing the
+ * caught one, is what keeps the middleware from ever mutating a
+ * caller's object and guarantees that everything it throws passes
+ * {@link isAuthError}, whatever class the originating scheme threw.
  *
  * A boundary renders it directly:
  *
@@ -233,7 +235,7 @@ export class ForbiddenError extends AuthError {
 export class AuthChallengeError extends AuthError {
   readonly headers: Headers;
 
-  constructor(message: string | undefined, options: AuthErrorInit & { status: number; headers: Headers }) {
+  constructor(message: string | undefined, options: ErrorOptions & { status: number; headers: Headers }) {
     super(message, options);
     this.name = "AuthChallengeError";
     this.headers = options.headers;
