@@ -303,6 +303,84 @@ describe("createAuth — error-status challenges", () => {
     expect(err.headers.get("Location")).toBeNull();
   });
 
+  it("lets the leading failure outrank a later failing scheme's redirect", async () => {
+    // [bearer, session], both failing (expired token plus a stale
+    // cookie the browser attached): the first failure leads, so the
+    // client gets invalid_token, not a bounce a fetch cannot follow.
+    // Scheme order is the policy: flipped, the session's bounce leads.
+    const expired: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("expired");
+      },
+      challenge: () => authChallenge('Bearer realm="api", error="invalid_token"'),
+    };
+    const staleSession: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("session expired");
+      },
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/login" },
+        }),
+    };
+    const auth = createAuth<User>();
+
+    const bearerFirst = auth.authenticate(
+      [expired, staleSession],
+      async () => new Response("never"),
+    );
+    const res = await bearerFirst(req());
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api", error="invalid_token"');
+    expect(res.headers.get("Location")).toBeNull();
+
+    const sessionFirst = auth.authenticate(
+      [staleSession, expired],
+      async () => new Response("never"),
+    );
+    const flipped = await sessionFirst(req());
+    expect(flipped.status).toBe(302);
+    expect(flipped.headers.get("Location")).toBe("https://idp.example/login");
+  });
+
+  it("falls back to an abstainer's redirect when no scheme renders a challenge", async () => {
+    // [cookie scheme that throws with no translator, login scheme that
+    // abstains with a 302]: a browser resending its stale cookie must
+    // reach login, not sit on a bare 401 it can never escape.
+    const cookieNoTranslator: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("session expired");
+      },
+    };
+    const login: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/login" },
+        }),
+    };
+
+    const respond = createAuth<User>().authenticate(
+      [cookieNoTranslator, login],
+      async () => new Response("never"),
+    );
+    const res = await respond(req());
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://idp.example/login");
+
+    // Throw mode agrees: the redirect carve-out returns a Response in
+    // either mode rather than throwing an empty-headed ChallengeError.
+    const throwing = createAuth<User>({ throwOnFailure: true }).authenticate(
+      [cookieNoTranslator, login],
+      async () => new Response("never"),
+    );
+    const thrown = await throwing(req());
+    expect(thrown.status).toBe(302);
+    expect(thrown.headers.get("Location")).toBe("https://idp.example/login");
+  });
+
   it("still returns a redirect from the scheme whose credentials failed", async () => {
     // A session scheme bouncing on its own expired session is answering
     // the request's actual disposition — the redirect wins.

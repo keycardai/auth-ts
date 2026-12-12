@@ -45,10 +45,10 @@ export type CreateAuthOptions = {
    *   When every scheme saw nothing attempted, the throw is a bare
    *   401 "authentication required." One carve-out: a redirect
    *   challenge is still returned as a Response — a redirect is not an
-   *   error — when it answers the request's disposition: rendered by
-   *   the scheme whose credentials failed, or on a request that
-   *   presented nothing. An abstaining scheme's redirect never masks a
-   *   presented credential's failure.
+   *   error — when it answers the request's disposition: rendered for
+   *   the leading failure, on a request that presented nothing, or as
+   *   the fallback when no scheme renders a challenge at all. Another
+   *   scheme's redirect never masks a presented credential's failure.
    */
   throwOnFailure?: boolean;
 };
@@ -329,26 +329,33 @@ export function createAuth<TSubject, TContext = unknown>(
     // HTTP Signature Keys spec's 400s, say) is still a failure, thrown
     // or aggregated like any other.
     //
-    // But a redirect wins only when it answers the request's actual
-    // disposition: from the scheme that examined credentials (its own
-    // failure — a session scheme bouncing on its expired session), or
-    // on a request where nothing was presented. An abstaining scheme's
-    // bounce-to-login must not mask a presented credential's failure —
-    // an API client holding an expired token needs the 401 and its
-    // error code, not a 302 to an interactive login — and scheme order
-    // could not defend against it, since a redirect outranks position.
-    // Such a redirect is dropped rather than merged: Location is a
-    // singleton answer, not challenge vocabulary.
+    // But a redirect wins outright only when it answers the request's
+    // actual disposition: rendered for the leading failure — the first,
+    // in scheme order, the same precedence the status and throw path
+    // give it — or on a request where nothing was presented. Any other
+    // scheme's bounce-to-login must not mask a presented credential's
+    // failure: an API client holding an expired token needs the 401
+    // and its error code, not a 302 to an interactive login, and
+    // scheme order could not defend against it, since a redirect would
+    // outrank position. Such a redirect is held rather than merged —
+    // Location is a singleton answer, not challenge vocabulary — and
+    // used only as a fallback when no scheme renders a challenge at
+    // all: a browser whose stale session fails a translator-less
+    // scheme must still reach login, not sit on a bare 401 it can
+    // never escape.
     const challenges: Response[] = [];
+    let redirect: Response | undefined;
     for (const { scheme, error } of attempted) {
       const challenge = await scheme.challenge?.(error, options);
       if (challenge === undefined) continue;
       if (challenge.status >= 300 && challenge.status < 400) {
-        if (failure === undefined || error !== undefined) return challenge;
+        if (failure === undefined || error === failure) return challenge;
+        redirect ??= challenge;
         continue;
       }
       challenges.push(challenge);
     }
+    if (challenges.length === 0 && redirect !== undefined) return redirect;
 
     if (throwOnFailure) {
       // The deployment's boundary owns the body; the middleware throws

@@ -102,7 +102,11 @@ export type Scheme<TSubject, TContext = void> = {
    * May be sync or async. Redirect-based schemes (OAuth
    * authorization-code, SAML) typically need I/O here — persisting a
    * PKCE verifier, nonce, or request ID before emitting the redirect
-   * — so returning a `Promise<Response>` is a first-class case.
+   * — so returning a `Promise<Response>` is a first-class case. Treat
+   * such state as speculative: when another scheme's failure leads,
+   * a rendered redirect may be held or dropped in favor of that
+   * failure's challenge, leaving the persisted state unused — give it
+   * a TTL, as authorization-request state should have anyway.
    *
    * Use `@keycardai/http-auth`'s `challengeResponse(challenges, init?)`
    * helper for the common HTTP-standard case (401 with a
