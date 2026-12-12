@@ -1,0 +1,33 @@
+packages/http-bearer/README.md
+  s_0a7a3b4a132b67::t_6c21ca72ab9070 1-35
+packages/http-bearer/package.json
+  s_0a7a3b4a132b67::t_fe20ce04229fa0 1-34
+packages/http-bearer/src/bearer.ts
+  s_0a7a3b4a132b67::t_5e14d812b4e0c8 1-259
+packages/http-bearer/src/index.ts
+  s_0a7a3b4a132b67::t_5af2183baacacb 1
+packages/http-bearer/test/bearer.test.ts
+  s_0a7a3b4a132b67::t_af119d11530134 1-355
+packages/http-bearer/tsconfig.json
+  s_0a7a3b4a132b67::t_95abd641ab430b 1-10
+pnpm-lock.yaml
+  s_0a7a3b4a132b67::t_6ce393208ed62d 32-37
+vitest.config.ts
+  s_0a7a3b4a132b67::t_8f30fbc2e3810f 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "948e5568b6acb72ecf653ba9f091995feb0dfffb",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
