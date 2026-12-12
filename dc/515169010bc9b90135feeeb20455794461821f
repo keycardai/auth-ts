@@ -1,0 +1,20 @@
+packages/http-bearer/src/bearer.ts
+  s_0a7a3b4a132b67::t_446e663fec0515 238-242,246,250
+  s_0a7a3b4a132b67::t_c7a72216aaa17d 235-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dc515169010bc9b90135feeeb20455794461821f",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
