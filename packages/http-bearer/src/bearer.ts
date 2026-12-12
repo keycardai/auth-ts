@@ -126,6 +126,14 @@ export type BearerOptions<TSubject, TContext = void> = {
  * })
  * ```
  */
+/**
+ * The status codes Bearer's challenge vocabulary answers with —
+ * RFC 6750 §3.1 maps its error codes onto exactly these:
+ * `invalid_request` → 400, `invalid_token` → 401,
+ * `insufficient_scope` → 403. Outside them the translator abstains.
+ */
+const CHALLENGEABLE_STATUS_CODES = new Set([400, 401, 403]);
+
 export function bearer<TSubject, TContext = void>(
   options: BearerOptions<TSubject, TContext>,
 ): Scheme<TSubject, TContext> {
@@ -221,9 +229,7 @@ export function bearer<TSubject, TContext = void>(
      */
     challenge(err, options) {
       const status = err?.status ?? 401;
-      if (status !== 400 && status !== 401 && status !== 403) {
-        return undefined;
-      }
+      if (!CHALLENGEABLE_STATUS_CODES.has(status)) return undefined;
 
       const params: Record<string, string> = { ...baseParams };
 
