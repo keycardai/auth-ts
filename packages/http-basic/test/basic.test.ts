@@ -1,4 +1,9 @@
-import { AuthError, ForbiddenError, UnauthorizedError } from "@keycardai/auth-core";
+import {
+  AuthError,
+  BadRequestError,
+  ForbiddenError,
+  UnauthorizedError,
+} from "@keycardai/auth-core";
 import { describe, expect, it, vi } from "vitest";
 import { basic } from "../src/basic.js";
 
@@ -43,28 +48,43 @@ describe("basic — request parsing", () => {
     expect(result).toBeUndefined();
   });
 
-  it("throws UnauthorizedError when encoded payload is empty", async () => {
+  it("rejects a header-unsafe realm at construction", () => {
+    // A newline or non-Latin-1 realm would make every challenge
+    // Response throw at request time — each 401 a 500. Fail at startup,
+    // where the misconfiguration is.
+    const verify = async () => ({ subject: alice });
+    expect(() => basic<User>({ realm: "line\nbreak", verify })).toThrow(TypeError);
+    expect(() => basic<User>({ realm: "管理", verify })).toThrow(TypeError);
+    // Latin-1 beyond ASCII is fine — the quoted-string grammar covers it.
+    expect(() => basic<User>({ realm: "café", verify })).not.toThrow();
+  });
+
+  it("throws BadRequestError when encoded payload is empty", async () => {
     const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq("Basic ")));
-    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err).toBeInstanceOf(BadRequestError);
+    expect((err as BadRequestError).message).toBe("Missing credentials");
   });
 
-  it("throws UnauthorizedError when payload is not valid base64", async () => {
+  it("throws BadRequestError when payload is not valid base64", async () => {
     const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq("Basic !!!not-base64!!!")));
-    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err).toBeInstanceOf(BadRequestError);
   });
 
-  it("throws UnauthorizedError when decoded payload has no colon", async () => {
+  it("throws BadRequestError when decoded payload has no colon", async () => {
+    // Per RFC 7617 the credentials are base64(user-id ":" password);
+    // a payload without the mandatory separator is a malformed
+    // request, not rejected credentials.
     const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq(`Basic ${encode("nocolon")}`)));
-    expect(err).toBeInstanceOf(UnauthorizedError);
+    expect(err).toBeInstanceOf(BadRequestError);
   });
 });
 
 describe("basic — verify integration", () => {
   it("invokes verify with username and password", async () => {
-    const verify = vi.fn(async () => alice);
+    const verify = vi.fn(async () => ({ subject: alice }));
     const scheme = basic<User>({ verify });
     const request = basicReq(`Basic ${encode("alice:hunter2")}`);
     await scheme.authenticate(request);
@@ -72,17 +92,48 @@ describe("basic — verify integration", () => {
   });
 
   it("splits on the first colon so password may contain colons", async () => {
-    const verify = vi.fn(async () => alice);
+    const verify = vi.fn(async () => ({ subject: alice }));
     const scheme = basic<User>({ verify });
     await scheme.authenticate(basicReq(`Basic ${encode("alice:a:b:c")}`));
     expect(verify).toHaveBeenCalledWith("alice", "a:b:c");
   });
 
-  it("decodes UTF-8 credentials correctly", async () => {
-    const verify = vi.fn(async () => alice);
-    const scheme = basic<User>({ verify });
+  it("decodes UTF-8 credentials when charset opts in", async () => {
+    const verify = vi.fn(async () => ({ subject: alice }));
+    const scheme = basic<User>({ charset: "UTF-8", verify });
     await scheme.authenticate(basicReq(`Basic ${encode("ålice:pässwörd")}`));
     expect(verify).toHaveBeenCalledWith("ålice", "pässwörd");
+  });
+
+  it("decodes as Latin-1 by default", async () => {
+    // The historical default; RFC 7617 leaves the encoding unspecified
+    // absent charset, and the server answers on the wire rather than
+    // by sniffing. A lone 0xE4 is a credential, not a malformed
+    // request — verify decides whether it matches.
+    const verify = vi.fn(async () => ({ subject: alice }));
+    const scheme = basic<User>({ verify });
+    await scheme.authenticate(basicReq(`Basic ${btoa("alice:p\xe4ss")}`));
+    expect(verify).toHaveBeenCalledWith("alice", "päss");
+  });
+
+  it("reads UTF-8 bytes as Latin-1 when charset is not declared", async () => {
+    // Pins the contract's sharp edge: a browser sending UTF-8 against
+    // an undeclared charset yields the Latin-1 reading (mojibake) into
+    // verify — the deployment's cue to set charset, which also fixes
+    // its advertisement.
+    const verify = vi.fn(async () => ({ subject: alice }));
+    const scheme = basic<User>({ verify });
+    await scheme.authenticate(basicReq(`Basic ${encode("alice:päss")}`));
+    expect(verify).toHaveBeenCalledWith("alice", "pÃ¤ss");
+  });
+
+  it("falls back to Latin-1 for non-UTF-8 bytes under a declared charset", async () => {
+    // Even an advertised charset cannot make a client comply; the
+    // bytes are still a credential for verify to reject.
+    const verify = vi.fn(async () => ({ subject: alice }));
+    const scheme = basic<User>({ charset: "UTF-8", verify });
+    await scheme.authenticate(basicReq(`Basic ${btoa("alice:p\xe4ss")}`));
+    expect(verify).toHaveBeenCalledWith("alice", "päss");
   });
 
   it("succeeds when verify accepts the credential", async () => {
@@ -177,6 +228,18 @@ describe("basic — challenge", () => {
     const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const response = scheme.challenge!(new UnauthorizedError());
     expect(wwwAuth(response)).toBe("Basic");
+  });
+
+  it("escapes quotes and backslashes in the realm per quoted-string", () => {
+    // Basic owns its own wire syntax; RFC 7235's quoted-string rules
+    // are the one subtlety, exercised here since no shared serializer
+    // backs them anymore.
+    const scheme = basic<User>({
+      realm: 'say "hi" \\ bye',
+      verify: async () => ({ subject: alice }),
+    });
+    const response = scheme.challenge!(new UnauthorizedError());
+    expect(wwwAuth(response)).toBe('Basic realm="say \\"hi\\" \\\\ bye"');
   });
 
   it("returns undefined for 403 (no Basic-specific challenge on forbidden)", () => {
