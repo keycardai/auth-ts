@@ -216,11 +216,11 @@ export function bearer<TSubject, TContext = void>(
      * - `err.scope`, or the mount's `options.scope` → `scope=`.
      *
      * The emitted `scope` is the union of the error's own `scope` (the
-     * specific shortfall, listed first) and the mount's declared scope
+     * ungranted tokens, listed first) and the mount's declared scope
      * — §3's attribute names what is "necessary to access the
      * protected resource," and the mount's tokens are necessary by
-     * definition, so a client retrying with only the shortfall's
-     * tokens would bounce off the mount's gate. Only the
+     * definition, so a client retrying with only the
+     * ungranted tokens would bounce off the mount's gate. Only the
      * error-declared scope triggers the `insufficient_scope`
      * inference — the mount's says what the route needs, not that
      * this request fell short of it.
@@ -236,14 +236,16 @@ export function bearer<TSubject, TContext = void>(
       // thrower outside TypeScript can put anything there; one isArray
       // check keeps a junk shape from costing the client its challenge.
       // Both sources default to empty, and emptiness is judged where
-      // it means something: a declared shortfall drives the inference,
-      // a non-empty union gets emitted.
-      const declared = err !== undefined && Array.isArray(err.scope) ? err.scope : [];
-      const scope = [...new Set([...declared, ...(options?.scope ?? [])])];
+      // it means something: ungranted scope drives the inference, a
+      // non-empty union gets emitted. Only the throw site can know
+      // grantedness — the mount's configured scope could never be
+      // called ungranted — which is why the inference keys on it alone.
+      const ungrantedScope = err !== undefined && Array.isArray(err.scope) ? err.scope : [];
+      const scope = [...new Set([...ungrantedScope, ...(options?.scope ?? [])])];
 
       if (err?.code) {
         params.error = err.code;
-      } else if (status === 403 && declared.length > 0) {
+      } else if (status === 403 && ungrantedScope.length > 0) {
         params.error = "insufficient_scope";
       }
       if (err?.message) params.error_description = err.message;
