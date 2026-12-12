@@ -334,14 +334,15 @@ describe("bearer — mount scope advertisement", () => {
 
   it("emits the union of the error's scope and the mount's", () => {
     // The mount's tokens are necessary by definition — a client
-    // retrying with only the shortfall's tokens would bounce off the
-    // mount's gate. The shortfall leads, the mount's extras follow.
+    // retrying with only the ungranted tokens would bounce off the
+    // mount's gate. The mount's lead as the stable prefix the bare
+    // challenge already advertises; the ungranted tokens follow.
     const response = scheme().challenge!(
       new ForbiddenError(undefined, { scope: ["admin.write"] }),
       { scope: ["roll"] },
     );
     expect(wwwAuth(response)).toBe(
-      'Bearer realm="api", error="insufficient_scope", scope="admin.write roll"',
+      'Bearer realm="api", error="insufficient_scope", scope="roll admin.write"',
     );
   });
 
@@ -351,7 +352,7 @@ describe("bearer — mount scope advertisement", () => {
       { scope: ["roll"] },
     );
     expect(wwwAuth(response)).toBe(
-      'Bearer realm="api", error="insufficient_scope", scope="admin.write roll"',
+      'Bearer realm="api", error="insufficient_scope", scope="roll admin.write"',
     );
   });
 

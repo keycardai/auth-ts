@@ -216,7 +216,8 @@ export function bearer<TSubject, TContext = void>(
      * - `err.scope`, or the mount's `options.scope` → `scope=`.
      *
      * The emitted `scope` is the union of the error's own `scope` (the
-     * ungranted tokens, listed first) and the mount's declared scope
+     * ungranted tokens) and the mount's declared scope (listed first —
+     * the same stable prefix the bare challenge advertises)
      * — §3's attribute names what is "necessary to access the
      * protected resource," and the mount's tokens are necessary by
      * definition, so a client retrying with only the
@@ -241,7 +242,7 @@ export function bearer<TSubject, TContext = void>(
       // grantedness — the mount's configured scope could never be
       // called ungranted — which is why the inference keys on it alone.
       const ungrantedScope = err !== undefined && Array.isArray(err.scope) ? err.scope : [];
-      const scope = [...new Set([...ungrantedScope, ...(options?.scope ?? [])])];
+      const scope = [...new Set([...(options?.scope ?? []), ...ungrantedScope])];
 
       if (err?.code) {
         params.error = err.code;
