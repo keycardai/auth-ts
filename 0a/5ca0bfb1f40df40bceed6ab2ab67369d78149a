@@ -1,0 +1,20 @@
+packages/http-bearer/README.md
+  s_0a7a3b4a132b67::t_d868f6c9cf59a2 22,26
+  s_0a7a3b4a132b67::t_7c95bad9417bbd 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0a5ca0bfb1f40df40bceed6ab2ab67369d78149a",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
