@@ -1,4 +1,9 @@
-import { AuthError, BadRequestError, ForbiddenError, UnauthorizedError } from "@keycardai/auth-core";
+import {
+  AuthError,
+  BadRequestError,
+  ForbiddenError,
+  UnauthorizedError,
+} from "@keycardai/auth-core";
 import { describe, expect, it, vi } from "vitest";
 import { bearer } from "../src/bearer.js";
 
@@ -37,6 +42,28 @@ describe("bearer — request parsing", () => {
     });
     const result = await scheme.authenticate(bearerReq("Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=="));
     expect(result).toBeUndefined();
+  });
+
+  it("rejects a header-unsafe realm at construction", () => {
+    // A newline or non-Latin-1 realm would make every challenge
+    // Response throw at request time — each 401 a 500. Fail at startup,
+    // where the misconfiguration is.
+    const verify = async () => ({ subject: alice });
+    expect(() => bearer<User>({ realm: "line\nbreak", verify })).toThrow(TypeError);
+    expect(() => bearer<User>({ realm: "管理", verify })).toThrow(TypeError);
+    expect(() => bearer<User>({ realm: "café", verify })).not.toThrow();
+  });
+
+  it("sanitizes dynamic params to valid field content", () => {
+    // error_description carries a thrower's message; a newline in it
+    // must not cost the client its challenge.
+    const scheme = bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
+    const response = scheme.challenge!(
+      new UnauthorizedError("token\nexpired", { code: "invalid_token" }),
+    );
+    expect(response?.headers.get("WWW-Authenticate")).toBe(
+      'Bearer realm="api", error="invalid_token", error_description="tokenexpired"',
+    );
   });
 
   it("throws 400 with code=invalid_request when token is empty", async () => {
@@ -305,13 +332,27 @@ describe("bearer — mount scope advertisement", () => {
     );
   });
 
-  it("the error's own scope wins over the mount's", () => {
+  it("emits the union of the error's scope and the mount's", () => {
+    // The mount's tokens are necessary by definition — a client
+    // retrying with only the ungranted tokens would bounce off the
+    // mount's gate. The mount's lead as the stable prefix the bare
+    // challenge already advertises; the ungranted tokens follow.
     const response = scheme().challenge!(
       new ForbiddenError(undefined, { scope: ["admin.write"] }),
       { scope: ["roll"] },
     );
     expect(wwwAuth(response)).toBe(
-      'Bearer realm="api", error="insufficient_scope", scope="admin.write"',
+      'Bearer realm="api", error="insufficient_scope", scope="roll admin.write"',
+    );
+  });
+
+  it("dedupes scope tokens shared by the error and the mount", () => {
+    const response = scheme().challenge!(
+      new ForbiddenError(undefined, { scope: ["admin.write", "roll"] }),
+      { scope: ["roll"] },
+    );
+    expect(wwwAuth(response)).toBe(
+      'Bearer realm="api", error="insufficient_scope", scope="roll admin.write"',
     );
   });
 

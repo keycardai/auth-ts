@@ -18,9 +18,7 @@
  */
 
 import { BadRequestError, UnauthorizedError } from "@keycardai/auth-core";
-import type { Scheme, Authenticated, Verified } from "@keycardai/auth-core";
-import { challengeResponse } from "@keycardai/http-auth";
-import type { Challenge } from "@keycardai/http-auth";
+import type { Scheme, Verified } from "@keycardai/auth-core";
 
 /**
  * Matches the `Authorization` header value for the Bearer scheme.
@@ -36,12 +34,49 @@ import type { Challenge } from "@keycardai/http-auth";
 const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i;
 
 /**
+ * Wraps `value` in double quotes with `\` and `"` escaped — RFC 7235's
+ * `quoted-string` production. Bearer owns its own wire syntax
+ * (`Bearer realm=<quoted>, error=<quoted>, ...`, RFC 6750 §3) rather
+ * than depending on a general challenge serializer.
+ */
+function quoteParam(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * Valid field content per RFC 9110's field-value grammar as the Fetch
+ * `Headers` class enforces it: HTAB and visible/obs-text bytes, no
+ * other control characters, nothing beyond 0xFF. Quoting handles `"`
+ * and `\`, but no escape exists for a newline or a non-Latin-1 code
+ * point — such a value would make the challenge Response throw,
+ * turning the 401 into a 500. The configured realm is validated at
+ * construction, where the misconfiguration is; dynamic params (an
+ * error message riding `error_description=`, scope tokens) are
+ * sanitized at render instead — a thrower's newline must not cost the
+ * client its challenge.
+ */
+const VALID_FIELD_CONTENT = /^[\t\x20-\x7e\x80-\xff]*$/;
+
+function assertValidFieldValue(name: string, value: string): void {
+  if (!VALID_FIELD_CONTENT.test(value)) {
+    throw new TypeError(
+      `${name} must contain only header-safe characters (Latin-1, no control characters)`,
+    );
+  }
+}
+
+function sanitizeFieldContent(value: string): string {
+  return value.replace(/[^\t\x20-\x7e\x80-\xff]/g, "");
+}
+
+/**
  * User-supplied verify callback: given the parsed bearer token, resolve
  * to a subject (a user, service account, etc.) or return `null` /
  * `undefined` if the token is invalid.
  *
- * Return shapes accepted:
- * - `TSubject` — the simple case; the value is the subject.
+ * Return shapes accepted — always the `{ subject, context? }` wrapper,
+ * core's `Verified` contract, never the bare subject:
+ * - `{ subject }` — the simple case.
  * - `{ subject, context }` — when you want to surface additional
  *   payload alongside the subject (granted scope, expiry, etc.).
  *   Retrieved downstream via `auth.context()`.
@@ -74,6 +109,14 @@ export type BearerOptions<TSubject, TContext = void> = {
 };
 
 /**
+ * The status codes Bearer's challenge vocabulary answers with —
+ * RFC 6750 §3.1 maps its error codes onto exactly these:
+ * `invalid_request` → 400, `invalid_token` → 401,
+ * `insufficient_scope` → 403. Outside them the translator abstains.
+ */
+const CHALLENGEABLE_STATUS_CODES = new Set([400, 401, 403]);
+
+/**
  * Constructs a Bearer authentication scheme instance.
  *
  * @example
@@ -84,7 +127,10 @@ export type BearerOptions<TSubject, TContext = void> = {
  * const auth = createAuth<User>()
  * const scheme = bearer({
  *   realm: 'api',
- *   verify: async (token) => db.userByToken(token),  // returns User | null
+ *   verify: async (token) => {
+ *     const user = await db.userByToken(token)  // User | null
+ *     return user ? { subject: user } : null
+ *   },
  * })
  *
  * export default auth.authenticate([scheme], async (req) => {
@@ -95,6 +141,7 @@ export type BearerOptions<TSubject, TContext = void> = {
 export function bearer<TSubject, TContext = void>(
   options: BearerOptions<TSubject, TContext>,
 ): Scheme<TSubject, TContext> {
+  if (options.realm) assertValidFieldValue("realm", options.realm);
   const baseParams: Record<string, string> = options.realm ? { realm: options.realm } : {};
 
   return {
@@ -172,48 +219,58 @@ export function bearer<TSubject, TContext = void>(
      * - `err.message` → `error_description=`.
      * - `err.scope`, or the mount's `options.scope` → `scope=`.
      *
-     * The error's own `scope` states the specific shortfall and wins;
-     * the mount's declared scope is the general advertisement, so an
-     * otherwise-bare challenge still names what to ask for (§3's
-     * `scope` attribute). Only the error-declared scope triggers the
-     * `insufficient_scope` inference — the mount's says what the
-     * route needs, not that this request fell short of it.
+     * The emitted `scope` is the union of the error's own `scope` (the
+     * ungranted tokens) and the mount's declared scope (listed first —
+     * the same stable prefix the bare challenge advertises)
+     * — §3's attribute names what is "necessary to access the
+     * protected resource," and the mount's tokens are necessary by
+     * definition, so a client retrying with only the
+     * ungranted tokens would bounce off the mount's gate. Only the
+     * error-declared scope triggers the `insufficient_scope`
+     * inference — the mount's says what the route needs, not that
+     * this request fell short of it.
      *
-     * `err.scope` is read structurally and validated — like
-     * `isAuthError`, the error may have crossed a package or realm
-     * boundary, and a `scope` property shaped differently is someone
-     * else's field, not a requirement.
      */
     challenge(err, options) {
       const status = err?.status ?? 401;
-      if (status !== 400 && status !== 401 && status !== 403) {
-        return undefined;
-      }
+      if (!CHALLENGEABLE_STATUS_CODES.has(status)) return undefined;
 
       const params: Record<string, string> = { ...baseParams };
 
-      const raw = (err as { scope?: unknown } | undefined)?.scope;
-      const declared =
-        Array.isArray(raw) && raw.length > 0 && raw.every((s) => typeof s === "string")
-          ? raw
-          : undefined;
-      const scope =
-        declared ?? (options?.scope !== undefined && options.scope.length > 0 ? options.scope : undefined);
+      // The type is the contract, but a thrower outside TypeScript can
+      // put anything in `code`, `message`, or `scope` (and a JS mount
+      // in `options.scope`); shape checks on each dynamic input keep a
+      // junk value from costing the client its challenge.
+      // Both sources default to empty, and emptiness is judged where
+      // it means something: ungranted scope drives the inference, a
+      // non-empty union gets emitted. Only the throw site can know
+      // grantedness — the mount's configured scope could never be
+      // called ungranted — which is why the inference keys on it alone.
+      const ungrantedScope = err !== undefined && Array.isArray(err.scope) ? err.scope : [];
+      const scope = [
+        ...new Set([...(Array.isArray(options?.scope) ? options.scope : []), ...ungrantedScope]),
+      ];
 
-      if (err?.code) {
+      if (typeof err?.code === "string" && err.code !== "") {
         params.error = err.code;
-      } else if (status === 403 && declared !== undefined) {
+      } else if (status === 403 && ungrantedScope.length > 0) {
         params.error = "insufficient_scope";
       }
-      if (err?.message) params.error_description = err.message;
-      if (scope !== undefined) {
+      if (typeof err?.message === "string" && err.message !== "") {
+        params.error_description = err.message;
+      }
+      if (scope.length > 0) {
         params.scope = scope.join(" ");
       }
 
-      const challenge: Challenge = { scheme: "Bearer" };
-      if (Object.keys(params).length > 0) challenge.params = params;
-
-      return challengeResponse([challenge], { status });
+      const authParams = Object.entries(params)
+        .map(([key, value]) => `${key}=${quoteParam(sanitizeFieldContent(value))}`)
+        .join(", ");
+      const challenge = authParams.length > 0 ? `Bearer ${authParams}` : "Bearer";
+      return new Response(null, {
+        status,
+        headers: { "WWW-Authenticate": challenge },
+      });
     },
   };
 }
