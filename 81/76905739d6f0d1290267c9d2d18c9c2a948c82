@@ -1,0 +1,32 @@
+packages/http-bearer/README.md
+  s_0a7a3b4a132b67::t_4fd9a44068063f 3
+  s_0a7a3b4a132b67::t_0f8b7433ef597d 28-31
+examples/srvx/api-key/server.ts
+  s_0a7a3b4a132b67::t_bddeb4ec83cfe5 8,12-16,23
+  s_0a7a3b4a132b67::t_4fd9a44068063f 9-11
+examples/deno/api-key/server.ts
+  s_0a7a3b4a132b67::t_bddeb4ec83cfe5 8,12-16,25
+  s_0a7a3b4a132b67::t_4fd9a44068063f 9-11
+packages/http-bearer/src/bearer.ts
+  s_0a7a3b4a132b67::t_4fd9a44068063f 77-79,111-118,130-133,240-243,250-252,254,259-260
+  s_0a7a3b4a132b67::t_a11f3647f622b7 261
+examples/bun/api-key/server.ts
+  s_0a7a3b4a132b67::t_4fd9a44068063f 9-11
+  s_0a7a3b4a132b67::t_bddeb4ec83cfe5 8,12-16,25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8176905739d6f0d1290267c9d2d18c9c2a948c82",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
