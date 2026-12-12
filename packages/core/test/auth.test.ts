@@ -12,11 +12,9 @@ import type { Scheme, Authenticated } from "../src/scheme.js";
 type User = { id: string; name: string };
 const alice: User = { id: "a1", name: "Alice" };
 
-// Core's own tests avoid depending on @keycardai/http-auth (that would
-// make the runtime graph http-auth → auth *and* the test graph
-// auth-tests → http-auth). We build the WWW-Authenticate challenges
-// manually here — the values are trivial enough that we don't need
-// the composer's quoting logic.
+// WWW-Authenticate challenges are built manually here — schemes own
+// their wire syntax, core deliberately knows none of it, and the test
+// values are trivial enough to not need quoting logic.
 function authChallenge(wwwAuthenticate: string, init?: ResponseInit): Response {
   return new Response(null, {
     status: 401,

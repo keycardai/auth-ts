@@ -23,7 +23,6 @@
     "test": "vitest --passWithNoTests"
   },
   "devDependencies": {
-    "@keycardai/http-auth": "*",
     "@types/express": "^5.0.0",
     "express": "^5.2.0"
   },

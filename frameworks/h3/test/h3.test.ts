@@ -7,7 +7,6 @@ import type {
   Authenticated,
 } from "@keycardai/auth-core";
 import type { AuthContext } from "@keycardai/auth-via";
-import { challengeResponse } from "@keycardai/http-auth";
 import { H3 } from "h3";
 import { describe, expect, it } from "vitest";
 import { createAuth as createH3Auth } from "../src/auth.js";
@@ -52,10 +51,22 @@ function schemeThatSucceeds(subject: User = alice): Scheme<User, unknown> {
   };
 }
 
+/**
+ * Builds a WWW-Authenticate challenge Response locally — schemes own
+ * their wire syntax, and nothing here depends on a serializer package.
+ */
+function authChallenge(wwwAuthenticate: string, init?: ResponseInit): Response {
+  return new Response(null, {
+    status: 401,
+    ...init,
+    headers: { "WWW-Authenticate": wwwAuthenticate },
+  });
+}
+
 function schemeThatFails(realm: string): Scheme<User, unknown> {
   return {
     authenticate: async () => undefined,
-    challenge: () => challengeResponse([{ scheme: "Bearer", params: { realm } }]),
+    challenge: () => authChallenge(`Bearer realm="${realm}"`),
   };
 }
 
@@ -64,19 +75,10 @@ function bearerLike(realm: string): Scheme<User, unknown> {
     authenticate: async () => ({ subject: alice }),
     challenge: (err) => {
       const scope = (err as { scope?: string[] }).scope;
-      return challengeResponse(
-        [
-          {
-            scheme: "Bearer",
-            params: {
-              realm,
-              error: "insufficient_scope",
-              ...(scope ? { scope: scope.join(" ") } : {}),
-            },
-          },
-        ],
-        { status: 403 },
-      );
+      const scopePart = scope ? `, scope="${scope.join(" ")}"` : "";
+      return authChallenge(`Bearer realm="${realm}", error="insufficient_scope"${scopePart}`, {
+        status: 403,
+      });
     },
   };
 }

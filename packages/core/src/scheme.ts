@@ -108,12 +108,12 @@ export type Scheme<TSubject, TContext = void> = {
    * failure's challenge, leaving the persisted state unused — give it
    * a TTL, as authorization-request state should have anyway.
    *
-   * Use `@keycardai/http-auth`'s `challengeResponse(challenges, init?)`
-   * helper for the common HTTP-standard case (401 with a
-   * `WWW-Authenticate` challenge); this package deliberately does not
-   * know the wire syntax. Construct a `Response` directly for anything else —
-   * redirect-based schemes (OAuth, session), JSON error bodies, etc.
-   * Return `undefined` to abstain from contributing.
+   * Construct the `Response` directly — schemes own their wire syntax
+   * (Basic and Bearer render their own `WWW-Authenticate` challenges;
+   * this package deliberately knows none of it), and non-HTTP-standard
+   * shapes — redirect-based schemes (OAuth, session), JSON error
+   * bodies — are equally first-class. Return `undefined` to abstain
+   * from contributing.
    *
    * `options` carries the mount's declared requirements (see
    * {@link AuthenticateOptions}), threaded to every challenge call —
