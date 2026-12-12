@@ -36,18 +36,18 @@ function quoteParam(value: string): string {
 }
 
 /**
- * Header-safe per RFC 9110's field-value grammar as the Fetch `Headers`
- * class enforces it: HTAB and visible/obs-text bytes, no other control
+ * Valid field content per RFC 9110's field-value grammar as the Fetch
+ * `Headers` class enforces it: HTAB and visible/obs-text bytes, no other control
  * characters, nothing beyond 0xFF. Quoting handles `"` and `\`, but
  * no escape exists for a newline or a non-Latin-1 code point — such a
  * value would make every challenge Response throw, turning each 401
  * into a 500 at request time. Validated at construction instead, so a
  * bad realm fails at startup where the misconfiguration is.
  */
-const HEADER_SAFE = /^[\t\x20-\x7e\x80-\xff]*$/;
+const VALID_FIELD_CONTENT = /^[\t\x20-\x7e\x80-\xff]*$/;
 
-function assertHeaderSafe(name: string, value: string): void {
-  if (!HEADER_SAFE.test(value)) {
+function assertValidFieldValue(name: string, value: string): void {
+  if (!VALID_FIELD_CONTENT.test(value)) {
     throw new TypeError(
       `${name} must contain only header-safe characters (Latin-1, no control characters)`,
     );
@@ -114,7 +114,7 @@ export function basic<TSubject, TContext = void>(
 ): Scheme<TSubject, TContext> {
   const params: Record<string, string> = {};
   if (options.realm) {
-    assertHeaderSafe("realm", options.realm);
+    assertValidFieldValue("realm", options.realm);
     params.realm = options.realm;
   }
   if (options.charset) params.charset = options.charset;
