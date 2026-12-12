@@ -27,6 +27,8 @@ importers:
         specifier: ^4.1.10
         version: 4.1.12(@types/node@20.19.43)(@vitest/coverage-v8@4.1.12)(vite@8.4.2(@types/node@20.19.43))
 
+  packages/core: {}
+
 packages:
 
   '@babel/helper-string-parser@7.29.17':
