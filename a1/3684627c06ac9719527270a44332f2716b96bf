@@ -1,0 +1,23 @@
+examples/deno/basic/server.ts
+  s_0a7a3b4a132b67::t_6299664ced0ab2 1-32
+examples/deno/basic/deno.json
+  s_0a7a3b4a132b67::t_63eac1429c4240 1-9
+examples/deno/basic/README.md
+  s_0a7a3b4a132b67::t_baaa3f2519dce2 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a13684627c06ac9719527270a44332f2716b96bf",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
