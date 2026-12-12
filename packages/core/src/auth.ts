@@ -47,9 +47,9 @@ export type CreateAuthOptions = {
    *   challenge is still returned as a Response — a redirect is not an
    *   error — when it answers the request's disposition: rendered for
    *   the leading failure, on a request that presented nothing, or as
-   *   the fallback when the leading failure's own scheme renders no
-   *   challenge. Another scheme's redirect never masks a failure its
-   *   scheme challenged.
+   *   the fallback when no failing scheme renders a challenge.
+   *   Another scheme's redirect never masks a failure its scheme
+   *   challenged.
    */
   throwOnFailure?: boolean;
 };
@@ -340,24 +340,24 @@ export function createAuth<TSubject, TContext = unknown>(
     // scheme order could not defend against it, since a redirect would
     // outrank position. Such a redirect is held rather than merged —
     // Location is a singleton answer, not challenge vocabulary — and
-    // used only as a fallback when the leading failure's own scheme
-    // renders no challenge: a browser whose stale session fails a
-    // translator-less scheme must still reach login, not sit on a 401
-    // it can never escape — and an abstainer's bare advertisement of
-    // credentials the client never presented is not an answer it can
-    // act on.
+    // used only as a fallback when no failing scheme renders a
+    // challenge: a browser whose stale session fails a translator-less
+    // scheme must still reach login, not sit on a 401 it can never
+    // escape — and an abstainer's bare advertisement of credentials
+    // the client never presented is not an answer it can act on,
+    // while any failing scheme's rendered vocabulary is.
     const challenges: Response[] = [];
     let redirect: Response | undefined;
     let failureChallenged = false;
     for (const { scheme, error } of attempted) {
       const challenge = await scheme.challenge?.(error, options);
       if (challenge === undefined) continue;
-      if (error === failure && failure !== undefined) failureChallenged = true;
       if (challenge.status >= 300 && challenge.status < 400) {
         if (failure === undefined || error === failure) return challenge;
         redirect ??= challenge;
         continue;
       }
+      if (error !== undefined) failureChallenged = true;
       challenges.push(challenge);
     }
     if (!failureChallenged && redirect !== undefined) return redirect;
