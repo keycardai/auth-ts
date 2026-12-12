@@ -412,6 +412,43 @@ describe("createAuth — error-status challenges", () => {
     expect(res.headers.get("Location")).toBe("https://idp.example/login");
   });
 
+  it("lets a later failure's rendered challenge suppress the fallback", async () => {
+    // [cookie (fails, mute), bearer (fails, renders invalid_token),
+    // login (abstains, 302)]: the client presented two credentials and
+    // one failure was challenged — that vocabulary, not a bounce, is
+    // the actionable answer.
+    const cookieNoTranslator: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("session expired");
+      },
+    };
+    const expired: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("expired");
+      },
+      challenge: () => authChallenge('Bearer realm="api", error="invalid_token"'),
+    };
+    const login: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/login" },
+        }),
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [cookieNoTranslator, expired, login],
+      async () => new Response("never"),
+    );
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="api", error="invalid_token"');
+    expect(res.headers.get("Location")).toBeNull();
+  });
+
   it("still returns a redirect from the scheme whose credentials failed", async () => {
     // A session scheme bouncing on its own expired session is answering
     // the request's actual disposition — the redirect wins.
