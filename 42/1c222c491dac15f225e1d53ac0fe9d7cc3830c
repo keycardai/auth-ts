@@ -1,0 +1,23 @@
+packages/http-basic/package.json
+  s_0a7a3b4a132b67::t_24a98dfdb909c1 30-32
+packages/http-basic/README.md
+  s_0a7a3b4a132b67::t_f2aec26a5a4be6 1-38
+pnpm-lock.yaml
+  s_0a7a3b4a132b67::t_fdd5aef7e35669 32-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "421c222c491dac15f225e1d53ac0fe9d7cc3830c",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
