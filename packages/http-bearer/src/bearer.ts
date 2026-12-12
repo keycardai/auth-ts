@@ -225,10 +225,6 @@ export function bearer<TSubject, TContext = void>(
      * inference — the mount's says what the route needs, not that
      * this request fell short of it.
      *
-     * `err.scope` is read structurally and validated — like
-     * `isAuthError`, the error may have crossed a package or realm
-     * boundary, and a `scope` property shaped differently is someone
-     * else's field, not a requirement.
      */
     challenge(err, options) {
       const status = err?.status ?? 401;
@@ -236,24 +232,22 @@ export function bearer<TSubject, TContext = void>(
 
       const params: Record<string, string> = { ...baseParams };
 
-      const raw = (err as { scope?: unknown } | undefined)?.scope;
-      const declared =
-        Array.isArray(raw) && raw.length > 0 && raw.every((s) => typeof s === "string")
-          ? raw
-          : undefined;
-      const mount = options?.scope !== undefined && options.scope.length > 0 ? options.scope : undefined;
-      const scope =
-        declared !== undefined || mount !== undefined
-          ? [...new Set([...(declared ?? []), ...(mount ?? [])])]
-          : undefined;
+      // The type is the contract — `scope` is a string array — but a
+      // thrower outside TypeScript can put anything there; one isArray
+      // check keeps a junk shape from costing the client its challenge.
+      // Both sources default to empty, and emptiness is judged where
+      // it means something: a declared shortfall drives the inference,
+      // a non-empty union gets emitted.
+      const declared = err !== undefined && Array.isArray(err.scope) ? err.scope : [];
+      const scope = [...new Set([...declared, ...(options?.scope ?? [])])];
 
       if (err?.code) {
         params.error = err.code;
-      } else if (status === 403 && declared !== undefined) {
+      } else if (status === 403 && declared.length > 0) {
         params.error = "insufficient_scope";
       }
       if (err?.message) params.error_description = err.message;
-      if (scope !== undefined) {
+      if (scope.length > 0) {
         params.scope = scope.join(" ");
       }
 
