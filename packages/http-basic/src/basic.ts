@@ -77,11 +77,15 @@ export type BasicVerify<TSubject, TContext = void> = (
  * @property realm - Optional realm string emitted as `realm="..."` in
  *   the challenge. Some clients display this to the user when
  *   prompting for credentials.
- * @property charset - RFC 7617 defines the `charset="UTF-8"` parameter
- *   as a hint that credentials are UTF-8 encoded. The decoder tries
- *   UTF-8 first and falls back to Latin-1 (the encoding is unspecified
- *   absent this hint); set `"UTF-8"` to advertise the preference in
- *   the challenge.
+ * @property charset - RFC 7617 §2.1's opt-in to UTF-8 credentials,
+ *   advertised in the challenge and honored by the decoder: set, bytes
+ *   are decoded as UTF-8 (falling back to Latin-1 for sequences that
+ *   are not — a credential for `verify` to reject, not a malformed
+ *   request); unset, bytes are read as Latin-1, the historical
+ *   default. ASCII is identical under both. Deployments expecting
+ *   non-ASCII credentials should set this: modern browsers send UTF-8
+ *   unconditionally, and declaring it keeps the advertisement and the
+ *   decode in agreement.
  * @property verify - The credential resolver. See {@link BasicVerify}.
  */
 export type BasicOptions<TSubject, TContext = void> = {
@@ -147,7 +151,7 @@ export function basic<TSubject, TContext = void>(
         throw new BadRequestError("Missing credentials");
       }
 
-      const decoded = decodeCredentials(encoded);
+      const decoded = decodeCredentials(encoded, options.charset === "UTF-8");
       if (decoded === null) {
         throw new BadRequestError("Malformed credentials");
       }
@@ -200,20 +204,23 @@ export function basic<TSubject, TContext = void>(
 /**
  * Decodes base64-encoded credentials in a fetch-native way. Returns
  * `null` only for invalid base64 — the one malformation this layer can
- * judge. The byte encoding is RFC 7617's open question: UTF-8 is tried
- * first (strict), and anything else falls back to Latin-1, which every
- * byte sequence satisfies — atob's binary string IS the Latin-1
- * reading. A Python `requests` client sending a Latin-1 password is
- * presenting a credential, not a malformed request; whether it matches
- * is `verify`'s question.
+ * judge. The byte encoding is RFC 7617's open question, and the server
+ * answers it on the wire rather than by sniffing: Latin-1 — the
+ * historical default, which every byte sequence satisfies; atob's
+ * binary string IS the Latin-1 reading — unless the deployment opted
+ * into UTF-8 via `charset`, in which case strict UTF-8 is tried and
+ * non-UTF-8 sequences still fall back to Latin-1. Either way a
+ * decodable payload is a credential, not a malformed request; whether
+ * it matches is `verify`'s question.
  */
-function decodeCredentials(encoded: string): string | null {
+function decodeCredentials(encoded: string, utf8: boolean): string | null {
   let binary: string;
   try {
     binary = atob(encoded);
   } catch {
     return null;
   }
+  if (!utf8) return binary;
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);

@@ -22,6 +22,7 @@ const auth = createAuth<User>();
 
 const scheme = basic<User>({
   realm: "example",
+  charset: "UTF-8", // decode (and advertise) UTF-8 credentials; default is Latin-1
   verify: async (username, password) => {
     const user = await db.verifyPassword(username, password); // User | null
     return user ? { subject: user } : null;

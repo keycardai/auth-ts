@@ -98,20 +98,40 @@ describe("basic — verify integration", () => {
     expect(verify).toHaveBeenCalledWith("alice", "a:b:c");
   });
 
-  it("decodes UTF-8 credentials correctly", async () => {
+  it("decodes UTF-8 credentials when charset opts in", async () => {
     const verify = vi.fn(async () => ({ subject: alice }));
-    const scheme = basic<User>({ verify });
+    const scheme = basic<User>({ charset: "UTF-8", verify });
     await scheme.authenticate(basicReq(`Basic ${encode("ålice:pässwörd")}`));
     expect(verify).toHaveBeenCalledWith("ålice", "pässwörd");
   });
 
-  it("falls back to Latin-1 for credentials that are not UTF-8", async () => {
-    // Python requests encodes str credentials as Latin-1; RFC 7617
-    // leaves the encoding unspecified absent charset. A lone 0xE4 is
-    // invalid UTF-8 but is a credential, not a malformed request —
-    // verify decides whether it matches.
+  it("decodes as Latin-1 by default", async () => {
+    // The historical default; RFC 7617 leaves the encoding unspecified
+    // absent charset, and the server answers on the wire rather than
+    // by sniffing. A lone 0xE4 is a credential, not a malformed
+    // request — verify decides whether it matches.
     const verify = vi.fn(async () => ({ subject: alice }));
     const scheme = basic<User>({ verify });
+    await scheme.authenticate(basicReq(`Basic ${btoa("alice:p\xe4ss")}`));
+    expect(verify).toHaveBeenCalledWith("alice", "päss");
+  });
+
+  it("reads UTF-8 bytes as Latin-1 when charset is not declared", async () => {
+    // Pins the contract's sharp edge: a browser sending UTF-8 against
+    // an undeclared charset yields the Latin-1 reading (mojibake) into
+    // verify — the deployment's cue to set charset, which also fixes
+    // its advertisement.
+    const verify = vi.fn(async () => ({ subject: alice }));
+    const scheme = basic<User>({ verify });
+    await scheme.authenticate(basicReq(`Basic ${encode("alice:päss")}`));
+    expect(verify).toHaveBeenCalledWith("alice", "pÃ¤ss");
+  });
+
+  it("falls back to Latin-1 for non-UTF-8 bytes under a declared charset", async () => {
+    // Even an advertised charset cannot make a client comply; the
+    // bytes are still a credential for verify to reject.
+    const verify = vi.fn(async () => ({ subject: alice }));
+    const scheme = basic<User>({ charset: "UTF-8", verify });
     await scheme.authenticate(basicReq(`Basic ${btoa("alice:p\xe4ss")}`));
     expect(verify).toHaveBeenCalledWith("alice", "päss");
   });
