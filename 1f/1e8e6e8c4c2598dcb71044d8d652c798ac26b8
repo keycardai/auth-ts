@@ -1,0 +1,37 @@
+vitest.config.ts
+  s_0a7a3b4a132b67::t_163cfc9cabb4d4 1-14
+packages/http-basic/package.json
+  s_0a7a3b4a132b67::t_4c759f4533c3f7 10,30-32
+examples/bun/basic/README.md
+  s_0a7a3b4a132b67::t_163cfc9cabb4d4 6
+packages/http-basic/test/basic.test.ts
+  s_0a7a3b4a132b67::t_62a8b2be6411c7 51-61,108-112,114-117
+  s_0a7a3b4a132b67::t_4c759f4533c3f7 1-6,87,95,102,113
+  s_0a7a3b4a132b67::t_4f0a8a9b3db7fe 118
+examples/deno/basic/README.md
+  s_0a7a3b4a132b67::t_163cfc9cabb4d4 9
+packages/http-basic/src/basic.ts
+  s_0a7a3b4a132b67::t_4c759f4533c3f7 51-53
+  s_0a7a3b4a132b67::t_826999ae4358e0 39-50,54-56,62-64,81-84,107,116-119,150,201-208,210-211,213,217-225
+  s_0a7a3b4a132b67::t_30d66371eff541 38
+examples/srvx/basic/README.md
+  s_0a7a3b4a132b67::t_163cfc9cabb4d4 6-7
+packages/http-basic/README.md
+  s_0a7a3b4a132b67::t_4c759f4533c3f7 16-17,24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1f1e8e6e8c4c2598dcb71044d8d652c798ac26b8",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
