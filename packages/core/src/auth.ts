@@ -47,8 +47,9 @@ export type CreateAuthOptions = {
    *   challenge is still returned as a Response — a redirect is not an
    *   error — when it answers the request's disposition: rendered for
    *   the leading failure, on a request that presented nothing, or as
-   *   the fallback when no scheme renders a challenge at all. Another
-   *   scheme's redirect never masks a presented credential's failure.
+   *   the fallback when the leading failure's own scheme renders no
+   *   challenge. Another scheme's redirect never masks a failure its
+   *   scheme challenged.
    */
   throwOnFailure?: boolean;
 };
@@ -339,15 +340,19 @@ export function createAuth<TSubject, TContext = unknown>(
     // scheme order could not defend against it, since a redirect would
     // outrank position. Such a redirect is held rather than merged —
     // Location is a singleton answer, not challenge vocabulary — and
-    // used only as a fallback when no scheme renders a challenge at
-    // all: a browser whose stale session fails a translator-less
-    // scheme must still reach login, not sit on a bare 401 it can
-    // never escape.
+    // used only as a fallback when the leading failure's own scheme
+    // renders no challenge: a browser whose stale session fails a
+    // translator-less scheme must still reach login, not sit on a 401
+    // it can never escape — and an abstainer's bare advertisement of
+    // credentials the client never presented is not an answer it can
+    // act on.
     const challenges: Response[] = [];
     let redirect: Response | undefined;
+    let failureChallenged = false;
     for (const { scheme, error } of attempted) {
       const challenge = await scheme.challenge?.(error, options);
       if (challenge === undefined) continue;
+      if (error === failure && failure !== undefined) failureChallenged = true;
       if (challenge.status >= 300 && challenge.status < 400) {
         if (failure === undefined || error === failure) return challenge;
         redirect ??= challenge;
@@ -355,7 +360,7 @@ export function createAuth<TSubject, TContext = unknown>(
       }
       challenges.push(challenge);
     }
-    if (challenges.length === 0 && redirect !== undefined) return redirect;
+    if (!failureChallenged && redirect !== undefined) return redirect;
 
     if (throwOnFailure) {
       // The deployment's boundary owns the body; the middleware throws

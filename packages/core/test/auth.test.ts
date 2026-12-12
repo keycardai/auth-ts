@@ -381,6 +381,37 @@ describe("createAuth — error-status challenges", () => {
     expect(thrown.headers.get("Location")).toBe("https://idp.example/login");
   });
 
+  it("falls back to the redirect past an abstainer's bare advertisement", async () => {
+    // Three schemes: [cookie (fails, no translator), login (abstains,
+    // 302), bearer (abstains, bare challenge)]. Bearer's advertisement
+    // is for credentials the browser never presented — not an answer
+    // it can act on — so the unanswered failure still falls back to
+    // the login redirect.
+    const cookieNoTranslator: Scheme<User, unknown> = {
+      authenticate: async () => {
+        throw new UnauthorizedError("session expired");
+      },
+    };
+    const login: Scheme<User, unknown> = {
+      authenticate: async () => undefined,
+      challenge: () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://idp.example/login" },
+        }),
+    };
+    const auth = createAuth<User>();
+    const handler = auth.authenticate(
+      [cookieNoTranslator, login, schemeThatFails('Bearer realm="api"')],
+      async () => new Response("never"),
+    );
+
+    const res = await handler(req());
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://idp.example/login");
+  });
+
   it("still returns a redirect from the scheme whose credentials failed", async () => {
     // A session scheme bouncing on its own expired session is answering
     // the request's actual disposition — the redirect wins.
