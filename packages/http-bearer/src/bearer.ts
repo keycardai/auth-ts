@@ -1,0 +1,259 @@
+/**
+ * The Bearer HTTP authentication scheme (RFC 6750).
+ *
+ * Bearer is the workhorse of modern web APIs: the client sends an opaque
+ * token in the `Authorization: Bearer <token>` header, and the server
+ * hands the token to a user-supplied `verify` callback that resolves it
+ * to a subject. RFC 6750 defines the specific error codes we emit on
+ * failure (`invalid_token`, `insufficient_scope`) and the `scope`
+ * parameter used to communicate authorization requirements.
+ *
+ * This module exports a factory `bearer(options)` that returns a
+ * `Scheme<TSubject, TContext>` for use with `createAuth`. Failure
+ * paths throw `UnauthorizedError` (or `BadRequestError` for a
+ * malformed header, per RFC 6750 §3.1) — the middleware catches and
+ * continues iteration, calling `challenge(err)` to build the
+ * WWW-Authenticate challenge only if no scheme succeeds. Successes
+ * return the subject (with optional context payload).
+ */
+
+import { BadRequestError, UnauthorizedError } from "@keycardai/auth-core";
+import type { Scheme, Verified } from "@keycardai/auth-core";
+
+/**
+ * Matches the `Authorization` header value for the Bearer scheme.
+ *
+ * Case-insensitive per RFC 7235 §2.1 ("The scheme name is
+ * case-insensitive."). The optional whitespace + capture group means
+ * both `"Bearer <token>"` and a bare `"Bearer"` (no token) match, but
+ * with different capture group contents — the empty case is treated
+ * as a malformed request (400, `invalid_request`) rather than
+ * `no-credentials`, because the client did announce Bearer but
+ * supplied nothing after it.
+ */
+const BEARER_PATTERN = /^Bearer(?:\s+(.*))?$/i;
+
+/**
+ * Wraps `value` in double quotes with `\` and `"` escaped — RFC 7235's
+ * `quoted-string` production. Bearer owns its own wire syntax
+ * (`Bearer realm=<quoted>, error=<quoted>, ...`, RFC 6750 §3) rather
+ * than depending on a general challenge serializer.
+ */
+function quoteParam(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * Valid field content per RFC 9110's field-value grammar as the Fetch
+ * `Headers` class enforces it: HTAB and visible/obs-text bytes, no
+ * other control characters, nothing beyond 0xFF. Quoting handles `"`
+ * and `\`, but no escape exists for a newline or a non-Latin-1 code
+ * point — such a value would make the challenge Response throw,
+ * turning the 401 into a 500. The configured realm is validated at
+ * construction, where the misconfiguration is; dynamic params (an
+ * error message riding `error_description=`, scope tokens) are
+ * sanitized at render instead — a thrower's newline must not cost the
+ * client its challenge.
+ */
+const VALID_FIELD_CONTENT = /^[\t\x20-\x7e\x80-\xff]*$/;
+
+function assertValidFieldValue(name: string, value: string): void {
+  if (!VALID_FIELD_CONTENT.test(value)) {
+    throw new TypeError(
+      `${name} must contain only header-safe characters (Latin-1, no control characters)`,
+    );
+  }
+}
+
+function sanitizeFieldContent(value: string): string {
+  return value.replace(/[^\t\x20-\x7e\x80-\xff]/g, "");
+}
+
+/**
+ * User-supplied verify callback: given the parsed bearer token, resolve
+ * to a subject (a user, service account, etc.) or return `null` /
+ * `undefined` if the token is invalid.
+ *
+ * Return shapes accepted:
+ * - `TSubject` — the simple case; the value is the subject.
+ * - `{ subject, context }` — when you want to surface additional
+ *   payload alongside the subject (granted scope, expiry, etc.).
+ *   Retrieved downstream via `auth.context()`.
+ * - `null` or `undefined` — token is invalid. Emits a 401 with an
+ *   `invalid_token` challenge.
+ *
+ * For richer failure signaling — carrying an `error_description` or
+ * distinguishing sub-causes — throw `UnauthorizedError` with a
+ * message (e.g. `new UnauthorizedError('token expired')`). The
+ * message surfaces on the challenge as `error_description=`. Any
+ * *other* thrown error is treated as unexpected (e.g. token DB down)
+ * and propagates through the core middleware to the deployment's
+ * error boundary.
+ */
+export type BearerVerify<TSubject, TContext = void> = (
+  token: string,
+) => Promise<Verified<TSubject, TContext>>;
+
+/**
+ * Options for constructing a Bearer scheme instance.
+ *
+ * @property realm - Optional realm string emitted as `realm="..."` in
+ *   the WWW-Authenticate challenge. Purely informational; clients rarely
+ *   act on it. Omit if you don't have a meaningful realm.
+ * @property verify - The credential resolver. See {@link BearerVerify}.
+ */
+export type BearerOptions<TSubject, TContext = void> = {
+  realm?: string;
+  verify: BearerVerify<TSubject, TContext>;
+};
+
+/**
+ * Constructs a Bearer authentication scheme instance.
+ *
+ * @example
+ * ```ts
+ * import { createAuth } from '@keycardai/auth-core'
+ * import { bearer } from '@keycardai/auth-http-bearer'
+ *
+ * const auth = createAuth<User>()
+ * const scheme = bearer({
+ *   realm: 'api',
+ *   verify: async (token) => db.userByToken(token),  // returns User | null
+ * })
+ *
+ * export default auth.authenticate([scheme], async (req) => {
+ *   return Response.json(auth.subject())
+ * })
+ * ```
+ */
+export function bearer<TSubject, TContext = void>(
+  options: BearerOptions<TSubject, TContext>,
+): Scheme<TSubject, TContext> {
+  if (options.realm) assertValidFieldValue("realm", options.realm);
+  const baseParams: Record<string, string> = options.realm ? { realm: options.realm } : {};
+
+  return {
+    async authenticate(req) {
+      const header = req.headers.get("authorization");
+      const match = header ? BEARER_PATTERN.exec(header) : null;
+
+      // No Authorization header, or a different scheme's header. This
+      // is the fast path for unauthenticated crawlers — return
+      // `undefined` to signal "no credentials attempted" without
+      // paying the throw cost. If no scheme succeeds, the middleware
+      // calls `challenge(undefined)` — no error, no `code` — and the
+      // bare Bearer challenge is emitted (no `error` param per
+      // RFC 6750 §3).
+      if (!match) {
+        return undefined;
+      }
+
+      // Header matched Bearer but the token portion is empty or
+      // whitespace-only ("Bearer" alone, or "Bearer   "). The client
+      // DID attempt Bearer but the request is malformed, so per
+      // RFC 6750 §3.1 this is `error="invalid_request"` at 400, not a
+      // 401 — the credentials weren't rejected, they were never
+      // syntactically present. We use the RFC value directly as the
+      // internal `code`.
+      const token = (match[1] ?? "").trim();
+      if (token.length === 0) {
+        throw new BadRequestError("Missing access token", {
+          code: "invalid_request",
+        });
+      }
+
+      // Hand the token to the user's verify. `null`/`undefined` mean
+      // "credentials invalid." Users who want to carry additional
+      // failure context can throw `UnauthorizedError` themselves; the
+      // throw propagates up to the middleware's run loop, which calls
+      // `challenge(err)` on us to build the challenge. If they set
+      // `code` on the throw, it must be an RFC 6750 error value
+      // (`invalid_token`, `invalid_request`, `insufficient_scope`).
+      const verified = await options.verify(token);
+      if (verified == null) {
+        throw new UnauthorizedError("Invalid access token", {
+          code: "invalid_token",
+        });
+      }
+
+      return verified;
+    },
+
+    /**
+     * Builds the Bearer challenge for an outgoing failure Response.
+     * Called by the middleware whenever `authenticate()` returned
+     * `undefined` (no credentials attempted) or an `AuthError` reached
+     * the response boundary.
+     *
+     * Bearer speaks 400 (malformed request, RFC 6750 §3.1's
+     * `invalid_request`), 401 (invalid/absent credentials), and 403
+     * (authenticated but under-privileged). RFC 9110 only *requires*
+     * `WWW-Authenticate` on 401, but §3 of RFC 6750 expects a
+     * challenge on any failed protected-resource request, so we
+     * include one on the 400 as well. For any other status, we return
+     * `undefined` and the caller emits the response without a
+     * `WWW-Authenticate` header.
+     *
+     * This is where the scheme-neutral `scope` statement becomes
+     * RFC 6750 wire output: a declared scope requirement on a 403
+     * renders as `error="insufficient_scope"` with the `scope` param
+     * (§3). Only the *declared* requirement triggers the inference —
+     * a bare 403 still carries no `error` param, per §3's "SHOULD NOT
+     * include an error code" guidance, and an explicit `err.code`
+     * always wins over the inference.
+     *
+     * The auth-params are composed uniformly from the error:
+     * - `err.code` → `error=`.
+     * - `err.message` → `error_description=`.
+     * - `err.scope`, or the mount's `options.scope` → `scope=`.
+     *
+     * The error's own `scope` states the specific shortfall and wins;
+     * the mount's declared scope is the general advertisement, so an
+     * otherwise-bare challenge still names what to ask for (§3's
+     * `scope` attribute). Only the error-declared scope triggers the
+     * `insufficient_scope` inference — the mount's says what the
+     * route needs, not that this request fell short of it.
+     *
+     * `err.scope` is read structurally and validated — like
+     * `isAuthError`, the error may have crossed a package or realm
+     * boundary, and a `scope` property shaped differently is someone
+     * else's field, not a requirement.
+     */
+    challenge(err, options) {
+      const status = err?.status ?? 401;
+      if (status !== 400 && status !== 401 && status !== 403) {
+        return undefined;
+      }
+
+      const params: Record<string, string> = { ...baseParams };
+
+      const raw = (err as { scope?: unknown } | undefined)?.scope;
+      const declared =
+        Array.isArray(raw) && raw.length > 0 && raw.every((s) => typeof s === "string")
+          ? raw
+          : undefined;
+      const scope =
+        declared ??
+        (options?.scope !== undefined && options.scope.length > 0 ? options.scope : undefined);
+
+      if (err?.code) {
+        params.error = err.code;
+      } else if (status === 403 && declared !== undefined) {
+        params.error = "insufficient_scope";
+      }
+      if (err?.message) params.error_description = err.message;
+      if (scope !== undefined) {
+        params.scope = scope.join(" ");
+      }
+
+      const authParams = Object.entries(params)
+        .map(([key, value]) => `${key}=${quoteParam(sanitizeFieldContent(value))}`)
+        .join(", ");
+      const challenge = authParams.length > 0 ? `Bearer ${authParams}` : "Bearer";
+      return new Response(null, {
+        status,
+        headers: { "WWW-Authenticate": challenge },
+      });
+    },
+  };
+}
