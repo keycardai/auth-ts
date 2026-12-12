@@ -3,6 +3,7 @@
 HTTP Basic authentication (RFC 7617) with `@keycardai/auth-core` and
 `@keycardai/auth-http-basic` on `Bun.serve`.
 
+$ pnpm install && pnpm build   # repository root — builds the linked packages
 $ bun install
 $ bun run server.ts
 

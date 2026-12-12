@@ -4,10 +4,10 @@
   "description": "",
   "license": "MIT",
   "author": "",
-  "type": "module",
   "files": [
     "dist"
   ],
+  "type": "module",
   "main": "dist/index.js",
   "exports": {
     ".": {
@@ -25,10 +25,10 @@
     "typecheck": "tsc -b",
     "test": "vitest --passWithNoTests"
   },
-  "peerDependencies": {
-    "@keycardai/auth-core": "*"
-  },
   "devDependencies": {
     "@keycardai/auth-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@keycardai/auth-core": "*"
   }
 }

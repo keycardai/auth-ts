@@ -1,4 +1,9 @@
-import { AuthError, BadRequestError, ForbiddenError, UnauthorizedError } from "@keycardai/auth-core";
+import {
+  AuthError,
+  BadRequestError,
+  ForbiddenError,
+  UnauthorizedError,
+} from "@keycardai/auth-core";
 import { describe, expect, it, vi } from "vitest";
 import { basic } from "../src/basic.js";
 
@@ -43,6 +48,17 @@ describe("basic — request parsing", () => {
     expect(result).toBeUndefined();
   });
 
+  it("rejects a header-unsafe realm at construction", () => {
+    // A newline or non-Latin-1 realm would make every challenge
+    // Response throw at request time — each 401 a 500. Fail at startup,
+    // where the misconfiguration is.
+    const verify = async () => ({ subject: alice });
+    expect(() => basic<User>({ realm: "line\nbreak", verify })).toThrow(TypeError);
+    expect(() => basic<User>({ realm: "管理", verify })).toThrow(TypeError);
+    // Latin-1 beyond ASCII is fine — the quoted-string grammar covers it.
+    expect(() => basic<User>({ realm: "café", verify })).not.toThrow();
+  });
+
   it("throws BadRequestError when encoded payload is empty", async () => {
     const scheme = basic<User>({ verify: async () => ({ subject: alice }) });
     const err = await catchThrown(scheme.authenticate(basicReq("Basic ")));
@@ -68,7 +84,7 @@ describe("basic — request parsing", () => {
 
 describe("basic — verify integration", () => {
   it("invokes verify with username and password", async () => {
-    const verify = vi.fn(async () => alice);
+    const verify = vi.fn(async () => ({ subject: alice }));
     const scheme = basic<User>({ verify });
     const request = basicReq(`Basic ${encode("alice:hunter2")}`);
     await scheme.authenticate(request);
@@ -76,17 +92,28 @@ describe("basic — verify integration", () => {
   });
 
   it("splits on the first colon so password may contain colons", async () => {
-    const verify = vi.fn(async () => alice);
+    const verify = vi.fn(async () => ({ subject: alice }));
     const scheme = basic<User>({ verify });
     await scheme.authenticate(basicReq(`Basic ${encode("alice:a:b:c")}`));
     expect(verify).toHaveBeenCalledWith("alice", "a:b:c");
   });
 
   it("decodes UTF-8 credentials correctly", async () => {
-    const verify = vi.fn(async () => alice);
+    const verify = vi.fn(async () => ({ subject: alice }));
     const scheme = basic<User>({ verify });
     await scheme.authenticate(basicReq(`Basic ${encode("ålice:pässwörd")}`));
     expect(verify).toHaveBeenCalledWith("ålice", "pässwörd");
+  });
+
+  it("falls back to Latin-1 for credentials that are not UTF-8", async () => {
+    // Python requests encodes str credentials as Latin-1; RFC 7617
+    // leaves the encoding unspecified absent charset. A lone 0xE4 is
+    // invalid UTF-8 but is a credential, not a malformed request —
+    // verify decides whether it matches.
+    const verify = vi.fn(async () => ({ subject: alice }));
+    const scheme = basic<User>({ verify });
+    await scheme.authenticate(basicReq(`Basic ${btoa("alice:p\xe4ss")}`));
+    expect(verify).toHaveBeenCalledWith("alice", "päss");
   });
 
   it("succeeds when verify accepts the credential", async () => {

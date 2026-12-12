@@ -6,7 +6,7 @@ HTTP Basic authentication (RFC 7617) with `@keycardai/auth-core` and
 The import map in deno.json resolves the packages straight from the
 monorepo's built output, so build the workspace first:
 
-$ npm run build   # from the repository root
+$ pnpm install && pnpm build   # repository root — builds the imported packages
 $ deno task start
 
 Then:

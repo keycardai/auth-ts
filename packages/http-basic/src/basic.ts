@@ -36,13 +36,32 @@ function quoteParam(value: string): string {
 }
 
 /**
+ * Header-safe per RFC 9110's field-value grammar as the Fetch `Headers`
+ * class enforces it: HTAB and visible/obs-text bytes, no other control
+ * characters, nothing beyond 0xFF. Quoting handles `"` and `\`, but
+ * no escape exists for a newline or a non-Latin-1 code point — such a
+ * value would make every challenge Response throw, turning each 401
+ * into a 500 at request time. Validated at construction instead, so a
+ * bad realm fails at startup where the misconfiguration is.
+ */
+const HEADER_SAFE = /^[\t\x20-\x7e\x80-\xff]*$/;
+
+function assertHeaderSafe(name: string, value: string): void {
+  if (!HEADER_SAFE.test(value)) {
+    throw new TypeError(
+      `${name} must contain only header-safe characters (Latin-1, no control characters)`,
+    );
+  }
+}
+
+/**
  * User-supplied verify callback for Basic. Given the decoded username
  * and password, resolve to a subject or return `null`/`undefined` if
  * the credentials are invalid.
  *
- * Same return-shape contract as {@link BearerVerify}: raw subject, rich
- * `{ subject, context }`, or `null`/`undefined` for rejection. Thrown
- * errors propagate to the middleware — an `UnauthorizedError` is
+ * Always the `{ subject, context? }` wrapper — core's `Verified`
+ * contract — or `null`/`undefined` for rejection; never the bare
+ * subject. Thrown errors propagate to the middleware — an `UnauthorizedError` is
  * treated as an intentional auth failure; anything else is unexpected
  * (e.g. the credential store is down) and propagates to the
  * deployment's error boundary.
@@ -59,8 +78,10 @@ export type BasicVerify<TSubject, TContext = void> = (
  *   the challenge. Some clients display this to the user when
  *   prompting for credentials.
  * @property charset - RFC 7617 defines the `charset="UTF-8"` parameter
- *   as a hint that credentials are UTF-8 encoded. Our decoder always
- *   uses UTF-8; set this to `"UTF-8"` to advertise that in the challenge.
+ *   as a hint that credentials are UTF-8 encoded. The decoder tries
+ *   UTF-8 first and falls back to Latin-1 (the encoding is unspecified
+ *   absent this hint); set `"UTF-8"` to advertise the preference in
+ *   the challenge.
  * @property verify - The credential resolver. See {@link BasicVerify}.
  */
 export type BasicOptions<TSubject, TContext = void> = {
@@ -83,7 +104,7 @@ export type BasicOptions<TSubject, TContext = void> = {
  *   charset: 'UTF-8',
  *   verify: async (username, password) => {
  *     const user = await db.userByName(username)
- *     return user && await bcrypt.compare(password, user.hash) ? user : null
+ *     return user && await bcrypt.compare(password, user.hash) ? { subject: user } : null
  *   },
  * })
  * ```
@@ -92,7 +113,10 @@ export function basic<TSubject, TContext = void>(
   options: BasicOptions<TSubject, TContext>,
 ): Scheme<TSubject, TContext> {
   const params: Record<string, string> = {};
-  if (options.realm) params.realm = options.realm;
+  if (options.realm) {
+    assertHeaderSafe("realm", options.realm);
+    params.realm = options.realm;
+  }
   if (options.charset) params.charset = options.charset;
 
   // Basic's challenge is the same for every 401 (RFC 7617 defines no
@@ -123,7 +147,7 @@ export function basic<TSubject, TContext = void>(
         throw new BadRequestError("Missing credentials");
       }
 
-      const decoded = safeDecodeUtf8Base64(encoded);
+      const decoded = decodeCredentials(encoded);
       if (decoded === null) {
         throw new BadRequestError("Malformed credentials");
       }
@@ -174,20 +198,29 @@ export function basic<TSubject, TContext = void>(
 }
 
 /**
- * Decodes a base64-encoded UTF-8 string in a fetch-native way.
- * Returns `null` on malformed input (invalid base64 alphabet, bad
- * UTF-8 sequences, etc.) so the caller can translate to
- * `invalid-credentials` without dealing with exceptions.
+ * Decodes base64-encoded credentials in a fetch-native way. Returns
+ * `null` only for invalid base64 — the one malformation this layer can
+ * judge. The byte encoding is RFC 7617's open question: UTF-8 is tried
+ * first (strict), and anything else falls back to Latin-1, which every
+ * byte sequence satisfies — atob's binary string IS the Latin-1
+ * reading. A Python `requests` client sending a Latin-1 password is
+ * presenting a credential, not a malformed request; whether it matches
+ * is `verify`'s question.
  */
-function safeDecodeUtf8Base64(encoded: string): string | null {
+function decodeCredentials(encoded: string): string | null {
+  let binary: string;
   try {
-    const binary = atob(encoded);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    binary = atob(encoded);
   } catch {
     return null;
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return binary;
   }
 }

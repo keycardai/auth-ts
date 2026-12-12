@@ -13,15 +13,15 @@ internal tooling, and legacy integrations — in production, prefer Bearer
 ## Getting Started
 
 ```ts
-import { createAuth } from '@keycardai/auth-core';
-import { basic } from '@keycardai/auth-http-basic';
+import { createAuth } from "@keycardai/auth-core";
+import { basic } from "@keycardai/auth-http-basic";
 
 type User = { id: string; username: string };
 
 const auth = createAuth<User>();
 
 const scheme = basic<User>({
-  realm: 'example',
+  realm: "example",
   verify: async (username, password) => {
     const user = await db.verifyPassword(username, password); // User | null
     return user ? { subject: user } : null;
