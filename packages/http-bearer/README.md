@@ -19,9 +19,11 @@ npm install @keycardai/auth-http-bearer
 
 Protect your API using the bearer scheme.
 
-```js
+```ts
 import { createAuth } from '@keycardai/auth-core';
 import { bearer } from '@keycardai/auth-http-bearer';
+
+type User = { id: string; name: string };
 
 const auth = createAuth<User>();
 const scheme = bearer({
