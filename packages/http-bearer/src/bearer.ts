@@ -74,8 +74,9 @@ function sanitizeFieldContent(value: string): string {
  * to a subject (a user, service account, etc.) or return `null` /
  * `undefined` if the token is invalid.
  *
- * Return shapes accepted:
- * - `TSubject` — the simple case; the value is the subject.
+ * Return shapes accepted — always the `{ subject, context? }` wrapper,
+ * core's `Verified` contract, never the bare subject:
+ * - `{ subject }` — the simple case.
  * - `{ subject, context }` — when you want to surface additional
  *   payload alongside the subject (granted scope, expiry, etc.).
  *   Retrieved downstream via `auth.context()`.
@@ -108,6 +109,14 @@ export type BearerOptions<TSubject, TContext = void> = {
 };
 
 /**
+ * The status codes Bearer's challenge vocabulary answers with —
+ * RFC 6750 §3.1 maps its error codes onto exactly these:
+ * `invalid_request` → 400, `invalid_token` → 401,
+ * `insufficient_scope` → 403. Outside them the translator abstains.
+ */
+const CHALLENGEABLE_STATUS_CODES = new Set([400, 401, 403]);
+
+/**
  * Constructs a Bearer authentication scheme instance.
  *
  * @example
@@ -118,7 +127,10 @@ export type BearerOptions<TSubject, TContext = void> = {
  * const auth = createAuth<User>()
  * const scheme = bearer({
  *   realm: 'api',
- *   verify: async (token) => db.userByToken(token),  // returns User | null
+ *   verify: async (token) => {
+ *     const user = await db.userByToken(token)  // User | null
+ *     return user ? { subject: user } : null
+ *   },
  * })
  *
  * export default auth.authenticate([scheme], async (req) => {
@@ -126,14 +138,6 @@ export type BearerOptions<TSubject, TContext = void> = {
  * })
  * ```
  */
-/**
- * The status codes Bearer's challenge vocabulary answers with —
- * RFC 6750 §3.1 maps its error codes onto exactly these:
- * `invalid_request` → 400, `invalid_token` → 401,
- * `insufficient_scope` → 403. Outside them the translator abstains.
- */
-const CHALLENGEABLE_STATUS_CODES = new Set([400, 401, 403]);
-
 export function bearer<TSubject, TContext = void>(
   options: BearerOptions<TSubject, TContext>,
 ): Scheme<TSubject, TContext> {
@@ -233,23 +237,28 @@ export function bearer<TSubject, TContext = void>(
 
       const params: Record<string, string> = { ...baseParams };
 
-      // The type is the contract — `scope` is a string array — but a
-      // thrower outside TypeScript can put anything there; one isArray
-      // check keeps a junk shape from costing the client its challenge.
+      // The type is the contract, but a thrower outside TypeScript can
+      // put anything in `code`, `message`, or `scope` (and a JS mount
+      // in `options.scope`); shape checks on each dynamic input keep a
+      // junk value from costing the client its challenge.
       // Both sources default to empty, and emptiness is judged where
       // it means something: ungranted scope drives the inference, a
       // non-empty union gets emitted. Only the throw site can know
       // grantedness — the mount's configured scope could never be
       // called ungranted — which is why the inference keys on it alone.
       const ungrantedScope = err !== undefined && Array.isArray(err.scope) ? err.scope : [];
-      const scope = [...new Set([...(options?.scope ?? []), ...ungrantedScope])];
+      const scope = [
+        ...new Set([...(Array.isArray(options?.scope) ? options.scope : []), ...ungrantedScope]),
+      ];
 
-      if (err?.code) {
+      if (typeof err?.code === "string" && err.code !== "") {
         params.error = err.code;
       } else if (status === 403 && ungrantedScope.length > 0) {
         params.error = "insufficient_scope";
       }
-      if (err?.message) params.error_description = err.message;
+      if (typeof err?.message === "string" && err.message !== "") {
+        params.error_description = err.message;
+      }
       if (scope.length > 0) {
         params.scope = scope.join(" ");
       }
