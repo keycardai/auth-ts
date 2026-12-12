@@ -1,0 +1,45 @@
+examples/bun/api-key/README.md
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-26
+examples/srvx/api-key/server.ts
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-30
+packages/http-bearer/src/bearer.ts
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 21,36-71,77-79,111-118,130-133,144,222-231,236,240-252,254,256,259-262,266-273
+examples/bun/api-key/server.ts
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-37
+packages/http-bearer/package.json
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 7-9,29
+examples/deno/api-key/server.ts
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-35
+examples/deno/api-key/deno.json
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-9
+examples/srvx/api-key/package.json
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-16
+examples/srvx/api-key/README.md
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-22
+packages/http-bearer/README.md
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 3,7,22,26-27,30-33
+packages/http-bearer/test/bearer.test.ts
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-6,47-68,335-339,345-355
+packages/http-bearer/tsconfig.json
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 9
+examples/bun/api-key/package.json
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-18
+examples/deno/api-key/README.md
+  s_0a7a3b4a132b67::t_8a886dbe87d1ce 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "44e934b1eddee3627705eb0584dad7625590c58c",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
