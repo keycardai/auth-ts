@@ -27,5 +27,8 @@
   },
   "peerDependencies": {
     "@keycardai/auth-core": "*"
+  },
+  "devDependencies": {
+    "@keycardai/auth-core": "workspace:*"
   }
 }
