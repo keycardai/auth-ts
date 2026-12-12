@@ -1,0 +1,25 @@
+examples/.gitignore
+  s_0a7a3b4a132b67::t_66db746ba46700 1-2
+examples/srvx/api-key/package.json
+  s_0a7a3b4a132b67::t_66fea955adcc84 1-16
+examples/srvx/api-key/server.ts
+  s_0a7a3b4a132b67::t_6b5d72918c4b09 1-28
+examples/srvx/api-key/README.md
+  s_0a7a3b4a132b67::t_cd1dbf1c623a82 1-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4effd48d99b61b8dddcedc550e15797290c1b689",
+  "prompts": {},
+  "sessions": {
+    "s_0a7a3b4a132b67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fa66d13-7f38-4f56-ba9a-7deb0e8646f6",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
