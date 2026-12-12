@@ -215,12 +215,15 @@ export function bearer<TSubject, TContext = void>(
      * - `err.message` → `error_description=`.
      * - `err.scope`, or the mount's `options.scope` → `scope=`.
      *
-     * The error's own `scope` states the specific shortfall and wins;
-     * the mount's declared scope is the general advertisement, so an
-     * otherwise-bare challenge still names what to ask for (§3's
-     * `scope` attribute). Only the error-declared scope triggers the
-     * `insufficient_scope` inference — the mount's says what the
-     * route needs, not that this request fell short of it.
+     * The emitted `scope` is the union of the error's own `scope` (the
+     * specific shortfall, listed first) and the mount's declared scope
+     * — §3's attribute names what is "necessary to access the
+     * protected resource," and the mount's tokens are necessary by
+     * definition, so a client retrying with only the shortfall's
+     * tokens would bounce off the mount's gate. Only the
+     * error-declared scope triggers the `insufficient_scope`
+     * inference — the mount's says what the route needs, not that
+     * this request fell short of it.
      *
      * `err.scope` is read structurally and validated — like
      * `isAuthError`, the error may have crossed a package or realm
@@ -238,9 +241,11 @@ export function bearer<TSubject, TContext = void>(
         Array.isArray(raw) && raw.length > 0 && raw.every((s) => typeof s === "string")
           ? raw
           : undefined;
+      const mount = options?.scope !== undefined && options.scope.length > 0 ? options.scope : undefined;
       const scope =
-        declared ??
-        (options?.scope !== undefined && options.scope.length > 0 ? options.scope : undefined);
+        declared !== undefined || mount !== undefined
+          ? [...new Set([...(declared ?? []), ...(mount ?? [])])]
+          : undefined;
 
       if (err?.code) {
         params.error = err.code;
