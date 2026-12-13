@@ -4,6 +4,11 @@
   "description": "",
   "license": "MIT",
   "author": "",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keycardai/auth-ts.git",
+    "directory": "packages/http-basic"
+  },
   "files": [
     "dist"
   ],
