@@ -2,7 +2,7 @@
 name = "cz_customize"
 template = "changelog.md.j2"
 extras = { scoped_breaking = true }
-version = "0.0.0"
+version = "0.0.1"
 version_scheme = "semver2"
 version_files = ["package.json:version"]
 tag_format = "v${version}-keycardai-auth-core"
