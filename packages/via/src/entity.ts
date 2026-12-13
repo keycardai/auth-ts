@@ -9,8 +9,6 @@
  * protocol produced a value.
  */
 
-import type { PublicJsonWebKey } from '@keycardai/auth-signature'
-
 /**
  * The type of authenticated principal.
  *
@@ -32,7 +30,27 @@ import type { PublicJsonWebKey } from '@keycardai/auth-signature'
  * subject, or the client it acts through — is encoded by position on
  * {@link AuthContext}, never by the type.
  */
-export type EntityType = 'user' | 'agent'
+/**
+ * A public JSON Web Key (RFC 7517), structurally identical to
+ * `@keycardai/auth-signature`'s type of the same name — declared
+ * locally so the entity model depends on nothing: the private-material
+ * members of RFC 7518 are excluded by type, and the index signature is
+ * left open so unrecognised parameters reach the caller.
+ */
+export interface PublicJsonWebKey {
+  /** Key type — "OKP" for Ed25519 keys, "EC" for hardware-flavored ES256. */
+  kty: string;
+  d?: never;
+  k?: never;
+  p?: never;
+  q?: never;
+  dp?: never;
+  dq?: never;
+  qi?: never;
+  [parameter: string]: unknown;
+}
+
+export type EntityType = "user" | "agent";
 
 /**
  * A Subject Identifier (RFC 9493) — a structured, format-tagged
@@ -50,8 +68,8 @@ export type EntityType = 'user' | 'agent'
  *   not this package's.
  */
 export type SubjectIdentifier =
-  | { format: 'iss_sub'; iss: string; sub: string }
-  | { format: 'aauth'; uri: string }
+  | { format: "iss_sub"; iss: string; sub: string }
+  | { format: "aauth"; uri: string };
 
 /**
  * The authenticated principal — who this request is for.
@@ -70,10 +88,10 @@ export type SubjectIdentifier =
  * or stays with the scheme that knows it.
  */
 export type Entity = {
-  readonly type: EntityType
-  readonly id: string
-  readonly identifiers: readonly SubjectIdentifier[]
-}
+  readonly type: EntityType;
+  readonly id: string;
+  readonly identifiers: readonly SubjectIdentifier[];
+};
 
 /**
  * How the credential was presented and proven — the authentication
@@ -112,8 +130,8 @@ export type Entity = {
  * declares it rather than `protocol` implying it.
  */
 export type AuthMechanism =
-  | { protocol: 'http'; scheme: 'bearer'; proof?: never }
-  | { protocol: 'signature'; scheme: 'jwt'; proof: PossessionProof }
+  | { protocol: "http"; scheme: "bearer"; proof?: never }
+  | { protocol: "signature"; scheme: "jwt"; proof: PossessionProof };
 
 /**
  * Proof of possession: the key the caller demonstrated control of
@@ -125,19 +143,19 @@ export type AuthMechanism =
  */
 export type PossessionProof = {
   /** The public key possession was proven of (RFC 7517). */
-  publicKey: PublicJsonWebKey
+  publicKey: PublicJsonWebKey;
   /**
    * RFC 7638 JWK Thumbprint of {@link PossessionProof.publicKey} —
    * the stable identifier for the key, and the value a `cnf` claim's
    * `jkt` member binds to (RFC 9449 §6.1).
    */
-  jwkThumbprint: string
+  jwkThumbprint: string;
   /**
    * When the proof was created: the message signature's `created`
    * parameter (RFC 9421 §2.3), or a DPoP proof's `iat`.
    */
-  createdAt: Date
-}
+  createdAt: Date;
+};
 
 /**
  * The authentication artifact — the "what does this authentication
@@ -187,13 +205,13 @@ export type PossessionProof = {
  *   wires that scheme directly instead of going through via.
  */
 export type AuthContext = AuthMechanism & {
-  issuer: string
-  client?: Entity
-  scope: readonly string[]
-  capabilities: ReadonlySet<string>
-  expiresAt?: Date
-  token?: string
-}
+  issuer: string;
+  client?: Entity;
+  scope: readonly string[];
+  capabilities: ReadonlySet<string>;
+  expiresAt?: Date;
+  token?: string;
+};
 
 /**
  * The single {@link Entity} construction rule, shared by every scheme
@@ -211,13 +229,13 @@ export function issSubEntity(type: EntityType, iss: string, sub: string): Entity
   return {
     type,
     id: sub,
-    identifiers: [{ format: 'iss_sub', iss, sub }],
-  }
+    identifiers: [{ format: "iss_sub", iss, sub }],
+  };
 }
 
 /** A human subject, identified within an issuer's namespace. */
 export function userEntity(iss: string, sub: string): Entity {
-  return issSubEntity('user', iss, sub)
+  return issSubEntity("user", iss, sub);
 }
 
 /**
@@ -229,7 +247,7 @@ export function userEntity(iss: string, sub: string): Entity {
  * case `sub === client_id` makes the reading literal (RFC 9068 §2.1).
  */
 export function clientEntity(iss: string, clientId: string): Entity {
-  return issSubEntity('agent', iss, clientId)
+  return issSubEntity("agent", iss, clientId);
 }
 
 /**
@@ -242,8 +260,8 @@ export function clientEntity(iss: string, clientId: string): Entity {
  */
 export function agentEntity(agentId: string): Entity {
   return {
-    type: 'agent',
+    type: "agent",
     id: agentId,
-    identifiers: [{ format: 'aauth', uri: agentId }],
-  }
+    identifiers: [{ format: "aauth", uri: agentId }],
+  };
 }

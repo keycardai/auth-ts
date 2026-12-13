@@ -1,17 +1,19 @@
 /**
- * The `aauth` via scheme: the AAuth protocol (`@keycardai/auth-aauth`)
- * — an HTTP-message-signed request presenting an agent, person, or
- * auth token — mapped onto via's {@link Entity} / {@link AuthContext}
- * pair.
+ * The AAuth extension for `@keycardai/auth-via`: the AAuth protocol —
+ * an HTTP-message-signed request presenting an agent, person, or auth
+ * token — mapped onto via's {@link Entity} / {@link AuthContext} pair
+ * and plugged in at runtime as a {@link ViaPlugin}. The dependency
+ * points inward — via knows no AAuth; this module knows via's
+ * contract — so a deployment opts in by passing `aauthVia(...)` in
+ * `schemes`, and one that doesn't carries none of this.
  */
 
-import { personIdentity } from '@keycardai/aauth'
-import { aauth } from '@keycardai/auth-aauth'
-import type { AAuthCredential, AAuthOptions } from '@keycardai/auth-aauth'
-import type { Scheme } from '@keycardai/auth-core'
-import type { JwtProof } from '@keycardai/auth-signature'
-import { agentEntity, userEntity } from './entity.js'
-import type { AuthContext, Entity } from './entity.js'
+import { personIdentity } from "@keycardai/aauth";
+import { agentEntity, userEntity } from "@keycardai/auth-via";
+import type { AuthContext, Entity, ViaPlugin } from "@keycardai/auth-via";
+import type { JwtProof } from "@keycardai/auth-signature";
+import { aauth } from "./aauth.js";
+import type { AAuthCredential, AAuthOptions } from "./aauth.js";
 
 /**
  * AAuth configuration: `AAuthOptions` from `@keycardai/auth-aauth`
@@ -27,34 +29,33 @@ import type { AuthContext, Entity } from './entity.js'
  * on identity-only agent access: the mode that replaces an API key
  * and needs neither a person server nor an access server.
  */
-export type ViaAAuthOptions = Omit<
-  AAuthOptions<Entity, AuthContext>,
-  'resource' | 'verify'
->
+export type ViaAAuthOptions = Omit<AAuthOptions<Entity, AuthContext>, "resource" | "verify">;
 
 /**
- * Constructs the AAuth scheme, mapping verified credentials onto
+ * Constructs the AAuth via plugin, mapping verified credentials onto
  * via's `Entity` / `AuthContext` pair.
  *
- * Everything in `config` is forwarded verbatim; `via` supplies only
- * `resource` (the factory-level fact every scheme enforces) and
- * `verify`. The scheme itself decides whether a credential is
- * trustworthy — signature, issuer keys, audience, claim rules — so by
- * the time this callback runs the question is purely one of mapping.
+ * Everything in `options` is forwarded verbatim; via supplies only
+ * `resource` (the shared fact every scheme enforces) through the
+ * plugin contract, and this module supplies `verify`. The scheme
+ * itself decides whether a credential is trustworthy — signature,
+ * issuer keys, audience, claim rules — so by the time that callback
+ * runs the question is purely one of mapping.
  */
-export function buildAAuth(
-  config: ViaAAuthOptions,
-  resource: string,
-): Scheme<Entity, AuthContext> {
-  return aauth<Entity, AuthContext>({
-    ...config,
-    resource,
-    verify: async (credential, proof, capabilities, token) => {
-      const subject = toAAuthEntity(credential)
-      const context = toAAuthContext(credential, proof, capabilities, token)
-      return { subject, context }
-    },
-  })
+export function aauthVia(options: ViaAAuthOptions = {}): ViaPlugin {
+  return {
+    name: "aauth",
+    build: ({ resource }) =>
+      aauth<Entity, AuthContext>({
+        ...options,
+        resource,
+        verify: async (credential, proof, capabilities, token) => {
+          const subject = toAAuthEntity(credential);
+          const context = toAAuthContext(credential, proof, capabilities, token);
+          return { subject, context };
+        },
+      }),
+  };
 }
 
 /**
@@ -66,11 +67,11 @@ export function buildAAuth(
  * `iss` (the access server); `personIdentity` encodes that rule.
  */
 function toAAuthEntity(credential: AAuthCredential): Entity {
-  if (credential.type === 'agent') {
-    return agentEntity(credential.claims.sub)
+  if (credential.type === "agent") {
+    return agentEntity(credential.claims.sub);
   }
-  const person = personIdentity(credential.claims)
-  return userEntity(person.issuer, person.subject)
+  const person = personIdentity(credential.claims);
+  return userEntity(person.issuer, person.subject);
 }
 
 /**
@@ -125,26 +126,26 @@ function toAAuthContext(
   capabilities: ReadonlySet<string>,
   token: string,
 ): AuthContext {
-  const claims = credential.claims
+  const claims = credential.claims;
   const scope =
-    credential.type === 'auth' && typeof claims.scope === 'string'
-      ? claims.scope.split(' ').filter(Boolean)
-      : []
+    credential.type === "auth" && typeof claims.scope === "string"
+      ? claims.scope.split(" ").filter(Boolean)
+      : [];
 
   const context: AuthContext = {
-    protocol: 'signature',
-    scheme: 'jwt',
+    protocol: "signature",
+    scheme: "jwt",
     proof,
     issuer: claims.iss,
     scope,
     capabilities,
     expiresAt: new Date(claims.exp * 1000),
     token,
+  };
+
+  if (credential.type === "agent") {
+    context.client = agentEntity(credential.claims.sub);
   }
 
-  if (credential.type === 'agent') {
-    context.client = agentEntity(credential.claims.sub)
-  }
-
-  return context
+  return context;
 }

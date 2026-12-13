@@ -6,5 +6,10 @@
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "**/*.test.ts"],
-  "references": [{ "path": "../core" }, { "path": "../aauth" }, { "path": "../signature" }]
+  "references": [
+    { "path": "../core" },
+    { "path": "../aauth" },
+    { "path": "../signature" },
+    { "path": "../via" }
+  ]
 }

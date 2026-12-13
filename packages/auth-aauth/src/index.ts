@@ -6,3 +6,4 @@ export {
   type AAuthCredential,
   type AAuthTokenKind,
 } from "./aauth.js";
+export { aauthVia, type ViaAAuthOptions } from "./via.js";

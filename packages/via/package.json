@@ -26,10 +26,7 @@
     "@keycardai/oauth": "file:../../../sdk/packages/oauth"
   },
   "peerDependencies": {
-    "@keycardai/aauth": "*",
-    "@keycardai/auth-aauth": "*",
     "@keycardai/auth-core": "*",
-    "@keycardai/auth-http-bearer": "*",
-    "@keycardai/auth-signature": "*"
+    "@keycardai/auth-http-bearer": "*"
   }
 }

@@ -41,20 +41,17 @@
  * ```
  */
 
-import { createAuth as createCoreAuth, ForbiddenError } from '@keycardai/auth-core'
+import { createAuth as createCoreAuth, ForbiddenError } from "@keycardai/auth-core";
 import type {
   AuthenticateOptions as CoreAuthenticateOptions,
   CreateAuthOptions as CoreCreateAuthOptions,
   Handler,
   Scheme,
-} from '@keycardai/auth-core'
-import { via } from '@keycardai/auth-via'
-import type {
-  AuthContext,
-  Entity,
-  ViaAAuthOptions,
-  ViaScheme,
-} from '@keycardai/auth-via'
+} from "@keycardai/auth-core";
+import { aauthVia } from "@keycardai/auth-aauth";
+import type { ViaAAuthOptions } from "@keycardai/auth-aauth";
+import { via } from "@keycardai/auth-via";
+import type { AuthContext, Entity } from "@keycardai/auth-via";
 
 // Errors and the structural type-guard travel with the bundle — these
 // are the pieces users interact with in their route handlers. Anyone
@@ -66,20 +63,22 @@ export {
   ForbiddenError,
   UnauthorizedError,
   isAuthError,
-} from '@keycardai/auth-core'
-export type { AuthErrorInit } from '@keycardai/auth-core'
+} from "@keycardai/auth-core";
+export type { AuthErrorInit } from "@keycardai/auth-core";
 // `Entity` (subject) and `AuthContext` (authentication artifact)
 // come from `@keycardai/auth-via` — via owns the identity-provider
 // abstraction. Re-exported here so a typical bundle-only app has a
 // single import surface.
-export type {
-  AuthContext,
-  Entity,
-  EntityType,
-  SubjectIdentifier,
-  ViaAAuthOptions,
-  ViaScheme,
-} from '@keycardai/auth-via'
+export type { AuthContext, Entity, EntityType, SubjectIdentifier } from "@keycardai/auth-via";
+export type { ViaAAuthOptions } from "@keycardai/auth-aauth";
+
+/**
+ * The schemes this bundle can enable, by name. The bundle depends on
+ * the AAuth extension and translates 'aauth' to the `aauthVia` plugin
+ * for `via`, which itself knows no AAuth — the bundle is the one
+ * place the batteries are included.
+ */
+export type BundleScheme = "bearer" | "aauth";
 
 /**
  * Options for the bundle's `createAuth`. Extends core's
@@ -104,17 +103,18 @@ export type {
  *   behaviour.
  * @property aauth - AAuth-specific configuration, applied when
  *   `schemes` names `'aauth'`. See `ViaAAuthOptions` in
- *   `@keycardai/auth-via`.
+ *   `@keycardai/auth-aauth`. Providing it without enabling the scheme
+ *   is a misconfiguration and throws.
  * @property throwOnFailure - Inherited from core: who authors failure
  *   responses, the middleware (`false`, default) or the deployment's
  *   error boundary (`true`).
  */
 export type CreateAuthOptions = CoreCreateAuthOptions & {
-  issuer?: string
-  resource?: string
-  schemes?: readonly ViaScheme[]
-  aauth?: ViaAAuthOptions
-}
+  issuer?: string;
+  resource?: string;
+  schemes?: readonly BundleScheme[];
+  aauth?: ViaAAuthOptions;
+};
 
 /**
  * Per-mount options for the bundle's `authenticate` — core's
@@ -132,7 +132,7 @@ export type CreateAuthOptions = CoreCreateAuthOptions & {
  *   to ask for — Bearer renders the `scope` auth-param per
  *   RFC 6750 §3 — rather than guessing.
  */
-export type AuthenticateOptions = CoreAuthenticateOptions
+export type AuthenticateOptions = CoreAuthenticateOptions;
 
 /**
  * The bundle's `Auth` shape. Same surface as core's `Auth`, but with
@@ -176,7 +176,7 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
    * re-derive it from the request — which is precisely what making
    * `resource` required was meant to stop.
    */
-  readonly resource: string
+  readonly resource: string;
   /**
    * Wrap a handler with authentication, plus any per-mount
    * requirements from `options` — a `scope` the route statically
@@ -186,10 +186,10 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
    * app.use(auth.authenticate(handler, { scope: ['admin:write'] }))
    * ```
    */
-  authenticate(handler: Handler, options?: AuthenticateOptions): Handler
-  subject(): TSubject
-  context(): TContext | undefined
-  scheme(): Scheme<TSubject, TContext>
+  authenticate(handler: Handler, options?: AuthenticateOptions): Handler;
+  subject(): TSubject;
+  context(): TContext | undefined;
+  scheme(): Scheme<TSubject, TContext>;
   /**
    * Assert that every scope token in `required` is present on the
    * current request's `AuthContext.scope`. Throws `ForbiddenError`
@@ -214,8 +214,8 @@ export type Auth<TSubject = Entity, TContext = AuthContext> = {
    * auth token carries scope and every requirement is otherwise
    * unmet.
    */
-  requireScope(required: readonly string[]): void
-}
+  requireScope(required: readonly string[]): void;
+};
 
 /**
  * Constructs an authentication instance pre-wired to an identity
@@ -244,11 +244,11 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
   // the configuration error below instead of a `ReferenceError`. An
   // empty string is treated as unset — `KEYCARD_RESOURCE=` in a unit
   // file or `.env` is a misconfiguration, not an identifier.
-  const resource = options.resource ?? globalThis.process?.env?.KEYCARD_RESOURCE
-  if (resource === undefined || resource === '') {
+  const resource = options.resource ?? globalThis.process?.env?.KEYCARD_RESOURCE;
+  if (resource === undefined || resource === "") {
     throw new Error(
-      'resource is required: pass `resource` to createAuth or set the KEYCARD_RESOURCE environment variable',
-    )
+      "resource is required: pass `resource` to createAuth or set the KEYCARD_RESOURCE environment variable",
+    );
   }
 
   // Same environment fallback as `resource`, except `issuer` stays
@@ -256,22 +256,30 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
   // bundle has no OIDC issuer to name, and `via` still throws at
   // construction if Bearer is enabled without one. An empty
   // `KEYCARD_ISSUER` is likewise treated as unset.
-  const envIssuer = globalThis.process?.env?.KEYCARD_ISSUER
-  const issuer = options.issuer ?? (envIssuer !== '' ? envIssuer : undefined)
+  const envIssuer = globalThis.process?.env?.KEYCARD_ISSUER;
+  const issuer = options.issuer ?? (envIssuer !== "" ? envIssuer : undefined);
 
   // exactOptionalPropertyTypes: only pass throwOnFailure if the caller
   // actually set one; passing `throwOnFailure: undefined` would fail
   // the type check against `CoreCreateAuthOptions`.
   const auth = createCoreAuth<Entity, AuthContext>(
     options.throwOnFailure !== undefined ? { throwOnFailure: options.throwOnFailure } : {},
-  )
+  );
 
+  // The dangling-config guard lives here now rather than in via —
+  // with plugins carrying their own options, only a name-keyed surface
+  // like this one can have an `aauth` key with nothing to apply it to.
+  const names = options.schemes ?? ["bearer"];
+  if (options.aauth !== undefined && !names.includes("aauth")) {
+    throw new Error(
+      "@keycardai/auth: `aauth` options were provided but `schemes` does not name 'aauth'",
+    );
+  }
   const schemes = via({
     ...(issuer !== undefined ? { issuer } : {}),
     resource,
-    schemes: options.schemes ?? ['bearer'],
-    ...(options.aauth !== undefined ? { aauth: options.aauth } : {}),
-  })
+    schemes: names.map((name) => (name === "aauth" ? aauthVia(options.aauth ?? {}) : name)),
+  });
 
   return {
     resource,
@@ -285,9 +293,9 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
         schemes,
         (req) => {
           if (options?.scope !== undefined) {
-            assertScope(auth.context(), options.scope)
+            assertScope(auth.context(), options.scope);
           }
-          return handler(req)
+          return handler(req);
         },
         options,
       ),
@@ -295,9 +303,9 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
     context: () => auth.context(),
     scheme: () => auth.scheme(),
     requireScope: (required) => {
-      assertScope(auth.context(), required)
+      assertScope(auth.context(), required);
     },
-  }
+  };
 }
 
 /**
@@ -312,14 +320,11 @@ export function createAuth(options: CreateAuthOptions = {}): Auth<Entity, AuthCo
  * a context) is treated as "no scope granted" — every requirement is
  * reported missing.
  */
-function assertScope(
-  context: AuthContext | undefined,
-  required: readonly string[],
-): void {
-  const granted = new Set(context?.scope ?? [])
-  const missing = required.filter((s) => !granted.has(s))
-  if (missing.length === 0) return
-  throw new ForbiddenError(`insufficient scope: ${missing.join(' ')}`, {
+function assertScope(context: AuthContext | undefined, required: readonly string[]): void {
+  const granted = new Set(context?.scope ?? []);
+  const missing = required.filter((s) => !granted.has(s));
+  if (missing.length === 0) return;
+  throw new ForbiddenError(`insufficient scope: ${missing.join(" ")}`, {
     scope: missing,
-  })
+  });
 }

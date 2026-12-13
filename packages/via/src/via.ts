@@ -50,11 +50,9 @@
  * {@link ViaScheme}, and a case in the factory.
  */
 
-import type { Scheme } from '@keycardai/auth-core'
-import { buildAAuth } from './aauth.js'
-import type { ViaAAuthOptions } from './aauth.js'
-import { buildBearer } from './bearer.js'
-import type { AuthContext, Entity } from './entity.js'
+import type { Scheme } from "@keycardai/auth-core";
+import { buildBearer } from "./bearer.js";
+import type { AuthContext, Entity } from "./entity.js";
 
 /**
  * The set of schemes `via` knows how to instantiate.
@@ -62,15 +60,43 @@ import type { AuthContext, Entity } from './entity.js'
  * A redirect-based scheme for the OIDC authorization-code flow would
  * be a natural future addition (`'oidc'` or similar).
  */
-export type ViaScheme = 'bearer' | 'aauth'
+export type ViaScheme = "bearer";
+
+/**
+ * The shared facts `via` resolves once and hands every scheme —
+ * built-in or plugin: the resource identifier every credential must
+ * name as its audience, and the OIDC issuer when one is configured.
+ */
+export type ViaShared = {
+  resource: string;
+  issuer?: string;
+};
+
+/**
+ * An extension scheme for `via`, plugged in at runtime by passing the
+ * object in `schemes` alongside the built-in names.
+ *
+ * The dependency points inward: `via` knows no extension — the same
+ * stance that keeps core ignorant of schemes — and an extension knows
+ * this contract, carries its own options in the closure that built it,
+ * and receives the shared facts at construction. The entity
+ * constructors (`userEntity`, `agentEntity`) are exported for
+ * extensions to map their credentials onto via's {@link Entity} /
+ * {@link AuthContext} pair. `name` participates in duplicate
+ * detection alongside the built-in names; array order carries the
+ * same preference and challenge-order semantics either way.
+ */
+export type ViaPlugin = {
+  name: string;
+  build(shared: ViaShared): Scheme<Entity, AuthContext>;
+};
 
 /**
  * Options for the `via` factory.
  *
  * Configuration that several schemes enforce — `issuer`, `resource` —
  * is stated once here, shared. A scheme that needs more than the
- * shared facts takes it through a same-named property (`aauth`
- * today); enabling stays in `schemes` either way.
+ * shared facts is a {@link ViaPlugin}, carrying its own options.
  *
  * @property issuer - The OIDC issuer URL. The factory resolves the
  *   JWKS endpoint via OIDC discovery
@@ -87,22 +113,18 @@ export type ViaScheme = 'bearer' | 'aauth'
  *   proxy would let the caller choose which audience we accept; and
  *   not optional, because a resource that skips audience validation
  *   accepts every token its issuer ever minted, for anyone.
- * @property schemes - Which schemes to instantiate, by name. Order
- *   matters twice: the core middleware tries schemes in order and the
- *   first to authenticate wins, and the aggregated `WWW-Authenticate`
- *   header lists each scheme's challenge in the same order, which is
- *   what a client reads to decide what to present next.
- * @property aauth - AAuth-specific configuration, applied when
- *   `schemes` names `'aauth'`. Omit it for the identity-only
- *   defaults. Providing it without enabling the scheme is a
- *   misconfiguration and throws.
+ * @property schemes - Which schemes to instantiate: built-in names,
+ *   extension plugins, or a mix. Order matters twice: the core
+ *   middleware tries schemes in order and the first to authenticate
+ *   wins, and the aggregated `WWW-Authenticate` header lists each
+ *   scheme's challenge in the same order, which is what a client
+ *   reads to decide what to present next.
  */
 export type ViaOptions = {
-  issuer?: string
-  resource: string
-  schemes: readonly ViaScheme[]
-  aauth?: ViaAAuthOptions
-}
+  issuer?: string;
+  resource: string;
+  schemes: readonly (ViaScheme | ViaPlugin)[];
+};
 
 /**
  * Instantiates a bundle of authentication schemes wired against a
@@ -129,53 +151,47 @@ export type ViaOptions = {
  *   enabled. These are startup misconfigurations, so they fail at
  *   construction rather than on the first request.
  */
-export function via(
-  options: ViaOptions,
-): readonly Scheme<Entity, AuthContext>[] {
+export function via(options: ViaOptions): readonly Scheme<Entity, AuthContext>[] {
   if (options.schemes.length === 0) {
     // An empty scheme list is not a permissive configuration — the
     // middleware would reject every request with a challenge naming
     // nothing, which no client can act on. Far more likely the caller
     // disabled everything by accident.
-    throw new Error('@keycardai/auth-via: `schemes` enabled no schemes')
+    throw new Error("@keycardai/auth-via: `schemes` enabled no schemes");
   }
-  if (new Set(options.schemes).size !== options.schemes.length) {
-    // A duplicate would mount the same scheme twice: tried twice per
-    // request, challenged twice per refusal. Nobody means that.
-    throw new Error('@keycardai/auth-via: `schemes` names a scheme twice')
-  }
-  if (options.aauth !== undefined && !options.schemes.includes('aauth')) {
-    // Dangling configuration reads as intent: the caller expects AAuth
-    // to be on. Silently ignoring it would be the quiet version of the
-    // audience hole — config whose absence and presence look alike.
-    throw new Error(
-      "@keycardai/auth-via: `aauth` options were provided but `schemes` does not name 'aauth'",
-    )
+  const names = options.schemes.map((entry) => (typeof entry === "string" ? entry : entry.name));
+  if (new Set(names).size !== names.length) {
+    // A duplicate — built-in or plugin, judged by name — would mount
+    // the same scheme twice: tried twice per request, challenged twice
+    // per refusal. Nobody means that.
+    throw new Error("@keycardai/auth-via: `schemes` names a scheme twice");
   }
 
-  const schemes: Scheme<Entity, AuthContext>[] = []
+  const shared: ViaShared =
+    options.issuer !== undefined
+      ? { resource: options.resource, issuer: options.issuer }
+      : { resource: options.resource };
 
-  for (const name of options.schemes) {
-    switch (name) {
-      case 'bearer': {
+  const schemes: Scheme<Entity, AuthContext>[] = [];
+
+  for (const entry of options.schemes) {
+    if (typeof entry !== "string") {
+      schemes.push(entry.build(shared));
+      continue;
+    }
+    switch (entry) {
+      case "bearer": {
         if (options.issuer === undefined) {
-          throw new Error(
-            '@keycardai/auth-via: the bearer scheme requires an `issuer`',
-          )
+          throw new Error("@keycardai/auth-via: the bearer scheme requires an `issuer`");
         }
-        schemes.push(
-          buildBearer({ issuer: options.issuer, audience: options.resource }),
-        )
-        break
+        schemes.push(buildBearer({ issuer: options.issuer, audience: options.resource }));
+        break;
       }
-      case 'aauth':
-        schemes.push(buildAAuth(options.aauth ?? {}, options.resource))
-        break
       default:
-        name satisfies never
-        throw new Error(`@keycardai/auth-via: unknown scheme '${String(name)}'`)
+        entry satisfies never;
+        throw new Error(`@keycardai/auth-via: unknown scheme '${String(entry)}'`);
     }
   }
 
-  return schemes
+  return schemes;
 }
