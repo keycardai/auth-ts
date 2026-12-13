@@ -1,9 +1,12 @@
 {
-  "name": "@keycardai/authenticate-basic",
+  "name": "@keycardai/auth-core",
   "version": "0.0.0",
   "description": "",
   "license": "MIT",
   "author": "",
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "main": "dist/index.js",
   "exports": {
@@ -21,8 +24,5 @@
     "lint:fix": "oxlint --fix",
     "typecheck": "tsc -b",
     "test": "vitest --passWithNoTests"
-  },
-  "peerDependencies": {
-    "@keycardai/authenticate": "*"
   }
 }

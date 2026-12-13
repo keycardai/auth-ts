@@ -1,0 +1,39 @@
+[tool.commitizen]
+name = "cz_customize"
+template = "changelog.md.j2"
+extras = { scoped_breaking = true }
+version = "0.0.0"
+version_scheme = "semver2"
+version_files = ["package.json:version"]
+tag_format = "v${version}-keycardai-auth-core"
+# Ignores sibling packages' tags only; it must not match this package's own tag, because commitizen applies ignored formats before tag_format.
+ignored_tag_formats = ["v${version}-keycardai-(?!auth-core$).*"]
+update_changelog_on_bump = true
+bump_message = "bump: keycardai-auth-core $current_version → $new_version"
+major_version_zero = true
+
+[tool.commitizen.customize]
+# The breaking group mirrors the bump pattern and MAJOR rules below.
+commit_parser = '\A(?:(?=(?:[^\n]*\n)*(?P<breaking>(?:BREAKING[\-\ ]CHANGE\(auth-core\)!?:|(?:feat|fix|refactor|perf|revert)\(auth-core\)!:))))?(?P<message>[^\r\n]+)(?:\r?\n\r?\n(?P<body>[\s\S]+))?'
+changelog_pattern = "^(feat|fix|refactor|perf|test|build|ci|revert)\\(auth-core\\)(!)?:"
+# Increment detection is scope-local: commits for other packages match
+# nothing here, so they cannot move this package's version.
+bump_pattern = "^((BREAKING[\\-\\ ]CHANGE|feat|fix|refactor|perf|revert)\\(auth-core\\)!?):"
+
+[tool.commitizen.customize.bump_map]
+"^.+!$" = "MAJOR"
+"^BREAKING[\\-\\ ]CHANGE" = "MAJOR"
+"^feat" = "MINOR"
+"^fix" = "PATCH"
+"^refactor" = "PATCH"
+"^perf" = "PATCH"
+"^revert" = "PATCH"
+
+[tool.commitizen.customize.bump_map_major_version_zero]
+"^.+!$" = "MINOR"
+"^BREAKING[\\-\\ ]CHANGE" = "MINOR"
+"^feat" = "MINOR"
+"^fix" = "PATCH"
+"^refactor" = "PATCH"
+"^perf" = "PATCH"
+"^revert" = "PATCH"
