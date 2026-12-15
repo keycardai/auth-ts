@@ -1,9 +1,14 @@
 {
   "name": "@keycardai/auth-core",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "",
   "license": "MIT",
   "author": "",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keycardai/auth-ts.git",
+    "directory": "packages/core"
+  },
   "files": [
     "dist"
   ],
