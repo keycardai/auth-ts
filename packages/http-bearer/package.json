@@ -1,0 +1,39 @@
+{
+  "name": "@keycardai/auth-http-bearer",
+  "version": "0.0.0",
+  "description": "",
+  "license": "MIT",
+  "author": "",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keycardai/auth-ts.git",
+    "directory": "packages/http-bearer"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "main": "dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "coverage": "vitest run --coverage",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "typecheck": "tsc -b",
+    "test": "vitest --passWithNoTests"
+  },
+  "devDependencies": {
+    "@keycardai/auth-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@keycardai/auth-core": "*"
+  }
+}
