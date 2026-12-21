@@ -1,0 +1,9 @@
+{
+  "tasks": {
+    "start": "deno run --allow-net --allow-env=PORT server.ts"
+  },
+  "imports": {
+    "@keycardai/auth-core": "../../../packages/core/dist/index.js",
+    "@keycardai/auth-http-bearer": "../../../packages/http-bearer/dist/index.js"
+  }
+}

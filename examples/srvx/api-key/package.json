@@ -1,0 +1,16 @@
+{
+  "name": "srvx-api-key-example",
+  "version": "0.0.0",
+  "description": "",
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "scripts": {
+    "start": "srvx server.ts"
+  },
+  "dependencies": {
+    "@keycardai/auth-core": "file:../../../packages/core",
+    "@keycardai/auth-http-bearer": "file:../../../packages/http-bearer",
+    "srvx": "^1.0.10"
+  }
+}
