@@ -1,0 +1,19 @@
+packages/http-bearer/package.json
+  s_2ae507c0d0472c::t_e7646181489c01 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9fff4607a679b59caa6abc4da3ba9b9223422440",
+  "prompts": {},
+  "sessions": {
+    "s_2ae507c0d0472c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a986d1e6-f045-47ff-996b-522c9699dfcf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
