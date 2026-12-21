@@ -66,6 +66,37 @@ describe("bearer — request parsing", () => {
     );
   });
 
+  it("narrows error and error_description to RFC 6750's character set", () => {
+    // §3: %x20-21 / %x23-5B / %x5D-7E — no HTAB, no obs-text, and no
+    // `"` or `\` even escaped, though all are valid field content.
+    const scheme = bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
+    const response = scheme.challenge!(
+      new UnauthorizedError('the "token"\tis \\ expiré', { code: 'invalid_"token"' }),
+    );
+    expect(response?.headers.get("WWW-Authenticate")).toBe(
+      'Bearer realm="api", error="invalid_token", error_description="the tokenis  expir"',
+    );
+  });
+
+  it("omits error and error_description that sanitize to nothing", () => {
+    const scheme = bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
+    const response = scheme.challenge!(new UnauthorizedError("令牌过期", { code: "\n" }));
+    expect(response?.headers.get("WWW-Authenticate")).toBe('Bearer realm="api"');
+  });
+
+  it("narrows scope tokens to NQCHAR, splitting on whitespace", () => {
+    // A JS thrower's "admin write" meant two tokens; `"` and `\` are
+    // outside NQCHAR; a token left empty, or duplicated, by
+    // sanitizing is dropped.
+    const scheme = bearer<User>({ realm: "api", verify: async () => ({ subject: alice }) });
+    const response = scheme.challenge!(
+      new ForbiddenError(undefined, { scope: ["admin write", '"read"', "read", "\\", "café"] }),
+    );
+    expect(response?.headers.get("WWW-Authenticate")).toBe(
+      'Bearer realm="api", error="insufficient_scope", scope="admin write read caf"',
+    );
+  });
+
   it("throws 400 with code=invalid_request when token is empty", async () => {
     const scheme = bearer<User>({
       realm: "example",

@@ -29,8 +29,13 @@ export type AuthErrorInit = ErrorOptions & {
  *   `'invalid_request'`) and inspects them in its `challenge(err)`
  *   implementation to build the right `WWW-Authenticate` output.
  *   Untyped by design — different schemes emit disjoint vocabularies.
- * - `message` — inherited from `Error`. Surfaces on Bearer challenges
- *   as `error_description=`.
+ * - `message` — inherited from `Error`. Client-visible: Bearer renders
+ *   it as `error_description=` in the `WWW-Authenticate` header, and
+ *   does so for errors thrown from a downstream handler too (the
+ *   authenticating scheme translates those), in either failure mode —
+ *   `throwOnFailure` hands the boundary the body, not that header.
+ *   Write it for the caller; keep identifiers, internals, and wrapped
+ *   library errors' text out of it.
  *
  * ### Middleware handling
  * - **4xx** thrown from `scheme.authenticate()` are treated as

@@ -49,11 +49,10 @@ function quoteParam(value: string): string {
  * other control characters, nothing beyond 0xFF. Quoting handles `"`
  * and `\`, but no escape exists for a newline or a non-Latin-1 code
  * point — such a value would make the challenge Response throw,
- * turning the 401 into a 500. The configured realm is validated at
- * construction, where the misconfiguration is; dynamic params (an
- * error message riding `error_description=`, scope tokens) are
- * sanitized at render instead — a thrower's newline must not cost the
- * client its challenge.
+ * turning the 401 into a 500. This is the realm's grammar (RFC 6750
+ * §3 defers to RFC 9110's quoted-string), validated at construction,
+ * where the misconfiguration is. The dynamic params have narrower
+ * grammars of their own; see below.
  */
 const VALID_FIELD_CONTENT = /^[\t\x20-\x7e\x80-\xff]*$/;
 
@@ -65,8 +64,44 @@ function assertValidFieldValue(name: string, value: string): void {
   }
 }
 
-function sanitizeFieldContent(value: string): string {
-  return value.replace(/[^\t\x20-\x7e\x80-\xff]/g, "");
+/**
+ * Characters outside RFC 6750 §3's set for `error` and
+ * `error_description`: `%x20-21 / %x23-5B / %x5D-7E` — printable ASCII
+ * less `"` and `\`. Narrower than field content: no HTAB, no obs-text,
+ * and no quote or backslash even escaped, so a strict client parser
+ * accepts what we send.
+ */
+const INVALID_ERROR_CHARS = /[^\x20\x21\x23-\x5b\x5d-\x7e]/g;
+
+/**
+ * Characters outside RFC 6750 §3's `scope-token` set (`NQCHAR`:
+ * `%x21 / %x23-5B / %x5D-7E`) — the error set less the space, which
+ * delimits tokens.
+ */
+const INVALID_SCOPE_TOKEN_CHARS = /[^\x21\x23-\x5b\x5d-\x7e]/g;
+
+/**
+ * Brings a dynamic value — a thrower's `code` or `message` — into the
+ * RFC 6750 set by dropping what falls outside it. Dropped, not
+ * rejected: a thrower's newline or curly quote must not cost the
+ * client its challenge.
+ */
+function sanitizeErrorParam(value: string): string {
+  return value.replace(INVALID_ERROR_CHARS, "");
+}
+
+/**
+ * Renders scope tokens as RFC 6750 §3's `scope` value. An element
+ * carrying whitespace is split rather than fused — `"admin write"`
+ * from a JS thrower meant two tokens — and tokens left empty after
+ * sanitizing are dropped, as are duplicates the sanitizing exposed.
+ */
+function renderScope(tokens: readonly string[]): string {
+  const sanitized = tokens
+    .flatMap((token) => (typeof token === "string" ? token.split(/\s+/) : []))
+    .map((token) => token.replace(INVALID_SCOPE_TOKEN_CHARS, ""))
+    .filter((token) => token !== "");
+  return [...new Set(sanitized)].join(" ");
 }
 
 /**
@@ -86,7 +121,9 @@ function sanitizeFieldContent(value: string): string {
  * For richer failure signaling — carrying an `error_description` or
  * distinguishing sub-causes — throw `UnauthorizedError` with a
  * message (e.g. `new UnauthorizedError('token expired')`). The
- * message surfaces on the challenge as `error_description=`. Any
+ * message surfaces on the challenge as `error_description=` — it is
+ * sent to the client, so write it for the client developer: no
+ * identifiers, internals, or a wrapped library error's text. Any
  * *other* thrown error is treated as unexpected (e.g. token DB down)
  * and propagates through the core middleware to the deployment's
  * error boundary.
@@ -251,20 +288,29 @@ export function bearer<TSubject, TContext = void>(
         ...new Set([...(Array.isArray(options?.scope) ? options.scope : []), ...ungrantedScope]),
       ];
 
-      if (typeof err?.code === "string" && err.code !== "") {
-        params.error = err.code;
+      // Each dynamic param is sanitized to its RFC 6750 grammar before
+      // the emptiness check, so a value that sanitizes to nothing is
+      // omitted rather than emitted as `error=""`.
+      const code = typeof err?.code === "string" ? sanitizeErrorParam(err.code) : "";
+      if (code !== "") {
+        params.error = code;
       } else if (status === 403 && ungrantedScope.length > 0) {
         params.error = "insufficient_scope";
       }
-      if (typeof err?.message === "string" && err.message !== "") {
-        params.error_description = err.message;
+      const description = typeof err?.message === "string" ? sanitizeErrorParam(err.message) : "";
+      if (description !== "") {
+        params.error_description = description;
       }
-      if (scope.length > 0) {
-        params.scope = scope.join(" ");
+      const renderedScope = renderScope(scope);
+      if (renderedScope !== "") {
+        params.scope = renderedScope;
       }
 
+      // Every value is now within its grammar — the realm validated at
+      // construction, the rest sanitized above — so quoting is all
+      // that's left.
       const authParams = Object.entries(params)
-        .map(([key, value]) => `${key}=${quoteParam(sanitizeFieldContent(value))}`)
+        .map(([key, value]) => `${key}=${quoteParam(value)}`)
         .join(", ");
       const challenge = authParams.length > 0 ? `Bearer ${authParams}` : "Bearer";
       return new Response(null, {
