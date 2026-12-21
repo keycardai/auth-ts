@@ -78,7 +78,7 @@ const INVALID_ERROR_CHARS = /[^\x20\x21\x23-\x5b\x5d-\x7e]/g;
  * `%x21 / %x23-5B / %x5D-7E`) — the error set less the space, which
  * delimits tokens.
  */
-const INVALID_SCOPE_TOKEN_CHARS = /[^\x21\x23-\x5b\x5d-\x7e]/g;
+const INVALID_SCOPE_CHARS = /[^\x21\x23-\x5b\x5d-\x7e]/g;
 
 /**
  * Brings a dynamic value — a thrower's `code` or `message` — into the
@@ -91,16 +91,16 @@ function sanitizeErrorParam(value: string): string {
 }
 
 /**
- * Renders scope tokens as RFC 6750 §3's `scope` value. An element
+ * Brings scope tokens into RFC 6750 §3's `scope` grammar. An element
  * carrying whitespace is split rather than fused — `"admin write"`
  * from a JS thrower meant two tokens — and tokens left empty after
  * sanitizing are dropped, as are duplicates the sanitizing exposed.
  */
-function renderScope(tokens: readonly string[]): string {
-  const sanitized = tokens
-    .flatMap((token) => (typeof token === "string" ? token.split(/\s+/) : []))
-    .map((token) => token.replace(INVALID_SCOPE_TOKEN_CHARS, ""))
-    .filter((token) => token !== "");
+function sanitizeScope(values: readonly string[]): string {
+  const sanitized = values
+    .flatMap((value) => (typeof value === "string" ? value.split(/\s+/) : []))
+    .map((value) => value.replace(INVALID_SCOPE_CHARS, ""))
+    .filter((value) => value !== "");
   return [...new Set(sanitized)].join(" ");
 }
 
@@ -301,9 +301,9 @@ export function bearer<TSubject, TContext = void>(
       if (description !== "") {
         params.error_description = description;
       }
-      const renderedScope = renderScope(scope);
-      if (renderedScope !== "") {
-        params.scope = renderedScope;
+      const sanitizedScope = sanitizeScope(scope);
+      if (sanitizedScope !== "") {
+        params.scope = sanitizedScope;
       }
 
       // Every value is now within its grammar — the realm validated at
