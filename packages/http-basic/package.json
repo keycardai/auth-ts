@@ -34,6 +34,6 @@
     "@keycardai/auth-core": "workspace:*"
   },
   "peerDependencies": {
-    "@keycardai/auth-core": "*"
+    "@keycardai/auth-core": "workspace:~"
   }
 }
