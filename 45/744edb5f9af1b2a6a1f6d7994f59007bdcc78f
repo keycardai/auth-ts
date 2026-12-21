@@ -1,0 +1,21 @@
+packages/http-bearer/src/bearer.ts
+  s_2ae507c0d0472c::t_f6051ad3026d69 81
+  s_2ae507c0d0472c::t_12b74d5628e8e3 94,304-306
+  s_2ae507c0d0472c::t_50619c752ae52f 99-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "45744edb5f9af1b2a6a1f6d7994f59007bdcc78f",
+  "prompts": {},
+  "sessions": {
+    "s_2ae507c0d0472c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a986d1e6-f045-47ff-996b-522c9699dfcf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jared Hanson <jaredhanson@gmail.com>"
+    }
+  }
+}
