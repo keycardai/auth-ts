@@ -29,6 +29,12 @@ importers:
 
   packages/core: {}
 
+  packages/http-basic:
+    devDependencies:
+      '@keycardai/auth-core':
+        specifier: workspace:*
+        version: link:../core
+
 packages:
 
   '@babel/helper-string-parser@7.29.17':
